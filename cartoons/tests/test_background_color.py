@@ -124,29 +124,43 @@ class EditorInitialBackgroundTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('bg_author2', password='x')
 
-    def test_new_cartoon_starts_white_with_black_ink(self):
+    def test_new_cartoon_has_no_frame_source(self):
         resp = self.client.get(reverse('editor_create'))
-        self.assertEqual(resp.context['frame_backgrounds'], [WHITE])
-        self.assertEqual(resp.context['initial_ink'], BLACK)
-        self.assertContains(
-            resp, 'class="color-btn ink-color active" data-color="#000000"')
+        self.assertIsNone(resp.context['afx_config']['source'])
+        self.assertEqual(resp.context['page_theme'], 'default')
+        self.assertNotIn('frame_backgrounds', resp.context)
+        self.assertContains(resp, 'id="afx-mount"')
 
-    def test_edit_starts_with_own_backgrounds(self):
+    def test_edit_source_keeps_frame_backgrounds(self):
         cartoon = Cartoon.objects.create(
             title='mixed', author=self.user, frames_data=[FRAME, FRAME],
             frame_backgrounds=[WHITE, BLACK])
         self.client.force_login(self.user)
         resp = self.client.get(reverse('editor_edit', args=[cartoon.pk]))
-        self.assertEqual(resp.context['frame_backgrounds'], [WHITE, BLACK])
-        self.assertEqual(resp.context['initial_ink'], BLACK)
+        source = resp.context['afx_config']['source']
+        self.assertEqual(source['count'], 2)
+        self.assertNotIn('frame_backgrounds', resp.context)
+        for index, color in enumerate([WHITE, BLACK]):
+            frame = self.client.get(
+                reverse('cartoon_frame', args=[cartoon.pk]),
+                {'version': source['version'], 'index': index})
+            self.assertEqual(frame['X-Frame-Background'], color)
 
-    def test_continuation_inherits_original_backgrounds(self):
+    def test_continuation_source_keeps_original_backgrounds(self):
         original = Cartoon.objects.create(
             title='old white original', author=self.user,
             frames_data=[FRAME, FRAME])
         resp = self.client.get(
             reverse('editor_create'), {'continue': original.pk})
-        self.assertEqual(resp.context['frame_backgrounds'], [WHITE, WHITE])
+        config = resp.context['afx_config']
+        self.assertEqual(config['continuation'], original.pk)
+        self.assertEqual(config['source']['count'], 2)
+        self.assertNotIn('frame_backgrounds', resp.context)
+        for index in (0, 1):
+            frame = self.client.get(
+                reverse('cartoon_frame', args=[original.pk]),
+                {'version': config['source']['version'], 'index': index})
+            self.assertEqual(frame['X-Frame-Background'], WHITE)
 
 
 class PlayerBackgroundTests(TestCase):
@@ -155,8 +169,9 @@ class PlayerBackgroundTests(TestCase):
             title='mixed', frames_data=[FRAME, FRAME],
             frame_backgrounds=[BLACK, WHITE])
         for i, color in enumerate([BLACK, WHITE]):
-            resp = self.client.get(reverse("cartoon_frame", args=[cartoon.pk]),
-                                   {"version": cartoon.updated_at.isoformat(), "index": i})
+            resp = self.client.get(
+                reverse("cartoon_frame", args=[cartoon.pk]),
+                {"version": cartoon.updated_at.isoformat(), "index": i})
             self.assertEqual(resp["X-Frame-Background"], color)
 
 

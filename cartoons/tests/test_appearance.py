@@ -103,8 +103,8 @@ class AppearanceTests(TestCase):
         self.assertContains(detail, 'Logo-halloween.png')
         self.assertContains(detail, 'Шёпот из склепа')
         self.assertNotContains(detail, 'css/winter.css')
-        self.assertContains(self.client.get(reverse('detail',
-                            args=[self.other.pk])), 'data-site-theme="default"')
+        other = self.client.get(reverse('detail', args=[self.other.pk]))
+        self.assertContains(other, 'data-site-theme="default"')
         self.client.force_login(self.alice)
         self.assertContains(self.client.get(reverse('index')),
                             'data-site-theme="default"')
@@ -112,11 +112,10 @@ class AppearanceTests(TestCase):
                     reverse('editor_edit', args=[self.cartoon.pk])):
             resp = self.client.get(url)
             self.assertContains(resp, 'data-site-theme="scary"')
-            self.assertContains(resp, 'data-color="#ff7518"')
-            self.assertContains(resp, 'Выпустить в ночь')
+            self.assertContains(resp, 'id="afx-mount"')
         self.client.logout()
         self.assertContains(self.client.get(reverse('editor_create')),
-                            'data-color="#81d9ff"')
+                            'data-site-theme="default"')
 
     def test_editor_theme_scope_and_access(self):
         create = reverse("editor_create")
@@ -124,26 +123,32 @@ class AppearanceTests(TestCase):
         self.assertNotContains(self.client.get(create), 'id="editor-theme"')
         self.client.force_login(self.alice)
         self.assertNotContains(self.client.get(create), 'id="editor-theme"')
-        self.assertEqual(self.client.post(endpoint, {"theme":"scary"}).status_code, 403)
+        self.assertEqual(
+            self.client.post(endpoint, {"theme": "scary"}).status_code, 403)
         self.activate()
         self.client.force_login(self.alice)
         self.assertEqual(self.client.get(endpoint).status_code, 405)
-        self.assertEqual(self.client.post(endpoint, {"theme":"other"}).status_code, 400)
+        self.assertEqual(
+            self.client.post(endpoint, {"theme": "other"}).status_code, 400)
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.alice)
-        self.assertEqual(csrf.post(endpoint, {"theme":"default"}).status_code, 403)
+        self.assertEqual(
+            csrf.post(endpoint, {"theme": "default"}).status_code, 403)
         page = self.client.get(create)
         self.assertContains(page, 'id="editor-theme"')
-        self.assertEqual(page.context["frame_backgrounds"], ["#000000"])
-        self.assertEqual(self.client.post(endpoint, {"theme":"default"}).json()["theme"], "default")
+        self.assertEqual(page.context["page_theme"], "scary")
+        self.assertEqual(
+            self.client.post(endpoint, {"theme": "default"}).json()["theme"],
+            "default")
         other = Client()
         other.force_login(self.alice)
         page = other.get(create)
-        self.assertEqual(page.context["frame_backgrounds"], ["#ffffff"])
+        self.assertEqual(page.context["page_theme"], "default")
         self.assertEqual(page.context["editor_theme"], "default")
         self.assertEqual(self.pref().profile_theme, "scary")
-        self.assertEqual(other.post(endpoint, {"theme":"site"}).json()["theme"], "scary")
-        other.post(endpoint, {"theme":"scary"})
+        self.assertEqual(
+            other.post(endpoint, {"theme": "site"}).json()["theme"], "scary")
+        other.post(endpoint, {"theme": "scary"})
         self.grant(theme="0")
         self.assertEqual(self.pref().editor_theme, "site")
         self.assertNotContains(other.get(create), 'id="editor-theme"')

@@ -70,17 +70,15 @@ class AnimationSourceTests(TestCase):
         self.assertIsNone(self.page(url).context["afx_config"]["source"])
         self.assertEqual(self.client.get(self.edit).status_code, 302)
 
-    def test_mixed_versions(self):
+    def test_pages_use_shared_animation_source(self):
         self.client.force_login(self.artist)
         for afx, px in ((True, False), (False, True)):
             edit = self.page(self.edit, afx, px)
             detail = self.page(self.detail, afx, px)
-            self.assertContains(edit, "js/animation-source.js", count=int(afx))
-            self.assertContains(
-                detail, "js/animation-source.js", count=int(px),
-            )
-            if not afx:
-                self.assertContains(edit, PNG_FRAME)
+            self.assertNotContains(edit, PNG_FRAME)
+            self.assertNotContains(edit, "data:image/png;base64,")
+            self.assertContains(edit, "js/animation-source.js", count=1)
+            self.assertContains(detail, "js/animation-source.js", count=1)
 
     def test_access_revision_and_statistics(self):
         for purpose in ("view", "continue", "edit"):

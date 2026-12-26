@@ -20,7 +20,3 @@ class WinterMicrocopyTests(TestCase):
         cartoon = Cartoon.objects.create(title='c')
         resp = self.client.get(reverse('detail', args=[cartoon.pk]))
         self.assertContains(resp, 'Разговоры у ёлки')
-
-    def test_publish_button(self):
-        resp = self.client.get(reverse('editor_create'))
-        self.assertContains(resp, 'Подарить миру')

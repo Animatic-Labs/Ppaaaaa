@@ -292,9 +292,11 @@ def local_archive(local_root, name, tag, archive, expected=None):
     ):
         raise ComponentError(f"{name}: tag does not match the locked commit")
     # Archive from immutable Git objects, never from a potentially dirty
-    # working tree.
+    # working tree. Keep stored bytes: ignore core.autocrlf from the clone.
     git(
         repo,
+        "-c",
+        "core.autocrlf=false",
         "archive",
         "--format=zip",
         f"--prefix={name}/",

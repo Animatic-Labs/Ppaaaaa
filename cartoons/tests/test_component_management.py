@@ -30,6 +30,29 @@ class ComponentManagementTests(unittest.TestCase):
             for name, data in extras:
                 archive.writestr(name, data)
 
+    def test_local_archive_disables_line_ending_conversion(self):
+        calls = []
+
+        def fake_git(repo, *args):
+            calls.append(args)
+            if args[:2] == ("remote", "get-url"):
+                return manager.repo_url("AnimateFX")
+            if args[:2] == ("rev-parse", "--verify"):
+                return "a" * 40
+            if "archive" in args:
+                return ""
+            self.fail(args)
+
+        with patch.object(manager, "git", side_effect=fake_git):
+            commit = manager.local_archive(
+                self.root, "AnimateFX", "v1.0.0", self.archive
+            )
+        self.assertEqual(commit, "a" * 40)
+        archive_args = next(args for args in calls if "archive" in args)
+        self.assertEqual(
+            archive_args[:3], ("-c", "core.autocrlf=false", "archive")
+        )
+
     def test_digest_preserves_raw_content_and_detects_changes(self):
         self.make_archive([("release/README.md", b"hello\n")])
         manager.extract_archive(self.archive, self.target)
