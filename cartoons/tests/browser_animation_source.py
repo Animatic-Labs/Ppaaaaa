@@ -1,4 +1,5 @@
 """Shared server source in both mixed runlocal configurations."""
+import json
 from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
@@ -69,10 +70,18 @@ class SourceBrowser(TransactionTestCase):
 
             version = item.updated_at.isoformat()
             app.roots = {"animatefx": root / "AnimateFX/web"}
-            legacy = context.new_page()
-            legacy.goto(detail)
-            legacy.locator("#frame-display").wait_for(state="visible")
-            legacy.close()
+            manifest = Path(settings.BASE_DIR) / "components.json"
+            pins = json.loads(manifest.read_text("utf-8"))["components"]
+            pinned = context.new_page()
+            pinned.goto(detail)
+            pinned.wait_for_function(
+                "document.querySelector('panetix-player')?.currentFrame === 0"
+            )
+            px = pinned.locator("panetix-player")
+            self.assertEqual(
+                "v" + px.evaluate("e => e.version"), pins["Panetix"]["tag"]
+            )
+            pinned.close()
             page.on("response", collect)
             for url, mode in ((edit, "edit"), (new, "continue")):
                 hits.clear()
@@ -101,9 +110,19 @@ class SourceBrowser(TransactionTestCase):
             self.assertTrue(failed.evaluate("e => e.inert"))
             self.assertEqual(failed.evaluate("e => e.frameCount"), 0)
             app.roots = {"panetix": root / "Panetix/web"}
+            hits.clear()
             page.goto(edit)
-            page.locator("#draw-canvas").wait_for(state="visible")
-            self.assertEqual(page.locator("animate-fx").count(), 0)
+            page.wait_for_function(
+                "document.querySelector('animate-fx')?.projectComplete"
+            )
+            afx = page.locator("animate-fx")
+            self.assertEqual(
+                "v" + afx.evaluate("e => e.version"), pins["AnimateFX"]["tag"]
+            )
+            self.assertEqual(hits, [
+                ("edit", "0", version, "#000000"),
+                ("edit", "1", version, "#ffffff"),
+            ])
             hits.clear()
             page.goto(detail)
             page.wait_for_function(

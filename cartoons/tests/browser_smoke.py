@@ -99,6 +99,17 @@ def draw_stroke(page):
     ), "Drawing produced no visible pixels"
 
 
+def expect_frames(page, count, current=None):
+    component = page.locator("animate-fx")
+    if component.count():
+        expect(component).to_have_js_property("frameCount", count)
+        if current is not None:
+            expect(component).to_have_js_property("currentFrame", current)
+    else:
+        # Legacy releases render the whole strip and have no public API.
+        expect(page.locator(".frame-thumb")).to_have_count(count)
+
+
 def run_smoke(channel, working=False, offline=False):
     with (
         component("AnimateFX", working, offline) as editor_url,
@@ -138,7 +149,7 @@ def run_smoke(channel, working=False, offline=False):
 
         editor.on("dialog", editor_dialog)
         editor.goto(editor_url)
-        expect(editor.locator(".frame-thumb")).to_have_count(1)
+        expect_frames(editor, 1)
         expect(editor.locator(".editor-left")).not_to_have_attribute(
             "inert", ""
         )
@@ -153,7 +164,7 @@ def run_smoke(channel, working=False, offline=False):
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
         editor.locator("#add-frame").click()
-        expect(editor.locator(".frame-thumb")).to_have_count(2)
+        expect_frames(editor, 2)
         editor.locator("#bg-toggle").click()
         draw_stroke(editor)
         files = []
@@ -189,30 +200,30 @@ def run_smoke(channel, working=False, offline=False):
         restored = ctx.new_page()
         restored.goto(editor_url)
         restored.locator("#draft-list .btn-primary").click(timeout=5000)
-        expect(restored.locator(".frame-thumb")).to_have_count(2)
+        expect_frames(restored, 2)
         expect(restored.locator("#modal-title")).to_have_value("Browser smoke")
         restored.close()
         print("PASS: standalone draft recovery", flush=True)
 
         editor.locator("#delete-frame").click()
-        expect(editor.locator(".frame-thumb")).to_have_count(1)
+        expect_frames(editor, 1)
         decision["accept"] = False
         with editor.expect_event("dialog") as canceled:
             editor.locator("#cartoon-file").set_input_files(files[0])
         assert canceled.value.type == "confirm"
-        expect(editor.locator(".frame-thumb")).to_have_count(1)
+        expect_frames(editor, 1)
         decision["accept"] = True
         for file in files:
             editor.locator("#cartoon-file").set_input_files(file)
             expect(editor.locator("#file-status")).to_have_text(
                 "Мульт открыт" if modern else "Файл открыт", timeout=60_000
             )
-            expect(editor.locator(".frame-thumb")).to_have_count(2)
+            expect_frames(editor, 2)
         damaged = Path(work) / "bad.2p5a"
         damaged.write_bytes(b"not a zip")
         editor.locator("#cartoon-file").set_input_files(damaged)
         expect(editor.locator("#file-status")).to_contain_text("Ошибка")
-        expect(editor.locator(".frame-thumb")).to_have_count(2)
+        expect_frames(editor, 2)
         print(
             "PASS: real file picker, confirmation and damaged-file recovery",
             flush=True,
