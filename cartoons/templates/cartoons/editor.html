@@ -35,6 +35,7 @@ animate-fx { --afx-accent-color:var(--hw-poison); --afx-toolbar-background:var(-
 {% block extra_scripts %}
 {% if afx_component %}
 {{ afx_config|json_script:"afx-config" }}
+<script src="{% static_v 'cartoons/js/animation-source.js' %}"></script>
 <script src="{% static_v 'animatefx/ppaaaaa.js' %}"></script>
 <script src="{% static_v 'animatefx/drafts.js' %}"></script>
 <script src="{% static_v 'animatefx/template.js' %}"></script>

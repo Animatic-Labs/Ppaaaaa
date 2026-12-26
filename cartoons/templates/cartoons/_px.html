@@ -1,10 +1,10 @@
 {% load cartoon_tags l10n %}
 {% if px_component %}
 <panetix-player class="d-block mb-3"
-    {% if frame_count %}data-url="{% url 'cartoon_frame' cartoon.pk %}"
-    data-count="{{ frame_count|unlocalize }}" data-version="{{ frame_version }}"
-    data-fps="{{ cartoon.fps|unlocalize }}" data-width="{{ frame_width|unlocalize }}"
-    data-height="{{ frame_height|unlocalize }}"{% endif %}>
+    {% if frame_count %}data-url="{{ frame_source.url }}"
+    data-count="{{ frame_source.count|unlocalize }}" data-version="{{ frame_source.version }}"
+    data-fps="{{ frame_source.fps|unlocalize }}" data-width="{{ frame_source.width|unlocalize }}"
+    data-height="{{ frame_source.height|unlocalize }}"{% endif %}>
 {% else %}
 {% legacy_px %}
 <div class="d-flex align-items-center gap-2 flex-wrap mb-3">

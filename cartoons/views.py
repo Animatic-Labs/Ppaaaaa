@@ -1,6 +1,7 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from .models import (
-    Cartoon, CartoonFrame, CartoonLike, Comment, CommentLike, UserPreference, UserNote,
+    Cartoon, CartoonFrame, CartoonLike, Comment, CommentLike, UserPreference,
+    UserNote,
     Favorite, CartoonView, UserBlock, SiteSettings, ContestAppearance,
     BACKGROUND_BLACK, BACKGROUND_WHITE, normalize_frame_backgrounds,
 )
@@ -29,9 +30,28 @@ from django.utils import timezone
 from django.core.paginator import Paginator
 import os
 from django.conf import settings
-from django.http import JsonResponse, HttpResponseForbidden, QueryDict, Http404, FileResponse, HttpResponse
+from django.http import (
+    JsonResponse, HttpResponseForbidden, QueryDict, Http404, FileResponse,
+    HttpResponse,
+)
 from django.template import engines
 from django.utils.html import strip_tags
+
+from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.cache import never_cache
+from .ppaaaaa_export import (
+    EXTENSIONS, ExportError, download_filename, write_cartoon_archive,
+)
+from django.db.models import (
+    Count, Q, F, Case, When, Value, IntegerField, OuterRef, Subquery,
+)
+from django.db.models.functions import Coalesce
+from django.template.loader import render_to_string
+from django.db import transaction
+from datetime import timedelta
+from django.urls import reverse
+from django.templatetags.static import static
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +84,6 @@ def _str_field(body, name):
     """Строковое поле JSON-объекта без пробелов по краям; не строка - ''."""
     value = body.get(name, '')
     return value.strip() if isinstance(value, str) else ''
-from django.views.decorators.http import require_POST, require_GET
-from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.cache import never_cache
-from .ppaaaaa_export import EXTENSIONS, ExportError, download_filename, write_cartoon_archive
-from django.db.models import (
-    Count, Q, F, Case, When, Value, IntegerField, OuterRef, Subquery,
-)
-from django.db.models.functions import Coalesce
-from django.template.loader import render_to_string
-from django.db import transaction
-from datetime import timedelta
-from django.urls import reverse
-from django.templatetags.static import static
 
 
 def _get_user_avatar_url(user):
@@ -457,46 +464,92 @@ def _get_comment_sort(request):
 
 
 @require_GET
+@never_cache
 def cartoon_frame(request, pk):
-    try:
-        index = int(request.GET.get("index", ""))
-    except ValueError:
+    params = request.GET
+    raw = params.get("index", "")
+    purpose = params.get("purpose", "view")
+    if (
+        not re.fullmatch(r"[0-9]{1,4}", raw)
+        or int(raw) >= 5000
+        or purpose not in {"view", "edit", "continue"}
+        or any(len(params.getlist(k)) > 1 for k in (
+            "index", "version", "purpose",
+        ))
+    ):
         raise Http404
-    if not 0 <= index < 5000:
+    index = int(raw)
+    # Viewing and continuing are public. Editing requires the same access
+    # as opening the editor, including after logout or an avatar change.
+    allowed = Cartoon.objects.filter(pk=pk)
+    if purpose == "edit":
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden()
+        allowed = allowed.filter(
+            author_id=request.user.pk, used_as_avatar__isnull=True,
+        )
+    # A single SQL snapshot also detects a stale version when the requested
+    # position disappeared in a shorter revision. Fetch only its own colour.
+    image = CartoonFrame.objects.filter(
+        cartoon_id=OuterRef("pk"), position=index,
+    ).values("png")
+    cartoon = (
+        allowed.only("updated_at", "frame_count")
+        .annotate(png=Subquery(image), color=F(f"frame_backgrounds__{index}"))
+        .first()
+    )
+    if not cartoon:
+        if purpose == "edit":
+            return HttpResponseForbidden()
         raise Http404
-    frame = get_object_or_404(
-        CartoonFrame.objects.select_related("cartoon").only(
-            "png", "cartoon__updated_at", "cartoon__frame_backgrounds"
-        ), cartoon_id=pk, position=index)
-    if request.GET.get("version") != frame.cartoon.updated_at.isoformat():
+    version = cartoon.updated_at.isoformat()
+    if params.get("version") != version:
         return HttpResponse(status=409)
-    if not frame.png.startswith(b"\x89PNG\r\n\x1a\n"):
+    if (
+        index >= cartoon.frame_count or not cartoon.png
+        or not cartoon.png.startswith(b"\x89PNG\r\n\x1a\n")
+    ):
         raise Http404
-    colors = frame.cartoon.frame_backgrounds
-    black = isinstance(colors, list) and index < len(colors) and colors[index] == BACKGROUND_BLACK
-    response = HttpResponse(frame.png, content_type="image/png")
-    response["X-Frame-Background"] = BACKGROUND_BLACK if black else BACKGROUND_WHITE
-    response["Cache-Control"] = "private, max-age=300"
+    black = cartoon.color == BACKGROUND_BLACK
+    response = HttpResponse(cartoon.png, content_type="image/png")
+    response["X-Frame-Background"] = (
+        BACKGROUND_BLACK if black else BACKGROUND_WHITE
+    )
+    response["X-Frame-Version"] = version
     response["X-Content-Type-Options"] = "nosniff"
     return response
 
 
 def _px_component(request):
-    # Only the trusted development handler supplies this mapping.
     local = request.META.get("runlocal")
     if isinstance(local, dict) and local.get("local_px"):
         return True
-    return (settings.BASE_DIR / "components/Panetix/web/panetix-player.js").is_file()
+    path = settings.BASE_DIR / "components/Panetix/web/panetix-player.js"
+    return path.is_file()
 
 
-def _frame_size(pk):
-    # Read just the PNG header, never embed the first image in the page.
-    header = (CartoonFrame.objects.filter(cartoon_id=pk, position=0)
-              .annotate(header=Substr("png", 1, 24, output_field=BinaryField()))
-              .values_list("header", flat=True).first())
-    if not header or len(header) != 24 or header[12:16] != b"IHDR":
-        return 0, 0
-    return struct.unpack(">II", header[16:24])
+def _frame_source(cartoon):
+    # Fetch only the dimensions. Both components use the same revision.
+    header = (
+        CartoonFrame.objects.filter(cartoon_id=cartoon.pk, position=0)
+        .annotate(header=Substr("png", 1, 24, output_field=BinaryField()))
+        .values_list("header", flat=True).first()
+    )
+    width, height = 0, 0
+    if (
+        header and len(header) == 24
+        and header.startswith(b"\x89PNG\r\n\x1a\n")
+        and header[12:16] == b"IHDR"
+    ):
+        width, height = struct.unpack(">II", header[16:24])
+    return {
+        "url": reverse("cartoon_frame", args=[cartoon.pk]),
+        "version": cartoon.updated_at.isoformat(),
+        "count": cartoon.frame_count,
+        "width": width,
+        "height": height,
+        "fps": cartoon.fps,
+    }
 
 
 def detail(request, pk):
@@ -605,7 +658,7 @@ def detail(request, pk):
     if cartoon.frame_count:
         context["px_component"] = _px_component(request)
         if context["px_component"]:
-            context["frame_width"], context["frame_height"] = _frame_size(pk)
+            context["frame_source"] = _frame_source(cartoon)
         context["frame_count"] = _frames_count(cartoon)
         context["file_extensions"] = EXTENSIONS
         context["frame_version"] = cartoon.updated_at.isoformat()
@@ -623,7 +676,7 @@ def detail(request, pk):
 @require_POST
 @csrf_protect
 def download_cartoon(request, pk):
-    """Only the author or an authenticated superuser may download an archive."""
+    """Only the author or a signed-in superuser may download an archive."""
     user = request.user
     if not user.is_authenticated:
         return HttpResponseForbidden('Требуется вход в аккаунт.')
@@ -1471,20 +1524,28 @@ def update_editor_theme(request):
     choice = request.POST.get("theme")
     if choice not in ("site", "default", "scary"):
         return JsonResponse({"error": "Неизвестная тема"}, status=400)
-    allowed = UserPreference.objects.filter(user=request.user, scary_theme_allowed=True)
+    allowed = UserPreference.objects.filter(
+        user=request.user, scary_theme_allowed=True,
+    )
     if not allowed.update(editor_theme=choice):
         return JsonResponse({"error": "Тема недоступна"}, status=403)
-    return JsonResponse({"theme": UserPreference.objects.get(user=request.user).effective_editor_theme})
+    pref = UserPreference.objects.get(user=request.user)
+    return JsonResponse({"theme": pref.effective_editor_theme})
 
 
 def _editor_context(request):
     pref = getattr(request.user, "preference", None)
     local = request.META.get("runlocal")
+    component = settings.BASE_DIR / "components/AnimateFX/web/animate-fx.js"
     return {
         "page_theme": pref.effective_editor_theme if pref else "default",
-        "editor_theme": pref.editor_theme if pref and pref.scary_theme_allowed else None,
-        "afx_component": bool(isinstance(local, dict) and local.get("local_afx")) or
-                         (settings.BASE_DIR / "components/AnimateFX/web/animate-fx.js").is_file(),
+        "editor_theme": (
+            pref.editor_theme if pref and pref.scary_theme_allowed else None
+        ),
+        "afx_component": (
+            bool(isinstance(local, dict) and local.get("local_afx"))
+            or component.is_file()
+        ),
         "file_extensions": EXTENSIONS,
     }
 
@@ -1495,7 +1556,9 @@ def _editor_error(request, cartoon, message, status=400):
     отправке формы - страница редактора с ошибкой, как раньше."""
     if _is_background_save(request):
         return JsonResponse({'error': message}, status=status)
-    return _render_editor(request, cartoon, error=message, status=429 if status == 429 else 200)
+    return _render_editor(
+        request, cartoon, error=message, status=429 if status == 429 else 200,
+    )
 
 
 def editor(request, pk=None):
@@ -1541,7 +1604,10 @@ def editor(request, pk=None):
         if upload is not None:
             limit = getattr(settings, "CARTOON_MAX_BYTES", 100 * 1024 * 1024)
             if upload.size > limit:
-                return _editor_error(request, cartoon, "Мульт слишком большой", 413)
+                return _editor_error(
+                    request, cartoon,
+                    "Мульт слишком большой", 413,
+                )
             try:
                 if request.POST.get("encoding") == "gzip":
                     with gzip.GzipFile(fileobj=upload) as stream:
@@ -1549,11 +1615,17 @@ def editor(request, pk=None):
                 else:
                     raw = upload.read(limit + 1)
                 if len(raw) > limit:
-                    return _editor_error(request, cartoon, "Мульт слишком большой", 413)
+                    return _editor_error(
+                        request, cartoon,
+                        "Мульт слишком большой", 413,
+                    )
                 frames_json = raw.decode("ascii")
                 del raw
             except (OSError, EOFError, UnicodeError, zlib.error):
-                return _editor_error(request, cartoon, "Повреждены данные кадров")
+                return _editor_error(
+                    request, cartoon,
+                    "Повреждены данные кадров",
+                )
             logger.info("Загрузка мульта: %d байт, после распаковки %d",
                         upload.size, len(frames_json))
         tags_json = request.POST.get('tags', '[]')
@@ -1586,10 +1658,19 @@ def editor(request, pk=None):
         if not title:
             return _editor_error(request, cartoon, "Не хватает данных")
         if "frame_plan" in request.POST:
-            if cartoon and request.POST.get("revision") != cartoon.updated_at.isoformat():
-                return _editor_error(request, cartoon, "Мульт изменился. Откройте свежую версию в другой вкладке.", 409)
+            if cartoon and (
+                request.POST.get("revision") != cartoon.updated_at.isoformat()
+            ):
+                return _editor_error(
+                    request, cartoon,
+                    "Мульт изменился. Откройте свежую версию "
+                    "в другой вкладке.",
+                    409,
+                )
             try:
-                batch, frames_data, size = frame_uploads.assemble(request, cartoon)
+                batch, frames_data, size = frame_uploads.assemble(
+                    request, cartoon,
+                )
             except ValueError as exc:
                 return _editor_error(request, cartoon, str(exc))
         else:
@@ -1608,7 +1689,9 @@ def editor(request, pk=None):
 
         # Каждый кадр - настоящий PNG не больше холста (см. validate_frames):
         # кадры выводятся на страницы, а сервер их распаковывает.
-        frames_error = validate_frames(list(dict.fromkeys(frames_data)) if batch else frames_data)
+        frames_error = validate_frames(
+            list(dict.fromkeys(frames_data)) if batch else frames_data
+        )
         if frames_error:
             return _editor_error(request, cartoon, frames_error)
 
@@ -1657,29 +1740,52 @@ def editor(request, pk=None):
         storage = cartoon.preview.storage
         with transaction.atomic():
             if batch:
-                locked = frame_uploads.active(request).select_for_update().first()
+                locked = (
+                    frame_uploads.active(request).select_for_update().first()
+                )
                 if not locked:
-                    return _editor_error(request, cartoon, "Загрузка завершена или истекла", 409)
+                    return _editor_error(
+                        request, cartoon,
+                        "Загрузка завершена или истекла", 409,
+                    )
                 if pk:
-                    original = Cartoon.objects.select_for_update().filter(pk=pk).first()
+                    original = (
+                        Cartoon.objects.select_for_update().filter(pk=pk)
+                        .first()
+                    )
                     if (not original or original.author_id != request.user.pk
-                            or original.used_as_avatar.exists() or original.updated_at != cartoon.updated_at):
-                        return _editor_error(request, cartoon, "Мульт изменился. Проверьте текущую версию.", 409)
+                            or original.used_as_avatar.exists()
+                            or original.updated_at != cartoon.updated_at):
+                        return _editor_error(
+                            request, cartoon,
+                            "Мульт изменился. Проверьте текущую версию.", 409,
+                        )
                 locked.delete()
-            cartoon.preview.save(f"cartoon_{cartoon.pk or 'new'}.gif", gif_content, save=False)
+            cartoon.preview.save(
+                f"cartoon_{cartoon.pk or 'new'}.gif", gif_content, save=False,
+            )
             cartoon.save()
             saved = Cartoon.objects.get(pk=cartoon.pk)
             stored = (saved.frames_data, saved.frame_backgrounds, saved.fps,
                       saved.title, saved.description, saved.tags)
-            if stored != (frames_data, backgrounds, fps, title, description, tags):
+            if stored != (
+                frames_data, backgrounds, fps, title, description, tags,
+            ):
                 transaction.set_rollback(True)
                 if cartoon.preview.name and cartoon.preview.name != old_name:
                     storage.delete(cartoon.preview.name)
-                logger.error("Ошибка проверки сохранения мульта %s", cartoon.pk)
-                return _editor_error(request, cartoon, "Сайт не подтвердил сохранение", 500)
+                logger.error(
+                    "Ошибка проверки сохранения мульта %s", cartoon.pk,
+                )
+                return _editor_error(
+                    request, cartoon,
+                    "Сайт не подтвердил сохранение", 500,
+                )
             del stored
         if old_name and old_name != cartoon.preview.name:
-            transaction.on_commit(lambda: storage.delete(old_name), robust=True)
+            transaction.on_commit(
+                lambda: storage.delete(old_name), robust=True,
+            )
 
         elapsed = time.monotonic() - save_started
         if elapsed > SLOW_SAVE_SECONDS:
@@ -1698,47 +1804,48 @@ def editor(request, pk=None):
     return _render_editor(request, cartoon, continuation_source)
 
 
-def _render_editor(request, cartoon, continuation_source=None, error=None, status=200):
-    # Фоны кадров при открытии редактора: у правки - свои, у
-    # продолжения - как у оригинала (его кадры нарисованы под те фоны),
-    # у нового мульта первый фон выбирается по теме редактора.
+def _render_editor(
+    request, cartoon, continuation_source=None, error=None, status=200,
+):
     context = _editor_context(request)
-    if cartoon and cartoon.frame_count:
-        frame_backgrounds = cartoon.frame_backgrounds_full()
-    elif continuation_source:
-        frame_backgrounds = continuation_source.frame_backgrounds_full()
-    else:
-        frame_backgrounds = [BACKGROUND_BLACK if context["page_theme"] == "scary" else BACKGROUND_WHITE]
-    # Цвет "чернил" в палитре - контрастный к фону первого кадра;
-    # рендерится сразу выбранным, чтобы не зависеть от JS.
-    initial_ink = (BACKGROUND_WHITE if frame_backgrounds[0] == BACKGROUND_BLACK
-                   else BACKGROUND_BLACK)
-
-    context.update({
-        'cartoon': cartoon,
-        'frame_backgrounds': frame_backgrounds,
-        'initial_ink': initial_ink,
-    })
-    if cartoon and cartoon.frame_count:
-        context['frames'] = cartoon.frames_data
-    elif continuation_source:
-        context['frames'] = continuation_source.frames_data
-        context['continuation_of'] = continuation_source.pk
-        context['continuation_of_title'] = continuation_source.title
+    context["cartoon"] = cartoon
+    origin = cartoon or continuation_source
+    if continuation_source:
+        context["continuation_of"] = continuation_source.pk
+        context["continuation_of_title"] = continuation_source.title
 
     if context["afx_component"]:
-        origin = cartoon or continuation_source
-        width, height = _frame_size(origin.pk) if context.get("frames") else (3000, 2000)
+        project = cartoon.pk if cartoon else "new"
+        parent = context.get("continuation_of", 0)
         context["afx_config"] = {
             "owner": str(request.user.pk or "guest"),
-            "project": f"{cartoon.pk if cartoon else 'new'}/{context.get('continuation_of', 0)}",
+            "project": f"{project}/{parent}",
             "continuation": context.get("continuation_of"),
+            # Only edits may reuse the original frame rows on publication.
             "revision": cartoon.updated_at.isoformat() if cartoon else "",
-            "frames": context.get("frames", []), "backgrounds": frame_backgrounds,
-            "width": width, "height": height, "fps": origin.fps if origin else 10,
-            "metadata": {"title": cartoon.title, "description": cartoon.description,
-                         "tags": cartoon.tags} if cartoon else {},
+            "source": (
+                _frame_source(origin) if origin and origin.frame_count
+                else None
+            ),
+            "metadata": {
+                "title": cartoon.title,
+                "description": cartoon.description,
+                "tags": cartoon.tags,
+            } if cartoon else {},
         }
+    else:
+        # The pinned editor still consumes the original inline arrays.
+        if origin and origin.frame_count:
+            context["frames"] = origin.frames_data
+            colors = origin.frame_backgrounds_full()
+        else:
+            scary = context["page_theme"] == "scary"
+            colors = [BACKGROUND_BLACK if scary else BACKGROUND_WHITE]
+        context["frame_backgrounds"] = colors
+        context["initial_ink"] = (
+            BACKGROUND_WHITE if colors[0] == BACKGROUND_BLACK
+            else BACKGROUND_BLACK
+        )
 
     context["error"] = error
     return render(request, "cartoons/editor.html", context, status=status)

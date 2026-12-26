@@ -138,17 +138,16 @@
     editor.draftContext = {owner:config.owner, project:config.project};
     editor.transport = transport;
     applyTheme(document.documentElement.dataset.siteTheme);
-    if (config.frames.length) {
-        editor.project = {
-            width:config.width, height:config.height, frameCount:config.frames.length,
-            revision:config.revision,
-            fps:config.fps, metadata:config.metadata, editableOriginal:!!config.revision,
-            async getFrame(index, signal) {
-                signal.throwIfAborted();
-                if (!Number.isInteger(index) || index < 0 || index >= config.frames.length) throw new RangeError();
-                return {image:PpaaaaaFormat.fromDataURL(config.frames[index]), background:config.backgrounds[index]};
-            }
-        };
+    if (config.source !== null) {
+        try {
+            const purpose = config.continuation ? "continue" : "edit";
+            const source = PpaaaaaAnimationSource(config.source, purpose);
+            if (purpose === "edit" && source.revision !== config.revision) throw new Error();
+            editor.project = {...source, metadata:config.metadata, editableOriginal:purpose === "edit"};
+        } catch {
+            status.textContent = "Не удалось открыть исходный мульт. Обновите страницу.";
+            return;
+        }
         // Never allow a failed edit load to overwrite the original with a blank.
         editor.inert = true;
         editor.addEventListener("afx-change", () => {
@@ -157,8 +156,12 @@
         }, {once:true});
     }
     editor.addEventListener("afx-ready", () => { if (!editor.inert) status.hidden = true; });
-    editor.addEventListener("afx-error", () => {
-        if (editor.inert) status.textContent = "Не удалось открыть исходный мульт. Обновите страницу.";
+    editor.addEventListener("afx-error", event => {
+        if (editor.inert) {
+            status.textContent = event.detail.code === "SOURCE_CHANGED"
+                ? "Исходный мульт изменился. Обновите страницу."
+                : "Не удалось открыть исходный мульт. Обновите страницу.";
+        }
     });
     editor.addEventListener("afx-publish-start", () => { if (selector) selector.disabled = true; });
     editor.addEventListener("afx-error", event => {
