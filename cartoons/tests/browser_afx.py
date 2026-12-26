@@ -2,7 +2,7 @@
 import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from wsgiref.simple_server import make_server, WSGIRequestHandler
+from wsgiref.simple_server import make_server, WSGIRequestHandler, WSGIServer
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,7 +12,13 @@ from django.urls import reverse
 from playwright.sync_api import sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
+from scripts.manage_components import check_api
 from cartoons.models import Cartoon, UserPreference
+
+
+class BrowserServer(WSGIServer):
+    # Allow Chromium's parallel connections to queue while Django serves a request.
+    request_queue_size = 64
 
 
 class Quiet(WSGIRequestHandler):
@@ -31,7 +37,7 @@ class AFXBrowser(TransactionTestCase):
         self.client.force_login(owner)
         web = Path(settings.BASE_DIR).parent / "AnimateFX/web"
         app = LocalHandler(get_wsgi_application(), {"animatefx": web}, "DEV | AFX: LOCAL")
-        with make_server("127.0.0.1", 0, app, handler_class=Quiet) as server:
+        with make_server("127.0.0.1", 0, app, server_class=BrowserServer, handler_class=Quiet) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -66,7 +72,7 @@ class AFXBrowser(TransactionTestCase):
             app.roots = roots
 
             def opened(tab, url):
-                tab.goto(url)
+                self.assertEqual(tab.goto(url).status, 200)
                 tab.wait_for_selector("animate-fx:not([inert]) #save-btn")
 
             def save(tab, title):
@@ -82,6 +88,8 @@ class AFXBrowser(TransactionTestCase):
                 page.mouse.up()
 
             opened(page, new)
+            self.assertEqual(page.locator("animate-fx").evaluate("el => el.apiVersion"),
+                             check_api("AnimateFX", roots["animatefx"]))
             self.assertEqual(page.input_value("#editor-theme"), "scary")
             self.assertEqual(page.locator(".ink-color").get_attribute("data-color"), "#ffffff")
             page.click("#draft-picker form button")
@@ -117,11 +125,14 @@ class AFXBrowser(TransactionTestCase):
             page.route("**/editor/upload/", flaky)
             save(page, "Edited")
             page.wait_for_url("**/cartoon/*/")
+            page.unroute("**/editor/upload/", flaky)
             self.assertEqual(len(attempts), 2)
             with stale.expect_response(edit, timeout=10000) as response:
                 save(stale, "Conflict")
             self.assertEqual(response.value.status, 409)
+            response.value.finished()
             stale.close()
+            page.bring_to_front()
             opened(page, new + "?continue=" + str(pk))
             page.click("#save-btn")
             self.assertFalse(page.locator("#export-file").is_visible())

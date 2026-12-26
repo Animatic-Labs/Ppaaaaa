@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import stat
@@ -141,6 +142,8 @@ def tree_digest(directory):
 
 def read_lock(root):
     lock = json.loads((root / 'components.json').read_text(encoding='utf-8'))
+    if not isinstance(lock, dict) or not isinstance(lock.get("components"), dict):
+        raise ComponentError("Invalid components.json")
     if lock.get('schema') != 1 or set(lock.get('components', {})) != set(NAMES):
         raise ComponentError('Invalid components.json schema')
     for name, entry in lock['components'].items():
@@ -152,6 +155,52 @@ def read_lock(root):
     return lock
 
 
+# Site requirements are independent of release tags and supplier versions.
+API = {"AnimateFX": ("animate-fx.js", "1.1"), "Panetix": ("panetix-player.js", "1.0")}
+FLAGS = dict(zip(("afx", "px"), NAMES))
+LEGACY = {
+    "AnimateFX": ("v1.0.2",
+        "5b7b98895616f4348278e60835b8580926a4411686ef1f181cd5833d4d163de7",
+        "95613816ca86ad97fbaa1d5129ed93585c2f2a123516c6fe03c385d5bc643b02"),
+    "Panetix": ("v1.0.4",
+        "c11b71d6fc069676c8d8bd118bb4d15d51e7ae08675071b9e2ebc9a5a440c239",
+        "69b205d6e80a024032bae6138a5ee956e3ce24dc5e4d87d6a7c98a735276a7b6"),
+}
+VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+GETTER = re.compile(r"""(?m)^[ \t]*get\s+apiVersion\s*\(\s*\)\s*\{\s*return[ \t]+(["'])([^"'\n]*)\1\s*;?\s*\}[ \t]*$""")
+
+
+def check_api(name, web, entry=None):
+    """Read the literal getter without executing supplier JavaScript."""
+    script, required = API[name]
+    if entry and tuple(entry[k] for k in ("tag", "commit", "tree_sha256")) == LEGACY[name]:
+        # Only pass entries after verifying the actual tree.
+        return "legacy"
+    path = web / script
+    values = []
+    if path.is_file() and not link(path) and path.stat().st_size <= MAX_ARCHIVE:
+        values = [m[1] for m in GETTER.findall(path.read_text(encoding="utf-8"))]
+    actual = values[0] if len(values) == 1 else "missing or ambiguous"
+    supplied = VERSION.fullmatch(actual)
+    major, minor = required.split(".")
+    if not supplied or supplied[1] != major or (len(supplied[2]), supplied[2]) < (len(minor), minor):
+        raise ComponentError(f"{name}: required API {required}, found {actual}")
+    return actual
+
+
+def check_pair(paths, lock):
+    for name in NAMES:
+        check_api(name, paths[name] / "web", lock["components"][name])
+    if len({(path / "web/ppaaaaa.js").read_bytes() for path in paths.values()}) != 1:
+        tags = ", ".join(f"{n} {e['tag']}" for n, e in lock["components"].items())
+        raise ComponentError(f"Different codecs in {tags}. Select matching tags with update --afx TAG --px TAG")
+
+
+def check_tree(path, name, entry):
+    if tree_digest(path) != entry["tree_sha256"]:
+        raise ComponentError(f"{name}: local copy differs from locked release")
+
+
 def verify(root, lock, *, missing_ok=False):
     base = root / 'components'
     if link(base):
@@ -160,8 +209,9 @@ def verify(root, lock, *, missing_ok=False):
         path = base / name
         if missing_ok and not path.exists() and not link(path):
             continue
-        if tree_digest(path) != entry['tree_sha256']:
-            raise ComponentError(f'{name}: local copy differs from locked release')
+        check_tree(path, name, entry)
+    if not missing_ok:
+        check_pair({name: base / name for name in NAMES}, lock)
 
 
 def git(repo, *args):
@@ -194,7 +244,7 @@ def download_archive(url, archive):
             output.write(chunk)
 
 
-def install(root, stage, lock=None):
+def install(root, stage, lock=None, names=NAMES):
     """Replace complete validated trees; roll back if a rename fails."""
     base = root / 'components'
     if link(base):
@@ -203,7 +253,7 @@ def install(root, stage, lock=None):
     moved = []
     installed = []
     try:
-        for name in NAMES:
+        for name in names:
             target = base / name
             if link(target):
                 raise ComponentError(f'Linked component: {name}')
@@ -224,14 +274,103 @@ def install(root, stage, lock=None):
         raise
 
 
+def github(name, endpoint):
+    url = f"https://api.github.com/repos/Animatic-Labs/{name}/{endpoint}"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            if response.geturl() != url:
+                raise ComponentError(f"{name}: unexpected GitHub redirect")
+            data = response.read(2_000_001)
+            if len(data) > 2_000_000:
+                raise ComponentError(f"{name}: oversized GitHub response")
+            result = json.loads(data)
+            if not isinstance(result, dict):
+                raise ValueError("invalid GitHub response")
+            return result
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise ComponentError(f"Release check incomplete: {name} {endpoint}: {exc}") from exc
+
+
+def check_release(root, lock):
+    errors = []
+    static = root / "static"
+    for name, entry in lock["components"].items():
+        tag = entry["tag"]
+        try:
+            if link(static) or tree_digest(static / name.lower()) != tree_digest(root / "components" / name / "web"):
+                raise ComponentError(f"{name}: collected static files differ from lock")
+        except (ComponentError, OSError) as exc:
+            errors.append(str(exc))
+        try:
+            obj = github(name, f"git/ref/tags/{tag}")["object"]
+            if obj["type"] == "tag" and COMMIT.fullmatch(obj["sha"]):
+                obj = github(name, "git/tags/" + obj["sha"])["object"]
+            if obj["type"] != "commit" or obj["sha"] != entry["commit"]:
+                raise ComponentError(f"{name}: remote {tag} does not match locked commit")
+        except (ComponentError, KeyError, TypeError) as exc:
+            errors.append(f"{name} tag: {exc}")
+        try:
+            release = github(name, f"releases/tags/{tag}")
+            if release["tag_name"] != tag or release["draft"] is not False or release["prerelease"] is not False:
+                raise ComponentError(f"Missing stable release {tag}")
+        except (ComponentError, KeyError, TypeError) as exc:
+            errors.append(f"{name} GitHub Release: {exc}")
+    if errors:
+        raise ComponentError("Release not verified:\n" + "\n".join(errors))
+
+
+def status(root, lock):
+    print("Local only. Remote tags and GitHub Releases not checked.")
+    for name, entry in lock["components"].items():
+        print(f"{name} {entry['tag']} {entry['commit']} required API {API[name][1]}")
+        repo = root.parent / name
+        try:
+            if link(repo) or link(repo / "web") or not (repo / ".git").exists():
+                raise ComponentError("no local checkout")
+            state = "dirty" if git(repo, "status", "--porcelain") else "clean"
+            print(f"  sibling {git(repo, 'rev-parse', 'HEAD')} {state}, API {check_api(name, repo / 'web')}")
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print(f"  sibling: {exc}")
+    verify(root, lock)
+    for name, entry in lock["components"].items():
+        print(f"{name} pinned API {check_api(name, root / 'components' / name / 'web', entry)}")
+    print("Pinned integrity and compatibility OK")
+
+
+def update_tags(args):
+    if args.component or args.tag:
+        if not args.component or not args.tag or args.afx or args.px:
+            raise ComponentError("Use update afx TAG, update px TAG or update --afx TAG --px TAG")
+        return {FLAGS[args.component]: args.tag}
+    if not args.afx or not args.px:
+        raise ComponentError("Both --afx and --px are required for a pair")
+    return dict(zip(NAMES, (args.afx, args.px)))
+
+
 def run(args, root=ROOT):
+    if args.command == "status":
+        return status(root, read_lock(root))
     if args.command == 'verify':
-        verify(root, read_lock(root))
+        lock = read_lock(root)
+        verify(root, lock)
+        if getattr(args, "release", False):
+            check_release(root, lock)
+            print("Remote tags, GitHub Releases and collected static files verified")
         print('Component releases verified')
         return
     lock_path = root / 'components.json'
+    if link(lock_path):
+        raise ComponentError("Linked components.json")
+    original = lock_path.read_bytes() if lock_path.exists() else None
     pinning = args.command == 'pin'
-    if pinning:
+    names = NAMES
+    if args.command == "update":
+        tags = update_tags(args)
+        names = tuple(tags)
+        pinning = True
+        lock = read_lock(root)
+        verify(root, lock)
+    elif pinning:
         if lock_path.exists():
             verify(root, read_lock(root))
         elif any((root / 'components' / name).exists() for name in NAMES):
@@ -243,7 +382,7 @@ def run(args, root=ROOT):
         verify(root, lock, missing_ok=True)
     with tempfile.TemporaryDirectory(prefix='.component-stage-', dir=root) as temporary:
         stage = Path(temporary)
-        for name in NAMES:
+        for name in names:
             archive = stage / f'{name}.zip'
             target = stage / name
             if pinning:
@@ -264,10 +403,15 @@ def run(args, root=ROOT):
                 extract_archive(archive, target)
                 if tree_digest(target) != entry['tree_sha256']:
                     raise ComponentError(f'{name}: archive content checksum mismatch')
-        # Both release copies must share precisely the same codec, as in the 1.0 contract.
-        if (stage / 'AnimateFX/web/ppaaaaa.js').read_bytes() != (stage / 'Panetix/web/ppaaaaa.js').read_bytes():
-            raise ComponentError('Component codecs differ; review compatibility before pinning')
-        install(root, stage, lock if pinning else None)
+        paths = {name: (stage if name in names else root / "components") / name for name in NAMES}
+        check_pair(paths, lock)
+        if link(lock_path) or (lock_path.read_bytes() if lock_path.exists() else None) != original:
+            raise ComponentError("components.json changed during preparation")
+        if original is not None:
+            verify(root, read_lock(root), missing_ok=not pinning)
+        elif any((root / "components" / n).exists() for n in NAMES):
+            raise ComponentError("Unlocked component appeared during preparation")
+        install(root, stage, lock if pinning else None, names)
     verify(root, lock)
     for name, entry in lock['components'].items():
         print(f'{name} {entry["tag"]}: {entry["commit"]}')
@@ -276,7 +420,15 @@ def run(args, root=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('verify', help='verify the committed copies offline')
+    commands.add_parser("status", help="inspect pinned and sibling copies offline")
+    check = commands.add_parser("verify", help="verify the committed copies offline")
+    check.add_argument("--release", action="store_true", help="also check static files and GitHub")
+    update = commands.add_parser("update", help="update one or both local release tags")
+    update.add_argument("component", nargs="?", choices=FLAGS)
+    update.add_argument("tag", nargs="?")
+    update.add_argument("--afx")
+    update.add_argument("--px")
+    update.add_argument("--local-root", type=Path, default=ROOT.parent)
     sync = commands.add_parser('sync', help='restore the pinned releases')
     sync.add_argument('--local-root', type=Path, help='use local Git archives instead of GitHub')
     pin = commands.add_parser('pin', help='pin new release tags from trusted local repositories')
@@ -285,7 +437,7 @@ def main():
     pin.add_argument('--panetix', required=True)
     try:
         run(parser.parse_args())
-    except (ComponentError, OSError, ValueError, KeyError, TypeError,
+    except (ComponentError, OSError, ValueError, KeyError, TypeError, http.client.HTTPException,
             zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f'Error: {error}\n')
 

@@ -87,6 +87,8 @@
     python manage.py collectstatic --noinput
     ```
 
+    Для локальной диагностики используйте `python scripts/manage_components.py status`. Перед выпуском после collectstatic выполните `python scripts/manage_components.py verify --release` с доступом к GitHub. Подробнее в [инструкции управления компонентами](docs/COMPONENTS.md#команды-управления-компонентами).
+
     Если проверка не прошла, остановитесь и проверьте состояние репозитория. Сами компоненты уже входят в Ppaaaaa (каталог `components/`), поэтому отдельно скачивать их, устанавливать Node.js или подключать Git Submodules на сервере не нужно.
 14. `python manage.py migrate`
 15. Создайте в корневом каталоге вашего сайта конфигурационный файл с именем passenger_wsgi.py и запишите в нём следующее:

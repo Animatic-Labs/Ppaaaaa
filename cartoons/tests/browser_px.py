@@ -2,7 +2,7 @@
 import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from wsgiref.simple_server import make_server, WSGIRequestHandler
+from wsgiref.simple_server import make_server, WSGIRequestHandler, WSGIServer
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,8 +12,14 @@ from django.urls import reverse
 from playwright.sync_api import sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
+from scripts.manage_components import check_api
 from cartoons.models import Cartoon
 from cartoons.tests.helpers import PNG_FRAME
+
+
+class BrowserServer(WSGIServer):
+    # Allow Chromium's parallel connections to queue while Django serves a request.
+    request_queue_size = 64
 
 
 class Quiet(WSGIRequestHandler):
@@ -34,7 +40,7 @@ class PXBrowser(TransactionTestCase):
         self.client.force_login(owner)
         web = Path(settings.BASE_DIR).parent / "Panetix/web"
         app = LocalHandler(get_wsgi_application(), {"panetix": web}, "DEV | PX: LOCAL")
-        with make_server("127.0.0.1", 0, app, handler_class=Quiet) as server:
+        with make_server("127.0.0.1", 0, app, server_class=BrowserServer, handler_class=Quiet) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -71,6 +77,8 @@ class PXBrowser(TransactionTestCase):
             hits.clear()
             page.goto(base + reverse("detail", args=[cartoon.pk]))
             px = page.locator("panetix-player")
+            self.assertEqual(px.evaluate("el => el.apiVersion"),
+                             check_api("Panetix", roots["panetix"]))
             page.wait_for_function("document.querySelector('panetix-player')?.currentFrame === 0")
             self.assertEqual(len(hits), 1)
             self.assertTrue(page.locator("#download-cartoon").is_visible())

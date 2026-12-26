@@ -1,6 +1,5 @@
 """Serve trusted sibling web trees only in this development HTTP handler."""
 
-import json
 import re
 import stat
 from pathlib import Path
@@ -10,6 +9,8 @@ from django.contrib.staticfiles.handlers import StaticFilesHandler
 from django.core.management.base import CommandError
 from django.core.management.commands.runserver import Command as RunServer
 from django.http import FileResponse, Http404
+
+from scripts import manage_components as manager
 
 
 COMPONENTS = {
@@ -118,7 +119,7 @@ class Command(RunServer):
         labels = []
         codecs = []
         try:
-            lock = json.loads((base / "components.json").read_text(encoding="utf-8"))["components"]
+            lock = manager.read_lock(base)["components"]
             for flag, (repo, files) in COMPONENTS.items():
                 local = flag in selected
                 root = (base.parent if local else base / "components") / repo / "web"
@@ -130,11 +131,18 @@ class Command(RunServer):
                 for name in files:
                     if not regular_file(root / name):
                         raise CommandError(f"Файл отсутствует или небезопасен: {root / name}")
+                if not local:
+                    if manager.link(base / "components"):
+                        raise CommandError("Недопустимая ссылка на components.")
+                    manager.check_tree(root.parent, repo, lock[repo])
+                manager.check_api(repo, root, None if local else lock[repo])
                 if local:
                     self.roots[repo.lower()] = root
                 version = "LOCAL" if local else lock[repo]["tag"]
                 labels.append(f"{flag.upper()}: {version}")
                 codecs.append((root / "ppaaaaa.js").read_bytes())
+        except manager.ComponentError as exc:
+            raise CommandError(str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise CommandError("Проверьте components.json и доступность файлов компонентов.") from exc
         self.label = "DEV | " + " | ".join(labels)

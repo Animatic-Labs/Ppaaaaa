@@ -48,18 +48,24 @@ class RunLocalTests(SimpleTestCase):
             lock[repo] = {"tag": "v1.0.0"}
             for folder, data in ((pinned, "pinned"), (working, "local")):
                 folder.mkdir(parents=True)
-                if repo == "AnimateFX" and folder == working:
+                if repo == "AnimateFX":
                     (folder / "vendor").mkdir()
                     for asset in ("template.js", "animate-fx.js", "vendor/bootstrap.min.css",
                                   "vendor/bootstrap-icons.min.css"):
                         (folder / asset).write_text(data)
-                if repo == "Panetix" and folder == working:
+                if repo == "Panetix":
                     (folder / "vendor").mkdir()
                     for asset in ("template.js", "panetix-player.js", "vendor/bootstrap.min.css"):
                         (folder / asset).write_text(data)
+                script, version = runlocal.manager.API[repo]
+                (folder / script).write_text('get apiVersion() { return "' + version + '"; }')
                 for name in files:
                     (folder / name).write_text(data, encoding="utf-8")
-        (self.base / "components.json").write_text(json.dumps({"components": lock}))
+            commit = "a" * 40
+            lock[repo].update(commit=commit, repository=runlocal.manager.repo_url(repo),
+                              archive=runlocal.manager.archive_url(repo, commit),
+                              tree_sha256=runlocal.manager.tree_digest(pinned.parent))
+        (self.base / "components.json").write_text(json.dumps({"schema": 1, "components": lock}))
         stack.enter_context(override_settings(STATICFILES_DIRS=dirs))
 
     def handler(self, *args):
@@ -180,6 +186,20 @@ class RunLocalTests(SimpleTestCase):
         self.fetch(handler, "/static/panetix/player.js", 404)
         with self.assertRaisesMessage(CommandError, "player.js"):
             self.handler()
+
+    def test_selected_api_only(self):
+        for flag, (repo, _) in runlocal.COMPONENTS.items():
+            path = self.root / repo / "web" / runlocal.manager.API[repo][0]
+            original = path.read_bytes()
+            for version in ("", "0.9", "2.0", "1.01", "1.10"):
+                path.write_text('get apiVersion() { return "' + version + '"; }')
+                if version == "1.10":
+                    self.handler("--" + flag)
+                else:
+                    with self.assertRaisesMessage(CommandError, repo):
+                        self.handler("--" + flag)
+                    self.handler("--px" if flag == "afx" else "--afx")
+            path.write_bytes(original)
 
     def test_missing_root(self):
         (self.root / "Panetix").rename(self.root / "other")
