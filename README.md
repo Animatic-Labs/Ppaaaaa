@@ -328,3 +328,11 @@ git remote -v
 <https://drawn.digifi.ca/play/uxj1kq> - реклама Toonator Revival на Drawn  
 
 Предупреждение `about:blank:1 An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.` в консоли браузера, вроде как, можно игнорировать. Это не реальная уязвимость, а особенность проверки Chrome. Если пытаться исправить - сломается виджет Discord
+
+## Оформление Python
+
+Для кода и тестов соблюдайте PEP 8. Максимальная длина строки по Flake8
+(E501) - 79 символов. Длинные вызовы и коллекции переносите внутри скобок
+с отступом в четыре пробела. Перед отправкой проверьте изменённые файлы
+из корня сайта. Для runlocal при установленном Flake8 выполните
+`python -m flake8 cartoons/management/commands/runlocal.py cartoons/tests/test_runlocal.py`.

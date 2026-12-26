@@ -14,7 +14,10 @@ from scripts import manage_components as manager
 
 
 COMPONENTS = {
-    "afx": ("AnimateFX", ("editor.js", "drafts.js", "editor.css", "ppaaaaa.js")),
+    "afx": (
+        "AnimateFX",
+        ("editor.js", "drafts.js", "editor.css", "ppaaaaa.js"),
+    ),
     "px": ("Panetix", ("player.js", "player.css", "ppaaaaa.js")),
 }
 
@@ -26,7 +29,10 @@ def regular_file(path):
         return (
             stat.S_ISREG(info.st_mode)
             and info.st_nlink == 1
-            and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            and not (
+                getattr(info, "st_file_attributes", 0)
+                & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            )
             and path.resolve(strict=True) == path
         )
     except (OSError, RuntimeError, ValueError):
@@ -48,8 +54,11 @@ def check_environment(base):
         or Path(str(db.get("NAME", ""))).absolute() != target
         or not regular_file(target)
     ):
-        raise CommandError("runlocal разрешает только существующую локальную SQLite "
-                           "в корне Ppaaaaa (db.sqlite3) без дополнительных подключений и OPTIONS.")
+        raise CommandError(
+            "runlocal разрешает только существующую локальную SQLite "
+            "в корне Ppaaaaa (db.sqlite3) без дополнительных подключений "
+            "и OPTIONS."
+        )
 
 
 class LocalHandler(StaticFilesHandler):
@@ -63,22 +72,31 @@ class LocalHandler(StaticFilesHandler):
     def __call__(self, environ, start_response):
         if (
             environ.get("REMOTE_ADDR") != "127.0.0.1"
-            or not re.fullmatch(r"(127\.0\.0\.1|localhost)(:\d{1,5})?", environ.get("HTTP_HOST", ""))
+            or not re.fullmatch(
+                r"(127\.0\.0\.1|localhost)(:\d{1,5})?",
+                environ.get("HTTP_HOST", ""),
+            )
             or "HTTP_FORWARDED" in environ
             or any(key.startswith("HTTP_X_FORWARDED_") for key in environ)
         ):
             start_response("403 Forbidden", [("Content-Length", "0")])
             return [b""]
-        environ["runlocal"] = {"label": self.label, "local_file": self.local_file,
-                               "local_px": "panetix" in self.roots,
-                               "local_afx": "animatefx" in self.roots}
+        environ["runlocal"] = {
+            "label": self.label,
+            "local_file": self.local_file,
+            "local_px": "panetix" in self.roots,
+            "local_afx": "animatefx" in self.roots,
+        }
         return super().__call__(environ, start_response)
 
     def local_file(self, name):
         prefix, _, relative = name.partition("/")
         if prefix not in self.roots:
             return None
-        if not re.fullmatch(r"(?:[\w-]+/)*[\w-][\w.-]*\.(js|css|png|svg|woff2?|html)", relative):
+        if not re.fullmatch(
+            r"(?:[\w-]+/)*[\w-][\w.-]*\.(js|css|png|svg|woff2?|html)",
+            relative,
+        ):
             raise Http404
         path = self.roots[prefix] / relative
         if not regular_file(path):
@@ -103,18 +121,26 @@ class Command(RunServer):
     def add_arguments(self, parser):
         super().add_arguments(parser)
         for flag, (repo, _) in COMPONENTS.items():
-            parser.add_argument("--" + flag, action="store_true", help=f"Подключить ../{repo}/web")
+            parser.add_argument(
+                "--" + flag,
+                action="store_true",
+                help=f"Подключить ../{repo}/web",
+            )
 
     def handle(self, *args, **options):
         base = Path(settings.BASE_DIR).resolve()
         check_environment(base)
         address = options["addrport"] or self.default_port
-        if options["use_ipv6"] or not re.fullmatch(r"(?:127\.0\.0\.1:)?[0-9]{1,5}", address):
+        if options["use_ipv6"] or not re.fullmatch(
+            r"(?:127\.0\.0\.1:)?[0-9]{1,5}", address
+        ):
             raise CommandError("Разрешён только 127.0.0.1 и номер порта.")
         if not 1 <= int(address.split(":")[-1]) <= 65535:
             raise CommandError("Ожидается порт от 1 до 65535.")
 
-        selected = {flag for flag in COMPONENTS if options[flag]} or set(COMPONENTS)
+        selected = (
+            {flag for flag in COMPONENTS if options[flag]} or set(COMPONENTS)
+        )
         self.roots = {}
         labels = []
         codecs = []
@@ -122,18 +148,35 @@ class Command(RunServer):
             lock = manager.read_lock(base)["components"]
             for flag, (repo, files) in COMPONENTS.items():
                 local = flag in selected
-                root = (base.parent if local else base / "components") / repo / "web"
+                root = (
+                    (base.parent if local else base / "components")
+                    / repo
+                    / "web"
+                )
                 if flag == "px" and local:
-                    files += ("template.js", "panetix-player.js", "vendor/bootstrap.min.css")
+                    files += (
+                        "template.js",
+                        "panetix-player.js",
+                        "vendor/bootstrap.min.css",
+                    )
                 if flag == "afx" and local:
-                    files += ("template.js", "project.js", "animate-fx.js", "vendor/bootstrap.min.css",
-                              "vendor/bootstrap-icons.min.css")
+                    files += (
+                        "template.js",
+                        "frames.js", "project.js",
+                        "animate-fx.js",
+                        "vendor/bootstrap.min.css",
+                        "vendor/bootstrap-icons.min.css",
+                    )
                 for name in files:
                     if not regular_file(root / name):
-                        raise CommandError(f"Файл отсутствует или небезопасен: {root / name}")
+                        raise CommandError(
+                            f"Файл отсутствует или небезопасен: {root / name}"
+                        )
                 if not local:
                     if manager.link(base / "components"):
-                        raise CommandError("Недопустимая ссылка на components.")
+                        raise CommandError(
+                            "Недопустимая ссылка на components."
+                        )
                     manager.check_tree(root.parent, repo, lock[repo])
                 manager.check_api(repo, root, None if local else lock[repo])
                 if local:
@@ -144,13 +187,21 @@ class Command(RunServer):
         except manager.ComponentError as exc:
             raise CommandError(str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise CommandError("Проверьте components.json и доступность файлов компонентов.") from exc
+            raise CommandError(
+                "Проверьте components.json и доступность файлов компонентов."
+            ) from exc
         self.label = "DEV | " + " | ".join(labels)
         self.stdout.write(self.label)
         if codecs[0] != codecs[1]:
-            self.stderr.write(self.style.WARNING("Кодеки AFX и PX различаются. Проверьте совместимость."))
+            self.stderr.write(
+                self.style.WARNING(
+                    "Кодеки AFX и PX различаются. Проверьте совместимость."
+                )
+            )
         options["skip_checks"] = False
         super().handle(*args, **options)
 
     def get_handler(self, *args, **options):
-        return LocalHandler(super().get_handler(*args, **options), self.roots, self.label)
+        return LocalHandler(
+            super().get_handler(*args, **options), self.roots, self.label
+        )

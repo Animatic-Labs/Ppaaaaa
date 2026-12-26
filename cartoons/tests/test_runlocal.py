@@ -34,7 +34,12 @@ class RunLocalTests(SimpleTestCase):
         db.touch()
         self.config = SimpleNamespace(
             BASE_DIR=self.base, DEBUG=True, STATIC_URL="/static/",
-            DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": db}},
+            DATABASES={
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": db,
+                },
+            },
         )
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -50,29 +55,45 @@ class RunLocalTests(SimpleTestCase):
                 folder.mkdir(parents=True)
                 if repo == "AnimateFX":
                     (folder / "vendor").mkdir()
-                    for asset in ("template.js", "project.js", "animate-fx.js", "vendor/bootstrap.min.css",
-                                  "vendor/bootstrap-icons.min.css"):
+                    for asset in (
+                        "template.js", "frames.js",
+                        "project.js", "animate-fx.js",
+                        "vendor/bootstrap.min.css",
+                        "vendor/bootstrap-icons.min.css",
+                    ):
                         (folder / asset).write_text(data)
                 if repo == "Panetix":
                     (folder / "vendor").mkdir()
-                    for asset in ("template.js", "panetix-player.js", "vendor/bootstrap.min.css"):
+                    for asset in (
+                        "template.js", "panetix-player.js",
+                        "vendor/bootstrap.min.css",
+                    ):
                         (folder / asset).write_text(data)
                 script, version = runlocal.manager.API[repo]
-                (folder / script).write_text('get apiVersion() { return "' + version + '"; }')
+                (folder / script).write_text(
+                    'get apiVersion() { return "' + version + '"; }',
+                )
                 for name in files:
                     (folder / name).write_text(data, encoding="utf-8")
             commit = "a" * 40
-            lock[repo].update(commit=commit, repository=runlocal.manager.repo_url(repo),
-                              archive=runlocal.manager.archive_url(repo, commit),
-                              tree_sha256=runlocal.manager.tree_digest(pinned.parent))
-        (self.base / "components.json").write_text(json.dumps({"schema": 1, "components": lock}))
+            lock[repo].update(
+                commit=commit,
+                repository=runlocal.manager.repo_url(repo),
+                archive=runlocal.manager.archive_url(repo, commit),
+                tree_sha256=runlocal.manager.tree_digest(pinned.parent),
+            )
+        payload = json.dumps({"schema": 1, "components": lock})
+        (self.base / "components.json").write_text(payload)
         stack.enter_context(override_settings(STATICFILES_DIRS=dirs))
 
     def handler(self, *args):
         command = runlocal.Command()
         self.console, self.errors = StringIO(), StringIO()
         with patch.object(command, "run") as run:
-            call_command(command, *args, stdout=self.console, stderr=self.errors)
+            call_command(
+                command, *args, stdout=self.console,
+                stderr=self.errors,
+            )
         run.assert_called_once()
         self.assertEqual(command.addr, "127.0.0.1")
         self.assertTrue(run.call_args.kwargs["use_reloader"])
@@ -85,13 +106,18 @@ class RunLocalTests(SimpleTestCase):
         request = WSGIRequest(environ)
         body = Template(
             '{% load cartoon_tags %}{{ request.META.runlocal.label }} '
-            '{% static_v "animatefx/editor.js" %} {% static_v "animatefx/editor.css" %}'
+            '{% static_v "animatefx/editor.js" %} '
+            '{% static_v "animatefx/editor.css" %}'
         ).render(RequestContext(request, {"request": request}))
         start_response("200 OK", [])
         return [body.encode()]
 
     def fetch(self, handler, path, status=200, **extra):
-        env = {"REMOTE_ADDR": "127.0.0.1", "HTTP_HOST": "127.0.0.1:8000", "PATH_INFO": path}
+        env = {
+            "REMOTE_ADDR": "127.0.0.1",
+            "HTTP_HOST": "127.0.0.1:8000",
+            "PATH_INFO": path,
+        }
         setup_testing_defaults(env)
         env.update(extra)
 
@@ -115,12 +141,18 @@ class RunLocalTests(SimpleTestCase):
         ]:
             with self.subTest(args=args):
                 handler = self.handler(*args)
-                self.assertEqual(self.fetch(handler, "/static/animatefx/editor.js"), afx)
-                self.assertEqual(self.fetch(handler, "/static/panetix/player.css"), px)
+                self.assertEqual(
+                    self.fetch(handler, "/static/animatefx/editor.js"), afx,
+                )
+                self.assertEqual(
+                    self.fetch(handler, "/static/panetix/player.css"), px,
+                )
                 self.assertEqual(bool(self.errors.getvalue()), afx != px)
                 self.assertIn("DEV", self.console.getvalue())
                 for name in ("animatefx/editor.js", "panetix/player.css"):
-                    self.assertEqual(Path(finders.find(name)).read_bytes(), b"pinned")
+                    self.assertEqual(
+                        Path(finders.find(name)).read_bytes(), b"pinned",
+                    )
         self.assertNotIn(b"DEV", self.fetch(self.page, "/"))
 
     def test_refresh_and_indicator(self):
@@ -135,7 +167,9 @@ class RunLocalTests(SimpleTestCase):
             refreshed = self.fetch(handler, "/")
             self.assertNotEqual(first, refreshed)
             first = refreshed
-            self.assertEqual(self.fetch(handler, "/static/animatefx/" + name), b"edited")
+            self.assertEqual(
+                self.fetch(handler, "/static/animatefx/" + name), b"edited",
+            )
             self.assertEqual(self.headers["Cache-Control"], "no-store")
         self.fetch(handler, "/static/animatefx/../components.json", 404)
         self.fetch(handler, "/static/animatefx/.hidden.js", 404)
@@ -145,13 +179,29 @@ class RunLocalTests(SimpleTestCase):
             self.handler("--afx")
         self.handler("--px")
 
+    def test_local_editor_requires_frame_storage(self):
+        (self.root / "AnimateFX/web/frames.js").unlink()
+        with self.assertRaisesMessage(CommandError, "frames.js"):
+            self.handler("--afx")
+        self.handler("--px")
+
     def test_forbidden_bindings_and_hosts(self):
-        for address in ("0.0.0.0:8000", "localhost:8000", "[::1]:8000", "0", "65536", "--ipv6"):
-            with self.subTest(address=address), self.assertRaises(CommandError):
+        for address in (
+            "0.0.0.0:8000", "localhost:8000", "[::1]:8000",
+            "0", "65536", "--ipv6",
+        ):
+            with (
+                self.subTest(address=address),
+                self.assertRaises(CommandError),
+            ):
                 self.handler(address)
         handler = self.handler()
-        for extra in ({"HTTP_HOST": "example.org"}, {"REMOTE_ADDR": "192.0.2.1"},
-                      {"HTTP_FORWARDED": "for=192.0.2.1"}, {"HTTP_X_FORWARDED_FOR": "127.0.0.1"}):
+        for extra in (
+            {"HTTP_HOST": "example.org"},
+            {"REMOTE_ADDR": "192.0.2.1"},
+            {"HTTP_FORWARDED": "for=192.0.2.1"},
+            {"HTTP_X_FORWARDED_FOR": "127.0.0.1"},
+        ):
             self.fetch(handler, "/static/animatefx/editor.js", 403, **extra)
             self.fetch(handler, "/", 403, **extra)
 
@@ -160,11 +210,18 @@ class RunLocalTests(SimpleTestCase):
         for changes in (
             {"DEBUG": False}, {"STATIC_URL": "https://example.org/static/"},
             {"DATABASES": {"default": db, "other": db}},
-            {"DATABASES": {"default": dict(db, ENGINE="django.db.backends.mysql")}},
+            {"DATABASES": {"default": dict(
+                db, ENGINE="django.db.backends.mysql"
+            )}},
             {"DATABASES": {"default": dict(db, OPTIONS={"uri": True})}},
-            {"DATABASES": {"default": dict(db, NAME=self.root / "db.sqlite3")}},
+            {"DATABASES": {"default": dict(
+                db, NAME=self.root / "db.sqlite3"
+            )}},
         ):
-            with self.subTest(changes=changes), patch.dict(vars(self.config), changes):
+            with (
+                self.subTest(changes=changes),
+                patch.dict(vars(self.config), changes),
+            ):
                 with self.assertRaises(CommandError):
                     self.handler()
         db["NAME"].unlink()
@@ -173,7 +230,9 @@ class RunLocalTests(SimpleTestCase):
 
     def test_resolved_path_outside_web(self):
         path = self.root / "Panetix/web/player.js"
-        with patch.object(Path, "resolve", return_value=self.root / "outside.js"):
+        with patch.object(
+            Path, "resolve", return_value=self.root / "outside.js"
+        ):
             self.assertFalse(runlocal.regular_file(path))
 
     def test_link_replacement(self):
@@ -192,7 +251,9 @@ class RunLocalTests(SimpleTestCase):
             path = self.root / repo / "web" / runlocal.manager.API[repo][0]
             original = path.read_bytes()
             for version in ("", "0.9", "2.0", "1.01", "1.10"):
-                path.write_text('get apiVersion() { return "' + version + '"; }')
+                path.write_text(
+                    'get apiVersion() { return "' + version + '"; }',
+                )
                 if version == "1.10":
                     self.handler("--" + flag)
                 else:
@@ -220,9 +281,16 @@ django.setup()
 from django.core.management import call_command
 call_command("collectstatic", interactive=False, verbosity=0)
 """
-        subprocess.run([sys.executable, "-B", "-c", code, str(output)], cwd=settings.BASE_DIR,
-                       check=True, timeout=90)
+        subprocess.run(
+            [sys.executable, "-B", "-c", code, str(output)],
+            cwd=settings.BASE_DIR,
+            check=True, timeout=90,
+        )
+        components = settings.BASE_DIR / "components"
         for repo, files in runlocal.COMPONENTS.values():
             for name in files:
-                expected = settings.BASE_DIR / "components" / repo / "web" / name
-                self.assertEqual((output / repo.lower() / name).read_bytes(), expected.read_bytes())
+                expected = components / repo / "web" / name
+                self.assertEqual(
+                    (output / repo.lower() / name).read_bytes(),
+                    expected.read_bytes(),
+                )
