@@ -98,7 +98,7 @@ Animate FX 1.0.2 вычисляет изменения и управляет п�
 
 ### AnimateFX и AFX API 1.1
 
-После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information настройки темы и подсказки. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
+После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, project.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает project.js перед editor.js. Внутренние ID кадров остаются в AFX. Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information настройки темы и подсказки. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
 
 Обычный запуск до смены тега использует v1.0.2. Тег Django legacy_afx извлекает интерфейс из проверенного index.html этого выпуска. В нём цвет просвета обновится после перезагрузки редактора. После закрепления совместимого выпуска и истечения срока кеширования старых страниц удалите legacy_afx, _editor_legacy*.html, ветку для старой палитры и editor-publish.js. Подробности в [архитектуре](ARCHITECTURE.md).
 

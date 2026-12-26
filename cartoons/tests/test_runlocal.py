@@ -50,7 +50,7 @@ class RunLocalTests(SimpleTestCase):
                 folder.mkdir(parents=True)
                 if repo == "AnimateFX":
                     (folder / "vendor").mkdir()
-                    for asset in ("template.js", "animate-fx.js", "vendor/bootstrap.min.css",
+                    for asset in ("template.js", "project.js", "animate-fx.js", "vendor/bootstrap.min.css",
                                   "vendor/bootstrap-icons.min.css"):
                         (folder / asset).write_text(data)
                 if repo == "Panetix":

@@ -126,7 +126,7 @@ class Command(RunServer):
                 if flag == "px" and local:
                     files += ("template.js", "panetix-player.js", "vendor/bootstrap.min.css")
                 if flag == "afx" and local:
-                    files += ("template.js", "animate-fx.js", "vendor/bootstrap.min.css",
+                    files += ("template.js", "project.js", "animate-fx.js", "vendor/bootstrap.min.css",
                               "vendor/bootstrap-icons.min.css")
                 for name in files:
                     if not regular_file(root / name):
