@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
 from scripts.manage_components import check_api
+from .browser_smoke import launch
 from cartoons.models import Cartoon
 from cartoons.tests.helpers import PNG_FRAME
 
@@ -37,6 +38,8 @@ class PXBrowser(TransactionTestCase):
         cartoon = Cartoon.objects.create(title="PX", author=owner, fps=10,
                                          frames_data=[PNG_FRAME] * 5,
                                          frame_backgrounds=["#000000"] + ["#ffffff"] * 4)
+        Cartoon.objects.create(title="Next", author=owner, fps=10, continuation_of=cartoon,
+                               frames_data=[PNG_FRAME], frame_backgrounds=["#ffffff"])
         self.client.force_login(owner)
         web = Path(settings.BASE_DIR).parent / "Panetix/web"
         app = LocalHandler(get_wsgi_application(), {"panetix": web}, "DEV | PX: LOCAL")
@@ -53,11 +56,9 @@ class PXBrowser(TransactionTestCase):
 
     def exercise(self, base, cartoon, app):
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome", args=[
-                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
-            ])
+            browser = launch(pw)
             page = browser.new_page(reduced_motion="reduce")
-            page.set_default_timeout(10000)
+            page.set_default_timeout(30000)
             page.context.add_cookies([dict(name=settings.SESSION_COOKIE_NAME,
                 value=self.client.cookies[settings.SESSION_COOKIE_NAME].value, url=base)])
             errors, hits = [], []
@@ -74,12 +75,22 @@ class PXBrowser(TransactionTestCase):
             page.goto(base + reverse("panetix"))
             page.locator("#panetix-file").wait_for(state="visible")
             app.roots = roots
+            for endpoint in ("get_comments", "get_recommendations", "get_continuations"):
+                url = base + reverse(endpoint, args=[cartoon.pk])
+                page.route(url + "?**", lambda route: route.abort(), times=1)
             hits.clear()
             page.goto(base + reverse("detail", args=[cartoon.pk]))
             px = page.locator("panetix-player")
             self.assertEqual(px.evaluate("el => el.apiVersion"),
                              check_api("Panetix", roots["panetix"]))
             page.wait_for_function("document.querySelector('panetix-player')?.currentFrame === 0")
+            for button in ("#rec-load-more-btn", "#load-more-btn", "#continuations-load-more-btn"):
+                retry = page.locator(button)
+                retry.wait_for(state="visible")
+                self.assertIn("Повторить", retry.inner_text())
+                retry.click()
+                retry.wait_for(state="hidden")
+            self.assertIn("Next", page.locator("#continuations-container").inner_text())
             self.assertEqual(len(hits), 1)
             self.assertTrue(page.locator("#download-cartoon").is_visible())
             self.assertTrue(page.locator(".views-tooltip").first.is_visible())

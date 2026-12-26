@@ -337,8 +337,17 @@
             continuationsLoading_ = true;
             continuationsLoading.style.display = 'block';
             try {
-                const resp = await fetch(CONTINUATIONS_URL + '?page=' + currentContinuationsPage);
-                const data = await resp.json();
+                let data;
+                try {
+                    const resp = await fetch(CONTINUATIONS_URL + '?page=' + currentContinuationsPage);
+                    if (!resp.ok) throw new Error(String(resp.status));
+                    data = await resp.json();
+                } catch {
+                    continuationsLoadMoreBtn.textContent = "Повторить загрузку продолжений";
+                    continuationsLoadMoreContainer.style.display = "block";
+                    return;
+                }
+                continuationsLoadMoreBtn.textContent = "Загрузить ещё";
                 continuationsContainer.insertAdjacentHTML('beforeend', data.html);
                 continuationsLoadMoreContainer.style.display = data.has_next ? 'block' : 'none';
                 currentContinuationsPage++;
@@ -371,9 +380,18 @@
         }
         recLoading.style.display = 'block';
         try {
-            const resp = await fetch(REC_URL + '?filter=' + recFilterSelect.value +
-                '&sort=' + recSortSelect.value + '&page=' + currentRecPage);
-            const data = await resp.json();
+            let data;
+            try {
+                const resp = await fetch(REC_URL + '?filter=' + recFilterSelect.value +
+                    '&sort=' + recSortSelect.value + '&page=' + currentRecPage);
+                if (!resp.ok) throw new Error(String(resp.status));
+                data = await resp.json();
+            } catch {
+                recLoadMoreBtn.textContent = "Повторить загрузку рекомендаций";
+                recLoadMoreContainer.style.display = "block";
+                return;
+            }
+            recLoadMoreBtn.textContent = "Загрузить ещё";
             recContainer.insertAdjacentHTML('beforeend', data.html);
             recLoadMoreContainer.style.display = data.has_next ? 'block' : 'none';
             if (currentRecPage === 1 && data.empty) recEmpty.style.display = 'block';

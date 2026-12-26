@@ -6,11 +6,12 @@ No production site, account, or network access is used by the test.
 """
 import argparse
 import functools
+import os
 import json
 import tempfile
 import threading
 import zipfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,8 +21,24 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def component(name):
-    return ROOT / "components" / name / "web"
+def launch(pw, channel=None):
+    channel = channel or os.environ.get("TEST_BROWSER", "chrome")
+    if channel == "firefox":
+        browser = pw.firefox.launch()
+    elif channel in ("chrome", "msedge"):
+        browser = pw.chromium.launch(channel=channel, args=[
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"
+        ])
+    else:
+        raise ValueError(channel)
+    print(channel, browser.version, flush=True)
+    return browser
+
+
+def component(name, working, offline):
+    web = (ROOT.parent if working else ROOT / "components") / name / "web"
+    print(web, flush=True)
+    return nullcontext((web / "index.html").as_uri()) if offline else serve(web)
 
 
 @contextmanager
@@ -72,16 +89,19 @@ def draw_stroke(page):
     ), "Drawing produced no visible pixels"
 
 
-def run_smoke(channel):
+def run_smoke(channel, working=False, offline=False):
     with (
-        serve(component("AnimateFX")) as editor_url,
-        serve(component("Panetix")) as player_url,
+        component("AnimateFX", working, offline) as editor_url,
+        component("Panetix", working, offline) as player_url,
         tempfile.TemporaryDirectory() as work,
         sync_playwright() as pw,
-        pw.chromium.launch(channel=channel, headless=True) as browser,
+        launch(pw, channel) as browser,
     ):
         ctx = browser.new_context(accept_downloads=True, viewport={"width": 1280, "height": 900})
+        ctx.set_offline(offline)
         errors, uploads, dialogs = [], [], []
+        ctx.on("request", lambda r: uploads.append(r.url)
+               if r.url.startswith(("http:", "https:")) and (offline or not r.url.startswith("http://127.0.0.1:")) else None)
         decision = {"accept": False}
         editor = ctx.new_page()
         editor.on("pageerror", lambda error: errors.append(str(error)))
@@ -99,13 +119,22 @@ def run_smoke(channel):
         editor.goto(editor_url)
         expect(editor.locator(".frame-thumb")).to_have_count(1)
         expect(editor.locator(".editor-left")).not_to_have_attribute("inert", "")
+        modern = bool(editor.locator("animate-fx").count())
+        if working:
+            assert modern
+        if modern:
+            expect(editor.locator("animate-fx")).to_have_js_property("apiVersion", "1.1")
+            editor.locator("#bg-toggle").click()
         draw_stroke(editor)
         editor.locator("#add-frame").click()
         expect(editor.locator(".frame-thumb")).to_have_count(2)
         editor.locator("#bg-toggle").click()
         draw_stroke(editor)
         files = []
-        for ext in (".ppaaaaa", ".2p5a"):
+        extensions = [".ppaaaaa", ".2p5a"]
+        if modern:
+            extensions += [".tpfa", ".pp5a", ".ppfa"]
+        for ext in extensions:
             editor.locator("#save-btn").click()
             expect(editor.locator("#saveModal")).to_be_visible()
             editor.locator("#modal-title").fill("Browser smoke")
@@ -124,7 +153,7 @@ def run_smoke(channel):
             check_archive(target)
             files.append(target)
             expect(editor.locator("#saveModal")).to_be_hidden()
-        print("PASS: real canvas drawing and both download extensions", flush=True)
+        print("PASS: real canvas drawing and download extensions", flush=True)
 
         expect(editor.locator("#draft-status")).to_have_text("Сохранено в браузере")
         restored = ctx.new_page()
@@ -145,7 +174,7 @@ def run_smoke(channel):
         decision["accept"] = True
         for file in files:
             editor.locator("#cartoon-file").set_input_files(file)
-            expect(editor.locator("#file-status")).to_have_text("Файл открыт", timeout=60_000)
+            expect(editor.locator("#file-status")).to_have_text("Мульт открыт" if modern else "Файл открыт", timeout=60_000)
             expect(editor.locator(".frame-thumb")).to_have_count(2)
         damaged = Path(work) / "bad.2p5a"
         damaged.write_bytes(b"not a zip")
@@ -159,6 +188,8 @@ def run_smoke(channel):
         player.on("request", lambda request: uploads.append(request.url)
                   if request.method != "GET" else None)
         player.goto(player_url)
+        if working:
+            expect(player.locator("panetix-player")).to_have_js_property("apiVersion", "1.0")
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
             player.locator("#panetix-file").set_input_files(file)
@@ -176,7 +207,10 @@ def run_smoke(channel):
             expect(player.locator("#frame-counter")).to_have_text("2 / 2")
             expect(player.locator("#frame-display")).to_have_css("background-color","rgb(255, 255, 255)")
         player.locator("#panetix-file").set_input_files(damaged)
-        expect(player.locator("#panetix-status")).to_contain_text("Ошибка")
+        expect(player.locator("#panetix-status")).to_contain_text("Не удалось" if player.locator("panetix-player").count() else "Ошибка")
+        if player.locator("panetix-player").count():
+            expect(player.locator("#frame-display")).to_be_hidden()
+            player.locator("#panetix-file").set_input_files(files[0])
         expect(player.locator("#frame-display")).to_be_visible()
         assert not errors, errors
         assert not uploads, uploads
@@ -188,4 +222,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", default="msedge",
                         help="Browser channel, e.g. msedge or chrome")
-    run_smoke(parser.parse_args().channel)
+    parser.add_argument("--working", action="store_true", help="standalone sibling sources")
+    parser.add_argument("--offline", action="store_true", help="file:// without network")
+    run_smoke(**vars(parser.parse_args()))

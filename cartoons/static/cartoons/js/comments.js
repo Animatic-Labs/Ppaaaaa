@@ -227,8 +227,17 @@ window.initComments = function (config) {
         }
         loadingSpinner.style.display = 'block';
         try {
-            const resp = await fetch(COMMENTS_URL + '?page=' + currentPage + '&sort=' + currentSort);
-            const data = await resp.json();
+            let data;
+            try {
+                const resp = await fetch(COMMENTS_URL + '?page=' + currentPage + '&sort=' + currentSort);
+                if (!resp.ok) throw new Error(String(resp.status));
+                data = await resp.json();
+            } catch {
+                loadMoreBtn.textContent = "Повторить загрузку комментариев";
+                loadMoreContainer.style.display = "block";
+                return;
+            }
+            loadMoreBtn.textContent = "Загрузить ещё";
             data.comments.forEach(function(c) { commentsList.appendChild(buildCommentEl(c)); });
             loadMoreContainer.style.display = data.has_next ? 'block' : 'none';
             if (currentPage === 1 && data.total === 0) noCommentsMsg.style.display = 'block';

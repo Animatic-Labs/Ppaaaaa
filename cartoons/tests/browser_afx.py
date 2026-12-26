@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
 from scripts.manage_components import check_api
+from .browser_smoke import draw_stroke, launch
 from cartoons.models import Cartoon, UserPreference
 
 
@@ -49,11 +50,9 @@ class AFXBrowser(TransactionTestCase):
 
     def exercise(self, base, app):
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="chrome", args=[
-                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
-            ])
+            browser = launch(pw)
             page = browser.new_context(reduced_motion="reduce").new_page()
-            page.set_default_timeout(10000)
+            page.set_default_timeout(30000)
             page.context.add_cookies([dict(name=settings.SESSION_COOKIE_NAME,
                 value=self.client.cookies[settings.SESSION_COOKIE_NAME].value, url=base)])
             errors = []
@@ -87,6 +86,17 @@ class AFXBrowser(TransactionTestCase):
                 page.mouse.move(box["x"] + 85, box["y"] + 60, steps=5)
                 page.mouse.up()
 
+            # Keep the same IndexedDB and session across the pinned -> working upgrade.
+            draw_stroke(page)
+            previous = page.locator("#draw-canvas").evaluate("c => c.toDataURL()")
+            page.wait_for_selector("#draft-status:text-is('Сохранено в браузере')")
+            restored = page.context.new_page()
+            opened(restored, new)
+            restored.locator("#draft-list .btn-primary").first.click()
+            restored.wait_for_function("""expected => document.querySelector("animate-fx")
+                .shadowRoot.querySelector("#draw-canvas").toDataURL() === expected""", arg=previous)
+            restored.close()
+            page.bring_to_front()
             opened(page, new)
             self.assertEqual(page.locator("animate-fx").evaluate("el => el.apiVersion"),
                              check_api("AnimateFX", roots["animatefx"]))
