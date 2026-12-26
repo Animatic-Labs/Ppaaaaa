@@ -141,6 +141,7 @@
     if (config.frames.length) {
         editor.project = {
             width:config.width, height:config.height, frameCount:config.frames.length,
+            revision:config.revision,
             fps:config.fps, metadata:config.metadata, editableOriginal:!!config.revision,
             async getFrame(index, signal) {
                 signal.throwIfAborted();
