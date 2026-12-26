@@ -2,6 +2,8 @@
 
 from tempfile import TemporaryDirectory
 import base64
+import json
+import re
 from pathlib import Path
 from io import BytesIO
 
@@ -229,6 +231,113 @@ class DraftBrowserTests(TransactionTestCase):
 
 class WorkingDraftBrowserTests(DraftBrowserTests):
     working = True
+
+    def test_publish_again_after_edit_during_finish(self):
+        artist = User.objects.create_user("publishing")
+        self.client.force_login(artist)
+        buf = BytesIO()
+        Image.new("RGBA", (3000, 2000)).save(buf, "PNG")
+        frame = "data:image/png;base64," + base64.b64encode(
+            buf.getvalue()
+        ).decode()
+        item = Cartoon.objects.create(
+            author=artist, title="First", frames_data=[frame] * 5
+        )
+        initial = item.updated_at.isoformat()
+        edit = self.live_server_url + reverse("editor_edit", args=[item.pk])
+        detail = self.live_server_url + reverse("detail", args=[item.pk])
+        upload = self.live_server_url + reverse("editor_upload")
+        with (
+            TemporaryDirectory() as root,
+            self.settings(MEDIA_ROOT=root),
+            sync_playwright() as pw,
+            launch(pw) as browser,
+        ):
+            page = browser.new_page()
+            name = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{
+                "name": name, "value": self.client.cookies[name].value,
+                "url": self.live_server_url,
+            }])
+            page.goto(edit)
+            self.ready(page)
+            afx = page.locator("animate-fx")
+            expect(afx).to_have_js_property("projectComplete", True)
+            page.locator('.frame-thumb[data-index="2"]').click()
+            expect(afx).to_have_js_property("editable", True)
+            draw_stroke(page)
+            plans, revisions, parts, titles = [], [], [], []
+
+            def collect(request):
+                if request.url == upload:
+                    if b'name="png"' in request.post_data_buffer:
+                        parts.append(1)
+                if request.url != edit or request.method != "POST":
+                    return
+                body = request.post_data_buffer
+
+                def field(key):
+                    return re.search(
+                        b'name="' + key + b'"\\r\\n\\r\\n([^\\r]+)', body
+                    ).group(1).decode()
+
+                titles.append(field(b"title"))
+                plans.append(json.loads(field(b"frame_plan")))
+                revisions.append(field(b"revision"))
+
+            def delayed(route):
+                response = route.fetch()
+                afx.evaluate("""el => {
+                    const title = el.shadowRoot.getElementById("modal-title");
+                    title.value = "Second";
+                    title.dispatchEvent(new Event("input"));
+                }""")
+                route.fulfill(response=response)
+
+            page.on("request", collect)
+            page.route(edit, delayed, times=1)
+            result = afx.evaluate("el => el.publish()")
+            self.assertEqual(titles, ["First"])
+            self.assertNotEqual(initial, result["baseRevision"])
+            expect(afx).to_have_js_property("dirty", True)
+            expect(page.locator("#draft-status")).to_have_text(
+                "Сохранено в браузере"
+            )
+            page.locator("#save-btn").click()
+            page.locator("#confirm-save").click()
+            page.wait_for_url(detail, timeout=45000)
+            self.assertEqual(plans, [[0, 1, -1, 3, 4], [0, 1, 2, 3, 4]])
+            self.assertEqual(parts, [1])
+            self.assertEqual(revisions, [initial, result["baseRevision"]])
+            self.assertEqual(titles, ["First", "Second"])
+            page.goto(edit)
+            self.ready(page)
+            expect(afx).to_have_js_property("projectComplete", True)
+
+            def lose_confirmation(route):
+                self.assertEqual(route.fetch().status, 200)
+                route.abort()
+
+            page.route(edit, lose_confirmation, times=1)
+            afx.evaluate("""el => {
+                const title = el.shadowRoot.getElementById("modal-title");
+                title.value = "Third";
+                title.dispatchEvent(new Event("input"));
+            }""")
+            for _ in range(2):
+                error = afx.evaluate(
+                    "el => el.publish().catch(error => error.code)"
+                )
+                self.assertEqual(error, "PUBLISH_FAILED")
+            expect(afx).to_have_js_property("dirty", True)
+            expect(page.locator("#draft-status")).to_have_text(
+                "Сохранено в браузере"
+            )
+            expect(page.locator("#publication-status a")).to_be_visible()
+            self.assertEqual(titles, ["First", "Second", "Third"])
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Third")
+        self.assertNotEqual(item.frames_data[2], frame)
 
     @staticmethod
     def static_handler(application):

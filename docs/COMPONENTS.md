@@ -98,7 +98,11 @@ transport. Для старого AFX 1.0.2 остаётся editor-publish.js с
 data-upload-url и data-revision. Общий кодек синхронизирован с Panetix 1.0.5.
 Для публикации требуется миграция 0046. Локальный экспорт остаётся автономным.
 
-### AnimateFX и AFX API 1.2
+Для проверки повторной публикации в AFX API 1.3 запустите `python manage.py runlocal --afx`. Адаптер сверяет `baseRevision` с собственной версией мульта. Сервер возвращает новую ревизию и адрес правки автору после проверки сохранённых кадров. При свежих изменениях в закреплённом AFX API 1.2 после правки оригинала откройте подтверждённую версию отдельно. Адаптер блокирует повторную запись по прежним индексам.
+
+Проверка `python manage.py test cartoons.tests.browser_drafts.WorkingDraftBrowserTests.test_publish_again_after_edit_during_finish` использует соседний редактор, реальный сервер Django и тестовую БД. Она проверяет замену третьего кадра, смену названия во время ответа, вторую публикацию без PNG и потерю ответа после записи.
+
+### AnimateFX и AFX API 1.2 и 1.3
 
 После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, frames.js, project.js, frame-loader.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает frames.js, project.js и frame-loader.js перед editor.js. Внутренние ID кадров и кодирование PNG остаются в AFX. Адаптер получает Blob для передачи через part. AFX v1.0.3 пишет Blob в `cartoon-drafts-v2`. Для переноса он читает `cartoon-drafts` версии 1, не меняя исходные записи. Старый AFX v1.0.2 видит только первую базу. Перед откатом прочитайте [инструкцию по черновикам](OPERATIONS.md#локальные-черновики). Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information настройки темы и подсказки. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
 
@@ -344,7 +348,7 @@ python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px carto
 
 ## Совместимость с Web Components
 
-Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). Доступны AFX API 1.2 и PX API 1.0. Это независимые договоры. Текущие закреплённые AFX v1.0.3 и PX v1.0.5 используют эти API. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
+Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). Закреплены AFX v1.0.3 с API 1.2 и PX v1.0.5 с API 1.0. В соседнем рабочем AFX доступен API 1.3. Минимальное требование сайта к AFX остаётся 1.2. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
 
 Для проверки выполните `python manage.py test cartoons.tests.test_component_management cartoons.tests.test_runlocal`. С обоими соседними репозиториями, Chrome и Playwright выполните `python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px`. Последняя команда сверяет версию из исходника со свойством элемента в браузере.
 

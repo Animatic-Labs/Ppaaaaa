@@ -71,7 +71,21 @@
     const status = document.getElementById("afx-loading");
     const publication = document.getElementById("publication-status");
     const config = JSON.parse(document.getElementById("afx-config").textContent);
-    let destination;
+    let destination, blocked = "";
+    let endpoint = location.href, revision = config.revision;
+    function recovery(message, url, code = "PUBLISH_FAILED") {
+        blocked = message;
+        publication.textContent = message + " Проверьте запись и черновик перед продолжением. ";
+        if (url) {
+            const link = document.createElement("a");
+            link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "Открыть в другой вкладке";
+            publication.append(link);
+        }
+        throw Object.assign(new Error(message), {code});
+    }
 
     async function post(url, data, signal) {
         const timeout = AbortSignal.timeout(180000);
@@ -90,12 +104,14 @@
             publication.textContent = "Нет подтверждения от сайта. Перед повторной публикацией проверьте профиль.";
         }
         const error = new Error(publication.textContent);
+        error.status = response?.status;
         error.retryable = !response || [408,500,502,503,504].includes(response.status);
         throw error;
     }
 
     const transport = {
         begin({signal}) {
+            if (blocked) throw new Error(blocked);
             publication.textContent = "";
             destination = null;
             const data = new FormData();
@@ -109,22 +125,50 @@
             data.set("png",image,"frame.png");
             return post(mount.dataset.uploadUrl, data, signal);
         },
-        async finish({batch,frames,metadata,signal}) {
+        async finish({batch,frames,metadata,signal,baseRevision}) {
+            if (blocked) throw new Error(blocked);
+            if ((baseRevision && baseRevision !== revision) ||
+                (!revision && frames.some(index => index >= 0)))
+                recovery("Исходная версия не совпадает. Запись остановлена.", revision && endpoint);
             const data = new FormData();
             data.set("batch",batch);
             data.set("frame_plan",JSON.stringify(frames));
-            data.set("revision",config.revision);
+            data.set("revision",revision);
             data.set("title",metadata.title);
             data.set("description",metadata.description);
             data.set("tags",JSON.stringify(metadata.tags));
             data.set("fps",String(metadata.fps));
             data.set("frame_backgrounds",JSON.stringify(metadata.frameBackgrounds));
-            if (config.continuation) data.set("continuation_of",String(config.continuation));
-            const reply = await post(location.href, data, signal);
-            if (reply.verified_frames !== frames.length || typeof reply.redirect_url !== "string")
-                throw new Error("Нет подтверждения записи кадров.");
-            destination = sameSite(reply.redirect_url);
-            return {verifiedFrames:reply.verified_frames};
+            if (!revision && config.continuation) data.set("continuation_of",String(config.continuation));
+            try {
+                const reply = await post(endpoint, data, signal);
+                signal.throwIfAborted();
+                if (reply.verified_frames !== frames.length || typeof reply.redirect_url !== "string")
+                    throw new Error("Нет подтверждения записи кадров.");
+                destination = sameSite(reply.redirect_url);
+                const result = {verifiedFrames:reply.verified_frames};
+                if (config.owner === "guest") {
+                    blocked = "Гостевая публикация уже сохранена. Проверьте опубликованный мульт.";
+                    return result;
+                }
+                if (typeof reply.revision !== "string" || !reply.revision.trim() ||
+                    reply.revision.length > 256 || reply.revision === revision ||
+                    typeof reply.edit_url !== "string") throw new Error();
+                const edit = sameSite(reply.edit_url);
+                if (revision && edit.pathname !== new URL(endpoint).pathname) throw new Error();
+                if (baseRevision) result.baseRevision = reply.revision;
+                else if (revision && editor.apiVersion === "1.2")
+                    blocked = "Эта версия редактора не поддерживает повторную правку без перезагрузки.";
+                endpoint = edit.href;
+                revision = reply.revision;
+                return result;
+            } catch (error) {
+                if (error.status === 409)
+                    recovery("Мульт изменился. Сравните изменения с актуальной версией.", endpoint, "SOURCE_CHANGED");
+                if ([400,413,429].includes(error.status)) throw error;
+                recovery("Сайт не подтвердил публикацию. Повторная отправка остановлена. Проверьте профиль.",
+                    revision ? endpoint : destination?.href);
+            }
         }
     };
 
@@ -178,6 +222,15 @@
         if (selector) selector.disabled = false;
         if (event.detail.dirty || editor.dirty) {
             publication.textContent = "Мульт опубликован. В редакторе остались более свежие изменения.";
+            if (blocked) {
+                publication.append(" " + blocked + " Сохраните локальную копию, если доступно. ");
+                const link = document.createElement("a");
+                link.href = destination.href;
+                link.target = "_blank";
+                link.rel = "noopener";
+                link.textContent = "Открыть опубликованный мульт";
+                publication.append(link);
+            }
         } else if (destination) location.assign(destination.href);
     });
     editor.append(document.getElementById("afx-information"));

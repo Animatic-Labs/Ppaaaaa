@@ -1798,6 +1798,11 @@ def editor(request, pk=None):
             result = {"redirect_url": reverse("detail", args=[cartoon.pk])}
             if upload is not None or batch:
                 result["verified_frames"] = len(frames_data)
+                if request.user.is_authenticated:
+                    result["revision"] = saved.updated_at.isoformat()
+                    result["edit_url"] = reverse(
+                        "editor_edit", args=[saved.pk],
+                    )
             return JsonResponse(result)
         return redirect('detail', pk=cartoon.pk)
 

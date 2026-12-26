@@ -159,7 +159,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.2",
+                "1.3" if working else "1.2",
             )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
