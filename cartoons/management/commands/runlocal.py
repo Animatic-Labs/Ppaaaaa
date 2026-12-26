@@ -162,7 +162,7 @@ class Command(RunServer):
                 if flag == "afx" and local:
                     files += (
                         "template.js",
-                        "frames.js", "project.js",
+                        "frames.js", "project.js", "frame-loader.js",
                         "animate-fx.js",
                         "vendor/bootstrap.min.css",
                         "vendor/bootstrap-icons.min.css",

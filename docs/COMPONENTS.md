@@ -96,9 +96,9 @@ Animate FX 1.0.2 вычисляет изменения и управляет п�
 и data-revision. Общий кодек синхронизирован с Panetix 1.0.4. Для
 публикации требуется миграция 0046. Локальный экспорт остаётся автономным.
 
-### AnimateFX и AFX API 1.1
+### AnimateFX и AFX API 1.2
 
-После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, frames.js, project.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает frames.js и project.js перед editor.js. Внутренние ID кадров и кодирование PNG остаются в AFX. Адаптер получает Blob для передачи через part. Рабочий AFX пишет Blob в `cartoon-drafts-v2`. Для переноса он читает `cartoon-drafts` версии 1, не меняя исходные записи. Закреплённый AFX v1.0.2 видит только первую базу. Перед откатом прочитайте [инструкцию по черновикам](OPERATIONS.md#локальные-черновики). Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information настройки темы и подсказки. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
+После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, frames.js, project.js, frame-loader.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает frames.js, project.js и frame-loader.js перед editor.js. Внутренние ID кадров и кодирование PNG остаются в AFX. Адаптер получает Blob для передачи через part. Рабочий AFX пишет Blob в `cartoon-drafts-v2`. Для переноса он читает `cartoon-drafts` версии 1, не меняя исходные записи. Закреплённый AFX v1.0.2 видит только первую базу. Перед откатом прочитайте [инструкцию по черновикам](OPERATIONS.md#локальные-черновики). Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information настройки темы и подсказки. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
 
 Обычный запуск до смены тега использует v1.0.2. Тег Django legacy_afx извлекает интерфейс из проверенного index.html этого выпуска. В нём цвет просвета обновится после перезагрузки редактора. После закрепления совместимого выпуска и истечения срока кеширования старых страниц удалите legacy_afx, _editor_legacy*.html, ветку для старой палитры и editor-publish.js. Подробности в [архитектуре](ARCHITECTURE.md).
 
@@ -117,7 +117,7 @@ python manage.py test cartoons.tests.test_animation_source cartoons.tests.browse
 node --test cartoons/tests/panetix-adapter.test.cjs
 ```
 
-Сценарий проверяет обе смешанные конфигурации `runlocal --afx` и `runlocal --px`. В AFX API 1.1 все кадры проверяются до начала рисования. Для длинных мультов число HTTP-запросов растёт с числом кадров. Постепенная загрузка запланирована на 11.6.
+Сценарий проверяет обе смешанные конфигурации `runlocal --afx` и `runlocal --px`. Адаптер задаёт `loadingMode = "progressive"` до подключения AFX API 1.2. При правке и продолжении рисование доступно после `afx-project-ready`. Экспорт и публикация ждут всех кадров. Для длинных мультов число HTTP-запросов растёт с числом кадров.
 
 ### Panetix и PX API 1.0
 
@@ -301,7 +301,7 @@ python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px carto
 
 ### Переход на Web Components при формате 1.0
 
-В рабочем AFX API 1.1 замените запуск через глобальные переменные на `<animate-fx>` с project, draftContext и transport. В PX API 1.0 передавайте источник через `<panetix-player>`. Методы вызывайте после готовности. Внешние действия и подсказки размещайте в слотах. Не привязывайте код сайта к внутренним селекторам Shadow DOM. Оба адаптера используют AnimationSource. Файлы формата 1.0 не требуют конвертации. Новые расширения не добавляют совместимость старым диалогам выбора файла.
+В рабочем AFX API 1.2 замените запуск через глобальные переменные на `<animate-fx>` с project, draftContext и transport. В PX API 1.0 передавайте источник через `<panetix-player>`. Методы вызывайте после готовности. Внешние действия и подсказки размещайте в слотах. Не привязывайте код сайта к внутренним селекторам Shadow DOM. Оба адаптера используют AnimationSource. Файлы формата 1.0 не требуют конвертации. Новые расширения не добавляют совместимость старым диалогам выбора файла.
 
 Выпуски v1.0.2 AFX и v1.0.4 PX используют прежние шаблоны. Для перехода нужны проверенные теги с новым API и одинаковым кодеком. До их закрепления результаты `verify --release` относятся только к старой паре. После смены закрепления повторите проверки без рабочих исходников, включая сборку статики и открытие ранее созданных черновиков.
 
@@ -322,7 +322,7 @@ python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px carto
 
 ## Совместимость с Web Components
 
-Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). В рабочих исходниках доступны AFX API 1.1 и PX API 1.0. Это независимые договоры. Текущие закреплённые версии используют прежнюю интеграцию. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для закреплённых AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
+Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). В рабочих исходниках доступны AFX API 1.2 и PX API 1.0. Это независимые договоры. Текущие закреплённые версии используют прежнюю интеграцию. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для закреплённых AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
 
 Для проверки выполните `python manage.py test cartoons.tests.test_component_management cartoons.tests.test_runlocal`. С обоими соседними репозиториями, Chrome и Playwright выполните `python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px`. Последняя команда сверяет версию из исходника со свойством элемента в браузере.
 

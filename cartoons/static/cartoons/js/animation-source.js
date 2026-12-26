@@ -69,6 +69,10 @@ const PpaaaaaAnimationSource = (() => {
                     const response = await fetch(url, {
                         signal, cache:"no-store", mode:"same-origin", credentials:"same-origin", redirect:"error"
                     });
+                    if ([401,403,404].includes(response.status)) {
+                        await response.body?.cancel();
+                        throw failure("ACCESS_DENIED");
+                    }
                     if (response.status === 409) {
                         await response.body?.cancel();
                         throw failure("SOURCE_CHANGED");
@@ -86,7 +90,7 @@ const PpaaaaaAnimationSource = (() => {
                     return {image:await readPNG(response, signal, width, height), background};
                 } catch (error) {
                     signal.throwIfAborted();
-                    if (["SOURCE_CHANGED","LIMIT_EXCEEDED"].includes(error?.code)) throw error;
+                    if (["SOURCE_CHANGED","LIMIT_EXCEEDED","ACCESS_DENIED"].includes(error?.code)) throw error;
                     throw failure("FRAME_LOAD_FAILED");
                 }
             }

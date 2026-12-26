@@ -79,7 +79,7 @@ class SourceBrowser(TransactionTestCase):
                 response = page.goto(url)
                 self.assertNotIn(PNG_FRAME, response.text())
                 page.wait_for_function(
-                    "document.querySelector('animate-fx')?.frameCount === 2"
+                    "document.querySelector('animate-fx')?.projectComplete"
                 )
                 afx = page.locator("animate-fx")
                 editable = afx.evaluate("e => e.project.editableOriginal")

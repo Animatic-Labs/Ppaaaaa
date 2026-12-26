@@ -129,8 +129,8 @@
     };
 
     editor = document.createElement("animate-fx");
-    if (!/^1\.[1-9]\d*$/.test(editor.apiVersion)) {
-        status.textContent = "Для этой страницы требуется AFX API 1.1. Обновите страницу.";
+    if (!/^1\.(?:[2-9]|[1-9]\d+)$/.test(editor.apiVersion)) {
+        status.textContent = "Для этой страницы требуется AFX API 1.2. Обновите страницу.";
         return;
     }
     editor.appearance = {theme:"dark"};
@@ -143,6 +143,7 @@
             const purpose = config.continuation ? "continue" : "edit";
             const source = PpaaaaaAnimationSource(config.source, purpose);
             if (purpose === "edit" && source.revision !== config.revision) throw new Error();
+            editor.loadingMode = "progressive";
             editor.project = {...source, metadata:config.metadata, editableOriginal:purpose === "edit"};
         } catch {
             status.textContent = "Не удалось открыть исходный мульт. Обновите страницу.";
@@ -150,11 +151,17 @@
         }
         // Never allow a failed edit load to overwrite the original with a blank.
         editor.inert = true;
-        editor.addEventListener("afx-change", () => {
+        editor.addEventListener("afx-project-ready", () => {
             editor.inert = false;
             status.hidden = true;
         }, {once:true});
     }
+    editor.addEventListener("afx-frame-error", event => {
+        if (event.detail.retryable && !editor.frameCount) {
+            editor.inert = false;
+            status.hidden = true;
+        }
+    });
     editor.addEventListener("afx-ready", () => { if (!editor.inert) status.hidden = true; });
     editor.addEventListener("afx-error", event => {
         if (editor.inert) {

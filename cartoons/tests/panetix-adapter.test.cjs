@@ -49,7 +49,7 @@ test("revision and cancellation reach the frame endpoint", async () => {
 test("missing, changed, empty, oversized and invalid responses reject", async () => {
     for (const [response, code] of [
         [new Response("", {status:409}), "SOURCE_CHANGED"],
-        [new Response("", {status:404}), "FRAME_LOAD_FAILED"],
+        [new Response("", {status:404}), "ACCESS_DENIED"],
         [new Response("", {headers}), "FRAME_LOAD_FAILED"],
         [new Response("x", {headers:{...headers,"Content-Length":"33554433"}}), "LIMIT_EXCEEDED"],
         [new Response("x", {headers:{...headers,"Content-Type":"text/html"}}), "FRAME_LOAD_FAILED"],

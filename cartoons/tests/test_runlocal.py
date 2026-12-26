@@ -57,7 +57,7 @@ class RunLocalTests(SimpleTestCase):
                     (folder / "vendor").mkdir()
                     for asset in (
                         "template.js", "frames.js",
-                        "project.js", "animate-fx.js",
+                        "project.js", "frame-loader.js", "animate-fx.js",
                         "vendor/bootstrap.min.css",
                         "vendor/bootstrap-icons.min.css",
                     ):

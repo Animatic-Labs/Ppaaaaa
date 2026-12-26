@@ -4,6 +4,7 @@ Run in a local development environment with Playwright installed:
     python cartoons/tests/browser_smoke.py
 No production site, account, or network access is used by the test.
 """
+
 import argparse
 import functools
 import os
@@ -26,9 +27,13 @@ def launch(pw, channel=None):
     if channel == "firefox":
         browser = pw.firefox.launch()
     elif channel in ("chrome", "msedge"):
-        browser = pw.chromium.launch(channel=channel, args=[
-            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"
-        ])
+        browser = pw.chromium.launch(
+            channel=channel,
+            args=[
+                "--host-resolver-rules=MAP * ~NOTFOUND,"
+                " EXCLUDE 127.0.0.1, EXCLUDE localhost"
+            ],
+        )
     else:
         raise ValueError(channel)
     print(channel, browser.version, flush=True)
@@ -38,7 +43,9 @@ def launch(pw, channel=None):
 def component(name, working, offline):
     web = (ROOT.parent if working else ROOT / "components") / name / "web"
     print(web, flush=True)
-    return nullcontext((web / "index.html").as_uri()) if offline else serve(web)
+    return (
+        nullcontext((web / "index.html").as_uri()) if offline else serve(web)
+    )
 
 
 @contextmanager
@@ -67,7 +74,10 @@ def check_archive(path):
         assert meta["tags"] == ["smoke", "test"]
         assert meta["description"] == "Local browser test"
         assert archive.namelist() == [
-            "metadata.json", "frames/000001.png", "frames/000002.png"]
+            "metadata.json",
+            "frames/000001.png",
+            "frames/000002.png",
+        ]
         for name in archive.namelist()[1:]:
             assert archive.read(name).startswith(b"\x89PNG\r\n\x1a\n")
 
@@ -77,10 +87,10 @@ def draw_stroke(page):
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
     assert box, "Canvas is not visible"
-    x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .4
+    x, y = box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.4
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x + box["width"] * .3, y + box["height"] * .15, steps=8)
+    page.mouse.move(x + box["width"] * 0.3, y + box["height"] * 0.15, steps=8)
     page.mouse.up()
     # Read the rendered drawing layer, not merely the frame list.
     assert canvas.evaluate(
@@ -97,16 +107,27 @@ def run_smoke(channel, working=False, offline=False):
         sync_playwright() as pw,
         launch(pw, channel) as browser,
     ):
-        ctx = browser.new_context(accept_downloads=True, viewport={"width": 1280, "height": 900})
+        ctx = browser.new_context(
+            accept_downloads=True, viewport={"width": 1280, "height": 900}
+        )
         ctx.set_offline(offline)
         errors, uploads, dialogs = [], [], []
-        ctx.on("request", lambda r: uploads.append(r.url)
-               if r.url.startswith(("http:", "https:")) and (offline or not r.url.startswith("http://127.0.0.1:")) else None)
+        ctx.on(
+            "request",
+            lambda r: uploads.append(r.url)
+            if r.url.startswith(("http:", "https:"))
+            and (offline or not r.url.startswith("http://127.0.0.1:"))
+            else None,
+        )
         decision = {"accept": False}
         editor = ctx.new_page()
         editor.on("pageerror", lambda error: errors.append(str(error)))
-        editor.on("request", lambda request: uploads.append(request.url)
-                  if request.method != "GET" else None)
+        editor.on(
+            "request",
+            lambda request: uploads.append(request.url)
+            if request.method != "GET"
+            else None,
+        )
 
         def editor_dialog(dialog):
             dialogs.append((dialog.type, dialog.message))
@@ -118,12 +139,17 @@ def run_smoke(channel, working=False, offline=False):
         editor.on("dialog", editor_dialog)
         editor.goto(editor_url)
         expect(editor.locator(".frame-thumb")).to_have_count(1)
-        expect(editor.locator(".editor-left")).not_to_have_attribute("inert", "")
+        expect(editor.locator(".editor-left")).not_to_have_attribute(
+            "inert", ""
+        )
         modern = bool(editor.locator("animate-fx").count())
         if working:
             assert modern
         if modern:
-            expect(editor.locator("animate-fx")).to_have_js_property("apiVersion", "1.1")
+            expect(editor.locator("animate-fx")).to_have_js_property(
+                "apiVersion",
+                "1.2",
+            )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
         editor.locator("#add-frame").click()
@@ -142,7 +168,9 @@ def run_smoke(channel, working=False, offline=False):
             editor.locator("#modal-tags").fill("smoke, test")
             editor.locator("#modal-description").fill("Local browser test")
             if not files:
-                expect(editor.locator("#file-extension")).to_have_value(".ppaaaaa")
+                expect(editor.locator("#file-extension")).to_have_value(
+                    ".ppaaaaa"
+                )
             editor.locator("#file-extension").select_option(ext)
             with editor.expect_download(timeout=60_000) as download_info:
                 editor.locator("#export-file").click()
@@ -155,7 +183,9 @@ def run_smoke(channel, working=False, offline=False):
             expect(editor.locator("#saveModal")).to_be_hidden()
         print("PASS: real canvas drawing and download extensions", flush=True)
 
-        expect(editor.locator("#draft-status")).to_have_text("Сохранено в браузере")
+        expect(editor.locator("#draft-status")).to_have_text(
+            "Сохранено в браузере"
+        )
         restored = ctx.new_page()
         restored.goto(editor_url)
         restored.locator("#draft-list .btn-primary").click(timeout=5000)
@@ -174,40 +204,65 @@ def run_smoke(channel, working=False, offline=False):
         decision["accept"] = True
         for file in files:
             editor.locator("#cartoon-file").set_input_files(file)
-            expect(editor.locator("#file-status")).to_have_text("Мульт открыт" if modern else "Файл открыт", timeout=60_000)
+            expect(editor.locator("#file-status")).to_have_text(
+                "Мульт открыт" if modern else "Файл открыт", timeout=60_000
+            )
             expect(editor.locator(".frame-thumb")).to_have_count(2)
         damaged = Path(work) / "bad.2p5a"
         damaged.write_bytes(b"not a zip")
         editor.locator("#cartoon-file").set_input_files(damaged)
         expect(editor.locator("#file-status")).to_contain_text("Ошибка")
         expect(editor.locator(".frame-thumb")).to_have_count(2)
-        print("PASS: real file picker, confirmation and damaged-file recovery", flush=True)
+        print(
+            "PASS: real file picker, confirmation and damaged-file recovery",
+            flush=True,
+        )
 
         player = ctx.new_page()
         player.on("pageerror", lambda error: errors.append(str(error)))
-        player.on("request", lambda request: uploads.append(request.url)
-                  if request.method != "GET" else None)
+        player.on(
+            "request",
+            lambda request: uploads.append(request.url)
+            if request.method != "GET"
+            else None,
+        )
         player.goto(player_url)
         if working:
-            expect(player.locator("panetix-player")).to_have_js_property("apiVersion", "1.0")
+            expect(player.locator("panetix-player")).to_have_js_property(
+                "apiVersion", "1.0"
+            )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
             player.locator("#panetix-file").set_input_files(file)
-            expect(player.locator("#panetix-title")).to_have_text("Browser smoke", timeout=60_000)
+            expect(player.locator("#panetix-title")).to_have_text(
+                "Browser smoke", timeout=60_000
+            )
             expect(player.locator("#panetix-file")).to_be_enabled()
-            expect(player.locator("#panetix-status")).to_contain_text("2 кадров")
+            expect(player.locator("#panetix-status")).to_contain_text(
+                "2 кадров"
+            )
             expect(player.locator("#frame-display")).to_be_visible()
             expect(player.locator("#play-pause-btn")).to_contain_text("Пауза")
             player.locator("#play-pause-btn").click()
-            expect(player.locator("#play-pause-btn")).to_contain_text("Воспроизвести")
+            expect(player.locator("#play-pause-btn")).to_contain_text(
+                "Воспроизвести"
+            )
             player.locator("#frame-slider").press("Home")
             expect(player.locator("#frame-counter")).to_have_text("1 / 2")
-            expect(player.locator("#frame-display")).to_have_css("background-color","rgb(0, 0, 0)")
+            expect(player.locator("#frame-display")).to_have_css(
+                "background-color", "rgb(0, 0, 0)"
+            )
             player.locator("#frame-slider").press("End")
             expect(player.locator("#frame-counter")).to_have_text("2 / 2")
-            expect(player.locator("#frame-display")).to_have_css("background-color","rgb(255, 255, 255)")
+            expect(player.locator("#frame-display")).to_have_css(
+                "background-color", "rgb(255, 255, 255)"
+            )
         player.locator("#panetix-file").set_input_files(damaged)
-        expect(player.locator("#panetix-status")).to_contain_text("Не удалось" if player.locator("panetix-player").count() else "Ошибка")
+        expect(player.locator("#panetix-status")).to_contain_text(
+            "Не удалось"
+            if player.locator("panetix-player").count()
+            else "Ошибка"
+        )
         if player.locator("panetix-player").count():
             expect(player.locator("#frame-display")).to_be_hidden()
             player.locator("#panetix-file").set_input_files(files[0])
@@ -215,13 +270,24 @@ def run_smoke(channel, working=False, offline=False):
         assert not errors, errors
         assert not uploads, uploads
         ctx.close()
-        print("PASS: playback, pause, slider, backgrounds, errors and no uploads", flush=True)
+        print(
+            "PASS: playback, pause, slider, backgrounds, errors"
+            " and no uploads",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--channel", default="msedge",
-                        help="Browser channel, e.g. msedge or chrome")
-    parser.add_argument("--working", action="store_true", help="standalone sibling sources")
-    parser.add_argument("--offline", action="store_true", help="file:// without network")
+    parser.add_argument(
+        "--channel",
+        default="msedge",
+        help="Browser channel, e.g. msedge or chrome",
+    )
+    parser.add_argument(
+        "--working", action="store_true", help="standalone sibling sources"
+    )
+    parser.add_argument(
+        "--offline", action="store_true", help="file:// without network"
+    )
     run_smoke(**vars(parser.parse_args()))
