@@ -20,9 +20,9 @@ def run(browser):
     title = page.locator("#modal-title")
     pixels = None
     for path, api, name, change in [
-        (WORK, "1.3", None, "working"),
+        (WORK, "1.4", None, "working"),
         (PIN, "1.2", "working", "rollback"),
-        (WORK, "1.3", "rollback", None),
+        (WORK, "1.4", "rollback", None),
     ]:
         page.goto(path.as_uri())
         expect(component).to_have_js_property("apiVersion", api)

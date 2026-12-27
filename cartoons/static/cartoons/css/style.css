@@ -763,8 +763,28 @@ input[type="password"]::-ms-clear {
     white-space: nowrap;
 }
 
+/* Site theme for embedded components */
+animate-fx {
+    --afx-background: var(--bs-body-bg);
+    --afx-text-color: var(--bs-body-color);
+    --afx-muted-color: var(--bs-secondary-color);
+    --afx-border-color: var(--bs-border-color);
+    --afx-accent-color: var(--hw-poison);
+    --afx-selection-ring: rgba(var(--accent-rgb), .5);
+    --afx-panel-background: var(--bs-tertiary-bg);
+    --afx-toolbar-background: var(--afx-panel-background);
+    --afx-hover-background: var(--bs-secondary-bg);
+}
+panetix-player {
+    --px-background: var(--bs-body-bg);
+    --px-text-color: var(--bs-body-color);
+    --px-muted-color: var(--bs-secondary-color);
+    --px-border-color: var(--bs-border-color);
+    --px-accent-color: var(--hw-poison);
+    --px-panel-background: var(--bs-tertiary-bg);
+}
+
 /* === Views tooltip === */
-panetix-player { --px-accent-color: var(--hw-poison); }
 .views-tooltip {
     position: relative;
     cursor: default;

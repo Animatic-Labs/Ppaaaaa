@@ -159,7 +159,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.3" if working else "1.2",
+                "1.4" if working else "1.2",
             )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
@@ -240,7 +240,7 @@ def run_smoke(channel, working=False, offline=False):
         player.goto(player_url)
         if working:
             expect(player.locator("panetix-player")).to_have_js_property(
-                "apiVersion", "1.0"
+                "apiVersion", "1.1"
             )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
