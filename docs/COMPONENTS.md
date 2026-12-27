@@ -284,6 +284,20 @@ python scripts/manage_components.py verify
 
 ## Тестирование
 
+Для [профилирования 11.10](AFX_PROFILE.md) из корня сайта нужны доверенный соседний AnimateFX, Chrome, Playwright и тестовое окружение Django. Выполняйте серии последовательно без конкурирующих тестов. Скрипт создаёт временные данные и выполняет публикации только на тестовом сервере.
+
+```powershell
+foreach ($mode in "short", "matrix", "slow") {
+    $env:AFX_PROFILE = $mode
+    python manage.py test cartoons.tests.profile_afx --noinput
+    if ($LASTEXITCODE) { break }
+}
+Remove-Item Env:AFX_PROFILE
+python -B -m cartoons.tests.release_rollback
+```
+
+Строки `AFX` содержат JSON каждого запуска. Для исходного контроля повторите short с теми же profile_afx.py и profile_afx.js в отдельных копиях сайта b0aeb59 и AnimateFX 2810856. Проверка отката использует временный профиль Chrome без сети и ожидает рабочий API 1.3 и закреплённый 1.2. После смены закрепления сохраните предыдущую пару в отдельной копии для этой проверки.
+
 [Отчёт этапа 10](RELEASE_CHECK.md) содержит результаты от 26.12.2026, замеры и ограничения проверки выпуска.
 
 - `python scripts/manage_components.py verify` - контроль целостности релизов.
