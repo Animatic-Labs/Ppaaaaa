@@ -1,12 +1,17 @@
-import requests
-import logging
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from . import ratelimit
 
-logger = logging.getLogger(__name__)
+DISPOSABLE_DOMAINS = frozenset({
+    "10minutemail.com", "10minutemail.net", "dispostable.com",
+    "getnada.com", "grr.la", "guerrillamail.com", "guerrillamail.de",
+    "guerrillamail.info", "guerrillamail.net", "guerrillamail.org",
+    "guerrillamailblock.com", "maildrop.cc", "mailinator.com",
+    "sharklasers.com", "spam4.me", "temp-mail.org", "throwawaymail.com",
+    "yopmail.com", "yopmail.fr", "yopmail.net",
+})
 
 
 class CustomUserCreationForm(UserCreationForm):
@@ -47,35 +52,17 @@ trol'}))
             if limited:
                 raise ValidationError(limited)
 
-        # Проверка через внешний сервис (упомянут в политике
-        # конфиденциальности, раздел 3). Адрес - через params: requests
-        # сам экранирует его в ссылке, иначе "&" или "#" в адресе меняли бы
-        # запрос.
+        domain = email.rsplit("@", 1)[1]
         try:
-            response = requests.get(
-                'https://rapid-email-verifier.fly.dev/api/validate',
-                params={'email': email}, timeout=5)
-            response.raise_for_status()
-            data = response.json()
-        except (requests.exceptions.RequestException, ValueError):
-            # Сервис недоступен или ответил не JSON - пропускаем проверку.
-            # В лог - только домен: адрес целиком - персональные данные.
-            logger.warning('Email verification API failed for domain %s',
-                           email.rsplit('@', 1)[-1])
-            return email
-        if not isinstance(data, dict):
-            return email
-
-        # Анализ результата API
-        status = data.get('status')
-        if status == 'INVALID_FORMAT':
-            raise ValidationError('Некорректный формат email.')
-        elif status == 'INVALID_DOMAIN':
-            raise ValidationError('Указанный домен не принимает почту.')
-        elif status == 'DISPOSABLE':
-            raise ValidationError('Одноразовые email-адреса не разрешены.')
-        elif status == 'INVALID':
-            raise ValidationError('Указанный email не существует.')
+            domain = domain.encode("idna").decode("ascii").lower().rstrip(".")
+        except UnicodeError:
+            raise ValidationError("Некорректный домен email.") from None
+        while domain:
+            if domain in DISPOSABLE_DOMAINS:
+                raise ValidationError(
+                    "Одноразовые email-адреса не разрешены."
+                )
+            domain = domain.partition(".")[2]
 
         return email
 

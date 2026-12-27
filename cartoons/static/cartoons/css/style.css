@@ -313,6 +313,15 @@ a:not(.navbar-brand):not(.dropdown-item):not(.btn):not(.text-green):hover {
 a:not(.username-link):not(.navbar-brand) {
     color: var(--bs-body-color);
 }
+.form-check-label a.privacy-link {
+    color: rgb(var(--accent-rgb)) !important;
+    text-decoration: underline !important;
+    text-underline-offset: 0.18em;
+}
+.form-check-label a.privacy-link:is(:hover, :focus-visible) {
+    text-decoration-thickness: 2px !important;
+    color: var(--bs-body-color) !important;
+}
 .username-link,
 a.username-link {
     color: var(--hw-pumpkin) !important;

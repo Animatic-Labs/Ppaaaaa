@@ -70,7 +70,7 @@
                         {{ form.agree_to_terms }}
                         <label class="form-check-label" for="{{ form.agree_to_terms.id_for_label }}">
                             Я согласен с
-                            <a href="{% url 'privacy_policy' %}" target="_blank">условиями обработки персональных данных</a>
+                            <a class="privacy-link" rel="noopener" href="{% url 'privacy_policy' %}" target="_blank">условиями обработки персональных данных</a>
                         </label>
                         {% if form.agree_to_terms.errors %}
                             <div class="text-danger small">{{ form.agree_to_terms.errors }}</div>

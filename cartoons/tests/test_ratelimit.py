@@ -4,12 +4,12 @@ from threading import Barrier
 from datetime import timedelta
 from unittest.mock import patch
 
-import requests
-
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import connections
-from django.test import TestCase, TransactionTestCase, RequestFactory, override_settings
+from django.test import (
+    RequestFactory, TestCase, TransactionTestCase, override_settings,
+)
 from django.urls import reverse
 from django.utils import timezone
 
@@ -91,10 +91,7 @@ class RateLimitTests(TestCase):
         self.assertContains(resp, 'Слишком часто')
         self.assertEqual(len(mail.outbox), 1)
 
-    # внешняя проверка email в форме регистрации - не ходим в сеть
-    @patch('cartoons.forms.requests.get',
-           side_effect=requests.exceptions.ConnectionError)
-    def test_registration_limited(self, _api):
+    def test_registration_limited(self):
         data = {'username': 'newbie%d', 'email': 'n%d@example.com',
                 'password1': 'Very-Strong-Pass-123',
                 'password2': 'Very-Strong-Pass-123', 'agree_to_terms': 'on'}
@@ -107,10 +104,8 @@ class RateLimitTests(TestCase):
         resp = register(2)
         self.assertContains(resp, 'Слишком часто')
         self.assertFalse(User.objects.filter(username='newbie2').exists())
-        _api.assert_called_once()
 
-    @patch("cartoons.forms.requests.get")
-    def test_login_does_not_reset_registration_limit(self, api):
+    def test_login_does_not_reset_registration_limit(self):
         data = {"username": "first", "email": "first@example.com",
                 "password1": "Very-Strong-Pass-123",
                 "password2": "Very-Strong-Pass-123", "agree_to_terms": "on"}
@@ -119,7 +114,6 @@ class RateLimitTests(TestCase):
         self.client.force_login(self.user)
         data.update(username="second", email="second@example.com")
         self.assertContains(self.client.post(url, data), "Слишком часто")
-        api.assert_called_once()
         self.assertFalse(User.objects.filter(username="second").exists())
 
     @override_settings(RATE_LIMIT_ENABLED=False)
