@@ -11,12 +11,15 @@
 {% endif %}
     {% if frame_count %}
     {% if can_download_cartoon %}
-    <form slot="actions" method="post" action="{% url 'download_cartoon' cartoon.pk %}" class="d-flex gap-1 flex-wrap">
+    <form slot="actions" method="post" action="{% url 'download_cartoon' cartoon.pk %}" class="d-flex align-items-center gap-2 flex-wrap">
         {% csrf_token %}
         <select name="extension" class="form-select w-auto" aria-label="Расширение файла">
             {% for ext in file_extensions %}<option value="{{ ext }}">{{ ext }}</option>{% endfor %}
         </select>
-        <button id="download-cartoon" class="btn btn-outline-secondary" type="submit">Скачать</button>
+        <button id="download-cartoon" class="btn btn-outline-light" type="submit">Скачать</button>
+        {% if cartoon.author_id == user.pk %}
+        <small class="text-body-secondary">Другие зрители не видят эту кнопку</small>
+        {% endif %}
     </form>
     {% endif %}
     <span slot="statistics" class="views-tooltip ms-auto text-muted"

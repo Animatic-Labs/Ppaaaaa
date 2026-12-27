@@ -764,6 +764,7 @@ input[type="password"]::-ms-clear {
 }
 
 /* === Views tooltip === */
+panetix-player { --px-accent-color: var(--hw-poison); }
 .views-tooltip {
     position: relative;
     cursor: default;
