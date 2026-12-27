@@ -1,0 +1,121 @@
+.wiki .nav a {
+  padding: 0.25rem 0;
+}
+.wiki .nav .btn {
+  padding: 0.4rem;
+}
+.wiki article,
+.wiki .card-body {
+  overflow-wrap: anywhere;
+}
+.wiki article {
+  clear: both;
+  overflow: auto;
+}
+.wiki :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 5rem;
+}
+.wiki pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wiki del {
+  background: #ffc9ce;
+  color: #671324;
+}
+.wiki ins {
+  background: #cbf1da;
+  color: #195a31;
+}
+.wiki :is(td, th) {
+  border: 1px solid var(--bs-border-color);
+  padding: 0.45rem;
+}
+.wiki blockquote {
+  border-left: 4px solid var(--bs-primary);
+  padding-left: 1rem;
+}
+#workshop :is(button:not(.btn), select),
+#toc button {
+  color: var(--bs-body-color);
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.6rem;
+}
+#workshop button.on,
+#workshop button:not(.btn):hover,
+#toc button:hover {
+  color: var(--bs-link-color);
+  border-color: currentColor;
+}
+#workshop .toolbar:not([hidden]),
+#workshop .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin: 0.75rem 0;
+}
+#workshop .ProseMirror {
+  min-height: 42vh;
+  white-space: pre-wrap;
+  outline: none;
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+#workshop .ProseMirror img {
+  max-width: 100%;
+}
+#workshop .gallery {
+  cursor: pointer;
+  white-space: normal;
+}
+#workshop .gallery:hover,
+#workshop .ProseMirror-selectednode {
+  outline: 2px solid var(--bs-link-color);
+}
+#workshop .wiki,
+#workshop .mention {
+  color: var(--bs-link-color);
+  text-decoration: underline;
+  cursor: pointer;
+}
+#workshop dialog {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  width: min(760px, 95vw);
+}
+#workshop dialog::backdrop {
+  background: #0007;
+}
+#workshop dialog label,
+#workshop dialog input {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+#workshop dialog input {
+  padding: 0.4rem;
+}
+#workshop output {
+  color: var(--bs-danger);
+}
+#photo img {
+  max-width: 100%;
+  max-height: 300px;
+}
+#choices {
+  position: fixed;
+  z-index: 1060;
+  background: var(--bs-body-bg);
+  padding: 0.3rem;
+}
+#choices button,
+#toc button {
+  display: block;
+  text-align: left;
+  width: 100%;
+}

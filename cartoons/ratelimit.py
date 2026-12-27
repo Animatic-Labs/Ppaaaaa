@@ -27,6 +27,8 @@ _sqlite_lock = threading.Lock()
 # действие -> {'user': [...], 'anon': [...]}, где каждый элемент -
 # (окно в секундах, сколько раз за окно). Пустой список - без лимита.
 LIMITS = {
+    "wiki_edit": {"user": [(60, 10), (3600, 100)]},
+    "wiki_image": {"user": [(60, 8), (86400, 50)]},
     "cartoon_upload": {
         "user": [(3600, 30), (86400, 100)],
         "anon": [(3600, 10), (86400, 30)],
@@ -97,7 +99,8 @@ def hit(request, action):
             RateLimitLock.objects.select_for_update().get(slot=slot)
             result = _record(key, rules)
     if result is None and random.random() < CLEANUP_CHANCE:
-        RateLimitEvent.objects.filter(created_at__lt=timezone.now() - KEEP).delete()
+        cutoff = timezone.now() - KEEP
+        RateLimitEvent.objects.filter(created_at__lt=cutoff).delete()
     return result
 
 

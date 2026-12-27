@@ -23,6 +23,7 @@ from cartoons import views as cartoon_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path("", include("wiki.urls")),
     # сброс пароля - своя версия с ограничением частоты (до стандартных)
     path('accounts/password_reset/',
          cartoon_views.RateLimitedPasswordResetView.as_view(),

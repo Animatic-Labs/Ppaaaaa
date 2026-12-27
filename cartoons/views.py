@@ -2080,6 +2080,16 @@ def _comment_place(comment):
     """Где оставлен комментарий - для списка в профиле: мульт или
     страница конкурса (ключи прежние, cartoon_*, их читает JS профиля)."""
     if comment.cartoon_id is None:
+        if comment.page.startswith("wiki:"):
+            from wiki.models import Page
+
+            page = Page.objects.filter(
+                pk=int(comment.page[5:]), deleted=False
+            ).first()
+            return {
+                "cartoon_title": page.title if page else "Вики",
+                "cartoon_url": page.url() if page else reverse("wiki:index"),
+            }
         return {
             'cartoon_title': 'Конкурс «%s»' % comment.page,
             'cartoon_url': reverse('contest', args=[comment.page]),

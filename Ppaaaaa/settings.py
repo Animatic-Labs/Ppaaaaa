@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'cartoons',
+    "wiki",
     'bootstrap4',
     'axes',
 ]

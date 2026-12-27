@@ -1,0 +1,13 @@
+{% extends "wiki/base.html" %}{% load cartoon_tags %}{% block wiki %}
+<h2>{% if kind == "search" %}Поиск{% elif kind == "pages" %}Все статьи{% elif kind == "favorites" %}Избранное{% elif kind == "queue" %}Очередь модерации{% elif kind == "changes" %}Последние изменения{% elif kind == "mine" %}Мои правки{% elif kind == "stale" %}Устаревшие правки{% elif kind == "deleted" %}Удалённые статьи{% elif kind == "open" %}Первая проверка{% elif kind == "log" %}Журнал действий{% else %}Отслеживание{% endif %}</h2>
+{% if pages != None %}
+{% for p in pages %}<div class="card card-body mb-2"><a href="{{ p.url }}">{{ p.title }} · {{ p.live }}</a></div>{% empty %}Статей пока нет.{% endfor %}
+{% include "wiki/pagination.html" with items=pages %}
+{% elif watches != None %}
+{% for b in watches %}<div class="card card-body mb-2"><a href="{{ b.page.url }}">{{ b.page.title }}</a>{% if b.seen_id != b.page.live_id %}<a href="{{ b.page.url }}/diff/{{ b.page.live }}/{{ b.seen }}">Изменения с {{ b.seen }} до {{ b.page.live }}</a>{% else %}Прочитано{% endif %}</div>{% empty %}Нет отслеживаемых статей.{% endfor %}
+{% include "wiki/pagination.html" with items=watches %}
+{% elif events != None %}
+{% for e in events %}<div class="card card-body mb-2">{{ e.created|date:"d.m.Y H:i" }} · {% decorated_name e.actor %} · {{ e.page.title }} · {{ e.detail }}</div>{% empty %}Нет записей.{% endfor %}
+{% include "wiki/pagination.html" with items=events %}
+{% else %}{% include "wiki/rows.html" %}{% endif %}
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "wiki/base.html" %}
+{% load cartoon_tags static %}
+{% block wiki %}
+{% if not page.live.major %}<div class="alert alert-warning">Статья ещё не проверена модерацией. Правки публикуются сразу.</div>{% endif %}
+<section class="card shadow-sm mb-3"><div class="card-body">
+{% if not action and user.is_authenticated %}
+<form method="post" class="float-md-end" action="{{ page.url }}/manage">{% csrf_token %}
+<button name="action" value="favorite" class="btn btn-sm btn-outline-secondary">{% if pref.favorite %}★ В избранном{% else %}☆ В избранное{% endif %}</button>
+<button name="action" value="watch" class="btn btn-sm btn-outline-secondary">{% if pref.seen_id %}Не отслеживать{% else %}Отслеживать{% endif %}</button>
+</form>{% endif %}
+<h1>{{ page.title }}</h1>
+<p class="text-muted small">Версия {{ row }} · {% decorated_name row.author %} · {{ row.created|date:"d.m.Y H:i" }}
+{% if row.reviewer %} · Проверка - {% decorated_name row.reviewer %}{% endif %}</p>
+{% if action %}{% include "wiki/row.html" with r=row %}{% endif %}
+{% if diff %}
+<h4>Сравнение редакций</h4>
+<select class="form-select mb-2" id="compare-version" aria-label="Сравнить с версией">
+<option value="{{ page.url }}/diff/{{ row }}">Исходная редакция</option>
+{% for version in versions %}{% if version != row %}<option value="{{ page.url }}/diff/{{ row }}/{{ version }}" {% if version == base %}selected{% endif %}>{{ version }}</option>{% endif %}{% endfor %}</select>
+<div class="row"><div class="col-md-6"><b>Было {{ base|default:"" }}</b><pre>{{ diff.0 }}</pre></div><div class="col-md-6"><b>Стало {{ row }}</b><pre>{{ diff.1 }}</pre></div></div>
+{% else %}<article class="wiki-body">{{ body }}</article>{% endif %}
+{% if user.is_authenticated %}
+{% if row.state == "pending" %}<a href="{{ page.url }}/edit/{{ row }}">Взять за основу</a>
+{% elif row.state == "stale" or row.state == "rejected" %}
+{% if user.is_staff or row.author == user %}<div class="alert alert-warning">Проверьте различия с текущим текстом перед отправкой. <a href="{{ page.url }}/diff/{{ row }}/{{ page.live }}">Сравнить</a> · <a href="{{ page.url }}/edit/{{ page.live }}?copy={{ row }}">Открыть копию для доработки</a></div>{% endif %}
+{% endif %}{% endif %}
+{% if user.is_staff %}
+<form action="{{ page.url }}/manage" method="post" class="mt-3">{% csrf_token %}
+<input type="hidden" name="base" value="{{ page.live }}"><input type="hidden" name="parent" value="{{ row }}">
+{% if row.state == "pending" and not row.hidden %}
+<button class="btn btn-success" name="action" value="accept" formnovalidate>Принять</button>
+<a class="btn btn-outline-secondary" href="{{ page.url }}/edit/{{ row }}?review=1">Доработать</a>
+<input name="reason" class="form-control my-2" maxlength="300" required placeholder="Причина отклонения">
+<button class="btn btn-outline-danger" name="action" value="reject">Отклонить</button>
+{% elif row == page.live and not row.major %}
+<details><summary>Первая проверка</summary>После проверки страница навсегда переходит на премодерацию.
+<button class="btn btn-success" name="action" value="verify">Подтвердить проверку</button></details>
+{% elif row.state == "public" and row != page.live and not row.hidden %}
+<details><summary>Откат</summary><button name="action" value="rollback" class="btn btn-outline-danger">Опубликовать копию {{ row }}</button></details>
+{% endif %}
+{% if row != page.live %}<button class="btn btn-link" name="action" value="hide" formnovalidate>{% if row.hidden %}Показать{% else %}Скрыть{% endif %} редакцию</button>{% endif %}
+</form>
+{% if not action %}<details class="mt-3"><summary>Управление статьёй</summary>
+<form action="{{ page.url }}/manage" method="post">{% csrf_token %}
+{% if not page.home %}<input name="title" value="{{ page.title }}" class="form-control my-2" maxlength="100">
+<button class="btn btn-outline-secondary" name="action" value="rename">Переименовать</button>{% endif %}
+<details><summary>Удаление</summary><button class="btn btn-danger" name="action" value="delete">Подтвердить удаление</button></details>
+</form></details>{% endif %}
+{% endif %}</div></section>
+{% if not action %}{% include "cartoons/_comments_block.html" %}{% endif %}
+{% endblock %}
+{% block extra_scripts %}
+{% if diff %}<script>document.getElementById("compare-version").onchange = e => location.assign(e.target.value)</script>{% endif %}
+{% if not action %}
+<script src="{% static_v 'cartoons/js/comments.js' %}"></script>
+<script>
+initComments({
+commentsUrl: "{% url 'wiki:comments' page.pk %}",
+addCommentUrl: "{% url 'wiki:add' page.pk %}",
+setSortUrl: "{% url 'set_comment_sort' %}",
+defaultAvatarUrl: "{% static 'cartoons/images/default_avatar.png' %}",
+isAuth: {{ user.is_authenticated|yesno:'true,false' }},
+myProfileUrl: "{{ my_profile_url|escapejs }}",
+likeIcon: '{% filter escapejs %}{% include "cartoons/_season_like.html" %}{% endfilter %}',
+initialSort: "{{ comment_sort|escapejs }}"
+});
+</script>{% endif %}
+{% endblock %}

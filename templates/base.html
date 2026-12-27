@@ -79,6 +79,7 @@
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
                                 <li><a class="dropdown-item" href="{% url 'user_profile' username=user.username %}">Личная страница</a></li>
                                 <li><a class="dropdown-item" href="{% url 'account_settings' %}">Настройки</a></li>
+                                <li><a class="dropdown-item" href="{% url 'wiki:index' %}">Вики</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <form method="post" action="{% url 'logout' %}">
@@ -90,6 +91,7 @@
                         </li>
                     {% else %}
                         <!-- Ссылки для неавторизованных -->
+                        <li class="nav-item"><a class="nav-link text-body" href="{% url 'wiki:index' %}">Вики</a></li>
                         <li class="nav-item">
                             <a class="nav-link text-body" href="{% url 'login' %}">Войти</a>
                         </li>

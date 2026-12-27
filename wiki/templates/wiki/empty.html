@@ -1,0 +1,4 @@
+{% extends "wiki/base.html" %}{% block wiki %}
+<div class="card card-body"><h1>Главная</h1><p>На главной странице пока нет текста.</p>
+{% if user.is_staff %}<a href="{% url 'wiki:index' %}/edit">Заполнить главную страницу</a>{% endif %}</div>
+{% endblock %}

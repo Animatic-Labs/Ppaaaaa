@@ -1,13 +1,117 @@
-// comments.js - блок комментариев: страница мульта и страницы конкурсов.
+// Общие комментарии к мультам, конкурсам и статьям Вики.
 // Разметка - cartoons/_comments_block.html; страница подключает этот файл и
 // вызывает initComments(config) со своими адресами (см. detail.html,
-// contest.html). Код перенесён из detail.html без изменений логики.
+// contest.html и wiki/article.html).
 window.initComments = function (config) {
+    // Resolve public handles in batches, preserving sticker nodes.
+    const pendingMentions = new Set();
+    let mentionTimer;
+    function mentions(el) {
+        if (!el || !el.textContent.includes("@")) return;
+        pendingMentions.add(el);
+        clearTimeout(mentionTimer);
+        mentionTimer = setTimeout(async () => {
+            const nodes = [];
+            const names = new Set();
+            const pattern = /(?<![\p{L}\d_@])@([\p{L}\d_-]{1,150})/gu;
+            for (const root of pendingMentions) {
+                const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                while (walk.nextNode()) {
+                    const n = walk.currentNode;
+                    if (n.parentElement.closest("a")) continue;
+                    for (const match of n.data.matchAll(pattern)) names.add(match[1]);
+                    nodes.push(n);
+                }
+            }
+            pendingMentions.clear();
+            if (!names.size) return;
+            const query = new URLSearchParams();
+            for (const name of Array.from(names).slice(0, 60)) query.append("id", name);
+            try {
+                const response = await fetch("/wiki/special/users?" + query);
+                const {users} = await response.json();
+                for (const n of nodes) {
+                    if (!n.isConnected) continue;
+                    const parts = [];
+                    let start = 0;
+                    for (const match of n.data.matchAll(pattern)) {
+                        const user = users.find(u => u.id === match[1]);
+                        if (!user) continue;
+                        const a = document.createElement("a");
+                        a.className = "username-link";
+                        a.href = user.url;
+                        const label = document.createElement("span");
+                        if (user.badge) label.className = "pumpkin-user";
+                        label.textContent = user.name;
+                        a.append(label);
+                        parts.push(n.data.slice(start, match.index), a);
+                        start = match.index + match[0].length;
+                    }
+                    if (start) n.replaceWith(...parts, n.data.slice(start));
+                }
+            } catch {
+                // Keep the original text when offline.
+            }
+        }, 80);
+    }
     const COMMENTS_URL       = config.commentsUrl;
     const ADD_COMMENT_URL    = config.addCommentUrl;
     const SET_SORT_URL       = config.setSortUrl;
     const DEFAULT_AVATAR_URL = config.defaultAvatarUrl;
     const IS_AUTH            = config.isAuth;
+    if (IS_AUTH) {
+        const options = document.createElement("div");
+        options.className = "list-group comment-mentions";
+        let lookup;
+        function closeOptions() {
+            clearTimeout(lookup);
+            options.remove();
+        }
+        document.addEventListener("input", event => {
+            const field = event.target;
+            if (!field.matches("#comment-text, .reply-textarea, .edit-textarea")) return;
+            closeOptions();
+            const end = field.selectionStart;
+            const match = field.value.slice(0, end).match(/(?:^|[^\p{L}\d_@])@([\p{L}\d_-]{1,40})$/u);
+            if (!match) return;
+            const value = field.value;
+            lookup = setTimeout(async () => {
+                try {
+                    const response = await fetch("/wiki/special/users?q=" + encodeURIComponent(match[1]));
+                    const {users} = await response.json();
+                    if (field !== document.activeElement || field.value !== value ||
+                        field.selectionStart !== end || !users.length) return;
+                    options.replaceChildren();
+                    for (const user of users) {
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "list-group-item list-group-item-action";
+                        const nick = document.createElement("span");
+                        if (user.badge) nick.className = "pumpkin-user";
+                        nick.textContent = user.name;
+                        button.append(nick, " @" + user.id);
+                        button.onclick = () => {
+                            if (field.value !== value) return closeOptions();
+                            field.setRangeText(user.id + " ", end - match[1].length, end, "end");
+                            closeOptions();
+                            field.focus();
+                            field.dispatchEvent(new Event("input", {bubbles: true}));
+                        };
+                        options.append(button);
+                    }
+                    field.after(options);
+                } catch {
+                    closeOptions();
+                }
+            }, 240);
+        });
+        document.addEventListener("pointerdown", event => {
+            if (!options.contains(event.target)) closeOptions();
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape") closeOptions();
+        });
+    }
     const MY_PROFILE_URL     = config.myProfileUrl || '';
     const LIKE_ICON       = config.likeIcon;
     // Текущий аватар пользователя: страница мульта может сменить его на лету
@@ -196,6 +300,7 @@ window.initComments = function (config) {
             (showRepliesHTML ? '<div class="mt-1 bottom-btns" data-for-id="' + c.id + '">' + showRepliesHTML + '</div>' : '');
 
         window.cartoonStickers?.init(commentDiv);
+        mentions(commentDiv.querySelector(".comment-text-clamp"));
         initCommentClamp(commentDiv);
         if (getMyAvatarSrc() && MY_PROFILE_URL)
             commentDiv.querySelectorAll('[data-author-url="' + MY_PROFILE_URL + '"]').forEach(function(img) { img.src = getMyAvatarSrc(); });
@@ -662,6 +767,7 @@ window.initComments = function (config) {
                     const textEl = cBody.querySelector('.comment-text-clamp');
                     if (textEl) { textEl.textContent = d.text; window.cartoonStickers?.render(textEl, d.text); textEl.classList.remove('expanded'); }
                     textarea.value = d.text;
+                    mentions(textEl);
                     cBody.querySelector('.comment-text-wrap').style.display = '';
                     cBody.querySelector('.comment-expand-row').style.display = '';
                     cBody.querySelector('.comment-meta-row').style.display  = '';

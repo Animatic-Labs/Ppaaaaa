@@ -1,0 +1,2 @@
+{% for r in rows %}<div class="card card-body mb-2">{% include "wiki/row.html" %}</div>{% empty %}<p>Записей пока нет.</p>{% endfor %}
+{% include "wiki/pagination.html" with items=rows %}

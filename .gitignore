@@ -28,6 +28,7 @@ __pycache__/
 
 # Статика
 /static/
+/wiki/frontend/node_modules/
 
 # Логи (создаются автоматически, см. Ppaaaaa/settings.py)
 /logs/

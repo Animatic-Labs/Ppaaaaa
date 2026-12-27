@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}{{ page.title|default:"Вики" }} · Вики{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'wiki/wiki.css' %}">{% endblock %}
+{% block content %}
+<div class="row g-3 wiki">
+<aside class="col-lg-3"><div class="card shadow-sm"><div class="card-body">
+<h4><a href="{% url 'wiki:index' %}">Вики</a></h4>
+<form action="{% url 'wiki:list' 'search' %}" class="mb-2"><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Поиск по Вики" maxlength="100"></form>
+<div class="nav flex-column">
+<a href="{% url 'wiki:index' %}">Главная</a>
+<a href="{% url 'wiki:list' 'pages' %}">Все статьи</a>
+<a href="{% url 'wiki:list' 'random' %}">Случайная статья</a>
+<a href="{% url 'wiki:list' 'changes' %}">Последние изменения</a>
+<a href="{% url 'wiki:list' 'log' %}">Журнал действий</a>
+{% if user.is_authenticated %}
+<hr>
+<a href="{% url 'wiki:list' 'mine' %}">Мои правки {% if decisions %}<span class="badge bg-success">{{ decisions }}</span>{% endif %}</a>
+<a href="{% url 'wiki:list' 'drafts' %}">Локальные черновики</a>
+<a href="{% url 'wiki:list' 'favorites' %}">Избранное</a>
+<a href="{% url 'wiki:list' 'watch' %}">Отслеживание {% if updates %}<span class="badge bg-success">{{ updates }}</span>{% endif %}</a>
+<a class="btn btn-success mt-3" href="{% url 'wiki:create' %}">Создать статью</a>
+{% if user.is_staff %}<hr>
+<a href="{% url 'wiki:list' 'queue' %}">Модерация</a>
+<a href="{% url 'wiki:list' 'open' %}">Первая проверка</a>
+<a href="{% url 'wiki:list' 'stale' %}">Устаревшие правки</a>
+<a href="{% url 'wiki:list' 'deleted' %}">Удалённые статьи</a>
+{% endif %}{% endif %}
+</div></div></div>
+{% if toc|length > 1 %}<div class="card mt-3"><div class="card-body"><h5>Содержание</h5>
+{% for id,title in toc %}<a class="d-block" href="#wiki-{{ id }}">{{ title }}</a>{% endfor %}</div></div>{% endif %}
+{% if action == "create" or action == "edit" %}<div id="toc" class="mt-3"></div>{% endif %}
+</aside>
+<div class="col-lg-9">
+{% if page.pk and not page.deleted %}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+<a href="{{ page.url }}">Статья</a><a href="{{ page.url }}/history">История</a>
+{% if user.is_authenticated %}
+<a href="{{ page.url }}/pending">На проверке ({{ waiting }})</a>
+<a class="btn btn-outline-success ms-auto" href="{{ page.url }}/edit">Редактировать</a>
+{% endif %}</div>
+{% endif %}
+{% block wiki %}{% endblock %}
+</div></div>{% endblock %}
