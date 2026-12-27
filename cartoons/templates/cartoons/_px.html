@@ -13,7 +13,7 @@
     {% if can_download_cartoon %}
     <form slot="actions" method="post" action="{% url 'download_cartoon' cartoon.pk %}" class="d-flex align-items-center gap-2 flex-wrap">
         {% csrf_token %}
-        <select name="extension" class="form-select w-auto" aria-label="Расширение файла">
+        <select name="extension" class="form-select w-auto" aria-label="Формат файла">
             {% for ext in file_extensions %}<option value="{{ ext }}">{{ ext }}</option>{% endfor %}
         </select>
         <button id="download-cartoon" class="btn btn-outline-light" type="submit">Скачать</button>

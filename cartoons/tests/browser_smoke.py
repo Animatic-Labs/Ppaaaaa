@@ -159,7 +159,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.4" if working else "1.2",
+                "1.5" if working else "1.2",
             )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
@@ -169,7 +169,9 @@ def run_smoke(channel, working=False, offline=False):
         draw_stroke(editor)
         files = []
         extensions = [".ppaaaaa", ".2p5a"]
-        if modern:
+        if working:
+            extensions = [".ppaaaaa", ".gif"]
+        elif modern:
             extensions += [".tpfa", ".pp5a", ".ppfa"]
         for ext in extensions:
             editor.locator("#save-btn").click()
@@ -189,7 +191,15 @@ def run_smoke(channel, working=False, offline=False):
             assert download.suggested_filename == "Browser smoke" + ext
             target = Path(work) / download.suggested_filename
             download.save_as(target)
-            check_archive(target)
+            if ext == ".gif":
+                from PIL import Image
+                with Image.open(target) as gif:
+                    assert gif.format == "GIF" and gif.n_frames == 2
+                    gif.load()
+                    gif.seek(1)
+                    gif.load()
+            else:
+                check_archive(target)
             files.append(target)
             expect(editor.locator("#saveModal")).to_be_hidden()
         print("PASS: real canvas drawing and download extensions", flush=True)
@@ -240,7 +250,7 @@ def run_smoke(channel, working=False, offline=False):
         player.goto(player_url)
         if working:
             expect(player.locator("panetix-player")).to_have_js_property(
-                "apiVersion", "1.1"
+                "apiVersion", "1.2"
             )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
@@ -261,7 +271,9 @@ def run_smoke(channel, working=False, offline=False):
             player.locator("#frame-slider").press("Home")
             expect(player.locator("#frame-counter")).to_have_text("1 / 2")
             expect(player.locator("#frame-display")).to_have_css(
-                "background-color", "rgb(0, 0, 0)"
+                "background-color",
+                "rgb(255, 255, 255)" if file.suffix == ".gif"
+                else "rgb(0, 0, 0)"
             )
             player.locator("#frame-slider").press("End")
             expect(player.locator("#frame-counter")).to_have_text("2 / 2")

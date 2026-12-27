@@ -14,10 +14,11 @@ from django.contrib.staticfiles import finders
 from django.contrib.staticfiles.views import serve
 from django.test import TestCase, SimpleTestCase, RequestFactory, Client
 from django.urls import reverse
+from PIL import Image
 
 from cartoons.models import Cartoon
 from cartoons.ppaaaaa_export import (
-    EXTENSIONS, ExportError, pinned_editor_version,
+    DOWNLOAD_EXTENSIONS, EXTENSIONS, ExportError, pinned_editor_version,
 )
 from cartoons.tests.helpers import PNG_FRAME
 
@@ -138,10 +139,10 @@ class LocalFormatTests(TestCase):
         self.client.force_login(self.other)
         self.assertNotContains(self.client.get(url), 'id="download-cartoon"')
         # A forged user ID/role or extension cannot grant permission.
-        with patch('cartoons.views.write_cartoon_archive') as writer:
+        with patch('cartoons.views.write_cartoon_gif') as writer:
             response = self.client.post(endpoint, {
                 'author_id': self.owner.pk, 'is_superuser': 'true',
-                'extension': '.2p5a',
+                'extension': '.gif',
             })
             self.assertEqual(response.status_code, 404)
             writer.assert_not_called()
@@ -153,23 +154,63 @@ class LocalFormatTests(TestCase):
         admin = User.objects.create_superuser('format_admin', password='x')
         self.client.force_login(admin)
         self.assertContains(self.client.get(url), 'id="download-cartoon"')
-        self._assert_download(
-            self.client.post(endpoint, {'extension': '.2p5a'}), '.2p5a')
+        self._assert_gif(self.client.post(endpoint, {"extension": ".gif"}))
 
     def test_all_download_extensions(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("detail", args=[self.cartoon.pk]))
         endpoint = reverse("download_cartoon", args=[self.cartoon.pk])
-        self.assertEqual(
-            EXTENSIONS, (".ppaaaaa", ".2p5a", ".tpfa", ".pp5a", ".ppfa"))
-        for extension in EXTENSIONS:
+        self.assertEqual(EXTENSIONS, (".ppaaaaa",))
+        self.assertEqual(DOWNLOAD_EXTENSIONS, (".ppaaaaa", ".gif"))
+        for extension in (".2p5a", ".tpfa", ".pp5a", ".ppfa"):
+            self.assertNotContains(page, f'value="{extension}"')
+            rejected = self.client.post(endpoint, {"extension": extension})
+            self.assertEqual(rejected.status_code, 400)
+        for extension in DOWNLOAD_EXTENSIONS:
             with self.subTest(extension=extension):
                 self.assertContains(
                     page,
                     f'<option value="{extension}">{extension}</option>')
-                self._assert_download(
-                    self.client.post(endpoint, {"extension": extension}),
-                    extension)
+                response = self.client.post(endpoint, {"extension": extension})
+                if extension == ".gif":
+                    self._assert_gif(response)
+                else:
+                    self._assert_download(response, extension)
+
+    def _assert_gif(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/gif")
+        self.assertIn(".gif", response["Content-Disposition"])
+        self.assertIn("no-store", response["Cache-Control"])
+        try:
+            data = b"".join(response.streaming_content)
+        finally:
+            response.close()
+        with Image.open(BytesIO(data), formats=["GIF"]) as image:
+            self.assertEqual(image.info["loop"], 0)
+            self.assertEqual(image.convert("RGB").getpixel((0, 0)), (0, 0, 0))
+
+    def test_gif_keeps_backgrounds_and_timing(self):
+        self.client.force_login(self.owner)
+        with BytesIO() as data:
+            Image.new("RGBA", (2, 1)).save(data, format="PNG")
+            png = base64.b64encode(data.getvalue()).decode()
+        self.cartoon.frames_data = ["data:image/png;base64," + png] * 3
+        self.cartoon.frame_backgrounds = ["#000000", "#ffffff", "#ffffff"]
+        self.cartoon.save()
+        endpoint = reverse("download_cartoon", args=[self.cartoon.pk])
+        response = self.client.post(endpoint, {"extension": ".gif"})
+        try:
+            data = b"".join(response.streaming_content)
+        finally:
+            response.close()
+        with Image.open(BytesIO(data), formats=["GIF"]) as image:
+            self.assertEqual(image.n_frames, 3)
+            for i, delay in enumerate([80, 90, 80]):
+                image.seek(i)
+                self.assertEqual(image.info["duration"], delay)
+                rgb = image.convert("RGB").getpixel((0, 0))
+                self.assertEqual(rgb, (255 if i else 0,) * 3)
 
     def _assert_download(self, response, extension):
         self.assertEqual(response.status_code, 200)

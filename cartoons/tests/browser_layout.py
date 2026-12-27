@@ -62,6 +62,34 @@ class EmbeddedLayout(TransactionTestCase):
             expect(page.locator("#editor-theme option:checked")).to_have_text(
                 "Как в профиле"
             )
+            page.keyboard.press("e")
+            expect(afx.locator("#eraser-tool.active")).to_be_visible()
+            page.keyboard.press("b")
+            expect(afx.locator("#pencil-tool.active")).to_be_visible()
+            page.keyboard.press("Equal")
+            size = afx.locator(".size-btn.active")
+            # Equal changes 20 to 24, between the preset buttons.
+            expect(size).to_have_count(0)
+            self.assertTrue(page.evaluate("""() =>
+                !document.body.dispatchEvent(new KeyboardEvent("keydown", {
+                    code:"Minus", bubbles:true, cancelable:true
+                }))
+            """))
+            page.keyboard.press("c")
+            afx.evaluate("el => el.addFrame()")
+            expect(afx).to_have_js_property("currentFrame", 1)
+            expect(afx).to_have_js_property("editable", True)
+            page.keyboard.press("v")
+            expect(afx).to_have_js_property("frameCount", 2)
+            page.keyboard.press("Home")
+            expect(afx).to_have_js_property("currentFrame", 0)
+            expect(afx).to_have_js_property("editable", True)
+            page.keyboard.press("Shift+ArrowRight")
+            expect(afx).to_have_js_property("currentFrame", 1)
+            expect(afx).to_have_js_property("editable", True)
+            page.keyboard.press("z")
+            expect(afx).to_have_js_property("currentFrame", 0)
+            expect(afx).to_have_js_property("editable", True)
             page.keyboard.press("f")
             page.wait_for_function("document.fullscreenElement === "
                                    "document.querySelector('animate-fx')")

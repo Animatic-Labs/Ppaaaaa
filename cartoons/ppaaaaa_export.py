@@ -13,12 +13,13 @@ import zipfile
 from io import BytesIO
 
 from django.conf import settings
-from PIL import Image, UnidentifiedImageError
+from PIL import GifImagePlugin, Image, UnidentifiedImageError
 
 from .utils import FRAME_PREFIX, MAX_FRAME_SIZE
 
 FORMAT_VERSION = "1.0"
-EXTENSIONS = (".ppaaaaa", ".2p5a", ".tpfa", ".pp5a", ".ppfa")
+EXTENSIONS = (".ppaaaaa",)
+DOWNLOAD_EXTENSIONS = (*EXTENSIONS, ".gif")
 MAX_ARCHIVE = 256 * 1024 * 1024
 MAX_FRAME = 32 * 1024 * 1024
 MAX_FRAMES = 5000
@@ -31,14 +32,19 @@ class ExportError(ValueError):
 def pinned_editor_version():
     """Compatibility target for this download, not the original drawing app."""
     try:
-        lock = json.loads((settings.BASE_DIR / "components.json").read_text(encoding="utf-8"))
+        path = settings.BASE_DIR / "components.json"
+        lock = json.loads(path.read_text(encoding="utf-8"))
         tag = lock["components"]["AnimateFX"]["tag"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ExportError("Не удалось определить закреплённую версию AnimateFX.") from exc
+        raise ExportError(
+            "Не удалось определить закреплённую версию AnimateFX."
+        ) from exc
     pattern = rf"v{re.escape(FORMAT_VERSION)}\.(0|[1-9][0-9]{{0,15}})"
     match = re.fullmatch(pattern, tag) if isinstance(tag, str) else None
     if not match or int(match[1]) > 2**53 - 1:
-        raise ExportError("Тег AnimateFX несовместим с форматом серверного экспорта.")
+        raise ExportError(
+            "Тег AnimateFX несовместим с форматом серверного экспорта."
+        )
     return tag[1:]
 
 
@@ -57,13 +63,14 @@ def _frame_dimensions(value):
         raise ExportError('Недопустимый размер или формат кадра.')
     try:
         # Inspect the PNG signature and IHDR before allocating decoded bytes.
-        header = base64.b64decode(value[len(FRAME_PREFIX):len(FRAME_PREFIX) + 32],
-                                  validate=True)
+        start = len(FRAME_PREFIX)
+        header = base64.b64decode(value[start:start + 32], validate=True)
         if (len(header) != 24 or header[:8] != b'\x89PNG\r\n\x1a\n'
                 or header[8:16] != b'\x00\x00\x00\x0dIHDR'):
             raise ExportError('Некорректный заголовок PNG.')
         width, height = struct.unpack('>II', header[16:24])
-        if not (1 <= width <= MAX_FRAME_SIZE[0] and 1 <= height <= MAX_FRAME_SIZE[1]):
+        if not (1 <= width <= MAX_FRAME_SIZE[0]
+                and 1 <= height <= MAX_FRAME_SIZE[1]):
             raise ExportError('Недопустимое разрешение кадра.')
         return width, height
     except binascii.Error as exc:
@@ -82,7 +89,9 @@ def _encode_frame(value, size):
             with source.convert('RGBA') as frame:
                 frame.info.clear()
                 if frame.size != size:
-                    with frame.resize(size, Image.Resampling.BILINEAR) as resized:
+                    with frame.resize(
+                        size, Image.Resampling.BILINEAR
+                    ) as resized:
                         resized.info.clear()
                         target = BytesIO()
                         resized.save(target, format='PNG', compress_level=6)
@@ -102,9 +111,7 @@ def download_filename(cartoon, extension):
     return (_limited_string(title, 100) or f'cartoon-{cartoon.pk}') + extension
 
 
-def write_cartoon_archive(cartoon):
-    """Return a seekable ZIP32 spool, closed by caller/FileResponse."""
-    editor_version = pinned_editor_version()
+def _validated_frames(cartoon):
     frames = cartoon.frames_data
     if not isinstance(frames, list) or not 1 <= len(frames) <= MAX_FRAMES:
         raise ExportError('Нет кадров или превышен лимит формата.')
@@ -114,6 +121,50 @@ def write_cartoon_archive(cartoon):
         size = MAX_FRAME_SIZE
     if type(cartoon.fps) is not int or not 1 <= cartoon.fps <= 30:
         raise ExportError('Недопустимое значение FPS.')
+    return frames, size
+
+
+def write_cartoon_gif(cartoon):
+    """Encode full frames to a bounded spool with local colour tables."""
+    frames, size = _validated_frames(cartoon)
+    if size[0] * size[1] * len(frames) > 600_000_000:
+        raise ExportError("Превышен лимит пикселей GIF.")
+    backgrounds = cartoon.frame_backgrounds_full()
+    spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    try:
+        elapsed = 0
+        for i, value in enumerate(frames):
+            png = _encode_frame(value, size)
+            with Image.open(BytesIO(png), formats=["PNG"]) as frame:
+                with Image.new("RGB", size, backgrounds[i]) as canvas:
+                    canvas.paste(frame, mask=frame)
+                    indexed = canvas.quantize(colors=256)
+            with indexed:
+                if i == 0:
+                    header, _ = GifImagePlugin.getheader(
+                        indexed, info={"loop": 0}
+                    )
+                    spool.writelines(header)
+                end = round((i + 1) * 100 / cartoon.fps)
+                spool.writelines(GifImagePlugin.getdata(
+                    indexed, duration=(end - elapsed) * 10,
+                    include_color_table=i > 0, disposal=1,
+                ))
+                elapsed = end
+            if spool.tell() >= MAX_ARCHIVE:
+                raise ExportError("Слишком большой GIF.")
+        spool.write(b";")
+        spool.seek(0)
+        return spool
+    except BaseException:
+        spool.close()
+        raise
+
+
+def write_cartoon_archive(cartoon):
+    """Return a seekable ZIP32 spool, closed by caller/FileResponse."""
+    editor_version = pinned_editor_version()
+    frames, size = _validated_frames(cartoon)
     tags = cartoon.tags if isinstance(cartoon.tags, list) else []
     title = _limited_string(cartoon.title, 100)
     metadata = {

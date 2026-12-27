@@ -41,7 +41,8 @@ from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.cache import never_cache
 from .ppaaaaa_export import (
-    EXTENSIONS, ExportError, download_filename, write_cartoon_archive,
+    DOWNLOAD_EXTENSIONS, EXTENSIONS, ExportError, download_filename,
+    write_cartoon_archive, write_cartoon_gif,
 )
 from django.db.models import (
     Count, Q, F, Case, When, Value, IntegerField, OuterRef, Subquery,
@@ -660,7 +661,7 @@ def detail(request, pk):
         if context["px_component"]:
             context["frame_source"] = _frame_source(cartoon)
         context["frame_count"] = _frames_count(cartoon)
-        context["file_extensions"] = EXTENSIONS
+        context["file_extensions"] = DOWNLOAD_EXTENSIONS
         context["frame_version"] = cartoon.updated_at.isoformat()
         context['can_download_cartoon'] = (
             request.user.is_authenticated and
@@ -676,7 +677,7 @@ def detail(request, pk):
 @require_POST
 @csrf_protect
 def download_cartoon(request, pk):
-    """Only the author or a signed-in superuser may download an archive."""
+    """Only authors and superusers may download the project or GIF."""
     user = request.user
     if not user.is_authenticated:
         return HttpResponseForbidden('Требуется вход в аккаунт.')
@@ -687,19 +688,21 @@ def download_cartoon(request, pk):
         allowed = allowed.filter(author_id=user.pk)
     get_object_or_404(allowed.only('pk'), pk=pk)
     extension = request.POST.get("extension", EXTENSIONS[0])
-    if extension not in EXTENSIONS:
+    if extension not in DOWNLOAD_EXTENSIONS:
         return HttpResponse('Недопустимое расширение.', status=400)
     limited = ratelimit.hit(request, 'cartoon_download')
     if limited:
         return HttpResponse(limited, status=429)
     cartoon = get_object_or_404(allowed, pk=pk)
     try:
-        archive = write_cartoon_archive(cartoon)
+        gif = extension == ".gif"
+        writer = write_cartoon_gif if gif else write_cartoon_archive
+        archive = writer(cartoon)
     except ExportError as exc:
         return HttpResponse(str(exc), status=422)
     return FileResponse(archive, as_attachment=True,
                         filename=download_filename(cartoon, extension),
-                        content_type='application/zip')
+                        content_type="image/gif" if gif else "application/zip")
 
 
 @require_POST
