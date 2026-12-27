@@ -1,3 +1,5 @@
+from django.views.decorators.vary import vary_on_headers
+from .social import build_previews, paths, social_context
 from django.shortcuts import render, get_object_or_404, redirect
 from .models import (
     Cartoon, CartoonFrame, CartoonLike, Comment, CommentLike, UserPreference,
@@ -553,6 +555,7 @@ def _frame_source(cartoon):
     }
 
 
+@vary_on_headers("User-Agent")
 def detail(request, pk):
     cartoon = get_object_or_404(
         Cartoon.objects.select_related(
@@ -645,14 +648,13 @@ def detail(request, pk):
         'my_profile_url': (
             _profile_url(request.user)
             if request.user.is_authenticated else None),
-        'og_url': settings.SITE_URL + reverse('detail', args=[pk]),
-        'og_image_url': (
-            settings.SITE_URL + cartoon.preview.url
-            if cartoon.preview else None),
-        'og_description': (
-            cartoon.description[:200] if cartoon.description
-            else 'Мультфильм «{}» от {}'.format(
-                cartoon.title, _display_name(cartoon.author) or 'Аноним')),
+        "og_url": settings.SITE_URL.rstrip("/") + reverse("detail", args=[pk]),
+        **social_context(cartoon, request),
+        "og_description": (
+            f"{_display_name(cartoon.author) or 'Аноним'} · "
+            f"Лайков - {likes_count} · "
+            f"{cartoon.description[:200] or cartoon.title}"
+        ),
         'continuation_original': cartoon.continuation_of,
         'has_continuations': has_continuations,
     }
@@ -1739,6 +1741,7 @@ def editor(request, pk=None):
         else:
             gif_content = create_gif_from_frames(
                 frames_data, fps, max_frames=50, backgrounds=backgrounds)
+        old_names = paths(cartoon) if cartoon.preview else []
         old_name = cartoon.preview.name
         storage = cartoon.preview.storage
         with transaction.atomic():
@@ -1785,7 +1788,12 @@ def editor(request, pk=None):
                     "Сайт не подтвердил сохранение", 500,
                 )
             del stored
+        transaction.on_commit(lambda: build_previews(saved), robust=True)
         if old_name and old_name != cartoon.preview.name:
+            for name in old_names:
+                transaction.on_commit(
+                    lambda key=name: storage.delete(key), robust=True,
+                )
             transaction.on_commit(
                 lambda: storage.delete(old_name), robust=True,
             )

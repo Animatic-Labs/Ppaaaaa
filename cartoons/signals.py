@@ -1,3 +1,5 @@
+from django.db import transaction
+from django.db.models.signals import post_delete
 import requests
 import logging
 from django.dispatch import receiver
@@ -64,3 +66,15 @@ def notify_lockout(sender, request, username, ip_address, **kwargs):
     send_discord_webhook('🚨 Блокировка входа', discord_description,
                          color=0xff0000, mention_user_id=getattr(
                              settings, 'DISCORD_ADMIN_USER_ID', None))
+
+
+@receiver(post_delete, sender="cartoons.Cartoon")
+def delete_social_previews(sender, instance, **kwargs):
+    from .social import paths
+
+    if instance.preview:
+        storage = instance.preview.storage
+        for path in paths(instance):
+            transaction.on_commit(
+                lambda name=path: storage.delete(name), robust=True,
+            )

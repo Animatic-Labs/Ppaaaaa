@@ -1,0 +1,122 @@
+import hashlib
+from io import BytesIO
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.http import JsonResponse
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from PIL import Image
+
+from .models import Cartoon
+
+
+def paths(cartoon):
+    key = f"{cartoon.pk}/{cartoon.created_at}/{cartoon.preview.name}"
+    digest = hashlib.sha256(key.encode()).hexdigest()[:32]
+    return [f"social/{digest}.{ext}" for ext in ("jpg", "gif", "small.gif")]
+
+
+def encode(frames, delays, limit):
+    for width in (480, 320, 200, 120, 80):
+        images = []
+        for frame in frames:
+            image = frame.copy()
+            image.thumbnail((width, width))
+            images.append(image.convert("P", palette=Image.Palette.ADAPTIVE,
+                                        colors=64))
+        output = BytesIO()
+        images[0].save(
+            output, "GIF", save_all=True, append_images=images[1:],
+            duration=delays, loop=0,
+        )
+        if output.tell() <= limit:
+            return output.getvalue()
+    raise ValueError("Превью превышает лимит")
+
+
+def build_previews(cartoon):
+    storage = cartoon.preview.storage
+    names = paths(cartoon)
+    if all(storage.exists(name) for name in names):
+        return
+    frames, delays = [], []
+    with storage.open(cartoon.preview.name) as source:
+        with Image.open(source) as gif:
+            for index in range(50):
+                try:
+                    gif.seek(index)
+                except EOFError:
+                    break
+                frame = gif.convert("RGB")
+                frame.thumbnail((640, 640))
+                frames.append(frame)
+                delays.append(max(20, gif.info.get("duration", 100)))
+    cover = BytesIO()
+    frames[0].save(cover, "JPEG", quality=85)
+    for frame in frames:
+        frame.thumbnail((480, 480))
+    animation = encode(frames, delays, 1_000_000)
+    for frame in frames:
+        frame.thumbnail((160, 160))
+    small = encode(frames, delays, 250_000)
+    for name, data in zip(names, (cover.getvalue(), animation, small)):
+        if not storage.exists(name):
+            actual = storage.save(name, ContentFile(data))
+            if actual != name:
+                storage.delete(actual)
+
+
+def social_context(cartoon, request):
+    if not cartoon.preview:
+        return {}
+    storage = cartoon.preview.storage
+    jpg, gif, _ = paths(cartoon)
+    base = settings.SITE_URL.rstrip("/")
+    images = []
+    if storage.exists(jpg):
+        images.append((base + storage.url(jpg), "image/jpeg"))
+    if storage.exists(gif):
+        images.append((base + storage.url(gif), "image/gif"))
+    if not images:
+        images.append((base + cartoon.preview.url, "image/gif"))
+    twitter = images[0][0]
+    if "discordbot" in request.headers.get("User-Agent", "").lower():
+        images.reverse()
+    return {"social_images": images, "twitter_image": twitter}
+
+
+@require_GET
+@never_cache
+def stickers(request):
+    items = Cartoon.objects.exclude(preview="").only(
+        "pk", "preview", "title", "created_at",
+    )
+    group = request.GET.get("group")
+    if group in ("mine", "liked"):
+        if not request.user.is_authenticated:
+            return JsonResponse({}, status=403)
+        if group == "mine":
+            items = items.filter(author=request.user)
+        else:
+            items = items.filter(likes__user=request.user)
+        before = request.GET.get("before", "")
+        if before.isdecimal() and len(before) <= 18:
+            items = items.filter(pk__lt=int(before))
+    else:
+        ids = request.GET.get("ids", "").split(",")[:24]
+        items = items.filter(pk__in=[
+            int(i) for i in ids if i.isdecimal() and len(i) <= 18
+        ])
+    rows = []
+    for item in items.order_by("-pk")[:24]:
+        small = paths(item)[2]
+        storage = item.preview.storage
+        rows.append({
+            "id": item.pk, "title": item.title,
+            "url": reverse("detail", args=[item.pk]),
+            "src": storage.url(small) if storage.exists(small)
+            else item.preview.url,
+        })
+    return JsonResponse({"items": rows})

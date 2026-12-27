@@ -1,3 +1,11 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.core.files.base import ContentFile
+from django.core.management import call_command
+from PIL import Image
+
+from cartoons.social import paths
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -51,3 +59,68 @@ class OpenGraphTagsTests(TestCase):
         resp = self.client.get(reverse('detail', args=[cartoon.pk]))
         content = resp.content.decode()
         self.assertNotIn('property="og:image"', content)
+
+    def make_preview(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.enterContext(override_settings(MEDIA_ROOT=folder.name))
+        item = Cartoon.objects.create(title="Тест", author=self.author)
+        data = BytesIO()
+        frames = [Image.new("RGB", (700, 420), c) for c in ("red", "blue")]
+        frames[0].save(
+            data, "GIF", save_all=True, append_images=frames[1:],
+            duration=120, loop=0,
+        )
+        item.preview.save("test.gif", ContentFile(data.getvalue()))
+        call_command("build_social")
+        return item
+
+    def test_cards(self):
+        item = self.make_preview()
+        jpg, gif, small = paths(item)
+        for name, limit in ((gif, 1000000), (small, 250000)):
+            storage = item.preview.storage
+            self.assertLessEqual(storage.size(name), limit)
+            with storage.open(name) as file, Image.open(file) as image:
+                self.assertEqual(image.n_frames, 2)
+                self.assertEqual(image.info["duration"], 120)
+        for agent in ("TelegramBot", "Discordbot", "Twitterbot", "VKShare",
+                      "WhatsApp"):
+            page = self.client.get(
+                reverse("detail", args=[item.pk]), HTTP_USER_AGENT=agent,
+            )
+            head = page.content.decode().split("</head>")[0]
+            first = gif if agent == "Discordbot" else jpg
+            self.assertIn(
+                f'og:image" content="https://example.test/media/{first}"',
+                head,
+            )
+            self.assertEqual(head.index(gif) < head.index(jpg), first == gif)
+            self.assertIn("User-Agent", page["Vary"])
+            self.assertIn("og_author", head)
+            self.assertIn("Лайков - 0", head)
+            self.assertContains(page, "Поделиться")
+
+    def test_stickers(self):
+        item = self.make_preview()
+        other = User.objects.create_user("other")
+        item.likes.create(user=other)
+        url = reverse("stickers")
+        self.assertEqual(self.client.get(url, {"group": "mine"}).status_code,
+                         403)
+        response = self.client.get(url, {"ids": f"x,{item.pk},999999"})
+        rows = response.json()["items"]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["src"].endswith(paths(item)[2]))
+        self.client.force_login(other)
+        for group, expected in (("mine", []), ("liked", rows)):
+            result = self.client.get(url, {"group": group})
+            self.assertEqual(result.json()["items"], expected)
+
+    def test_cleanup_after_delete(self):
+        item = self.make_preview()
+        names = paths(item)
+        storage = item.preview.storage
+        with self.captureOnCommitCallbacks(execute=True):
+            item.delete()
+        self.assertFalse(any(storage.exists(name) for name in names))

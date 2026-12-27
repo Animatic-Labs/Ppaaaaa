@@ -195,6 +195,7 @@ window.initComments = function (config) {
             '<div class="replies-container mt-1" data-parent-id="' + c.id + '"></div>' +
             (showRepliesHTML ? '<div class="mt-1 bottom-btns" data-for-id="' + c.id + '">' + showRepliesHTML + '</div>' : '');
 
+        window.cartoonStickers?.init(commentDiv);
         initCommentClamp(commentDiv);
         if (getMyAvatarSrc() && MY_PROFILE_URL)
             commentDiv.querySelectorAll('[data-author-url="' + MY_PROFILE_URL + '"]').forEach(function(img) { img.src = getMyAvatarSrc(); });
@@ -333,7 +334,7 @@ window.initComments = function (config) {
         const cancelBtn = e.target.closest('.cancel-reply-btn');
         if (cancelBtn) {
             const form = root.querySelector('.reply-form[data-form-id="' + cancelBtn.dataset.formId + '"]');
-            if (form) { form.style.display = 'none'; form.querySelector('textarea').value = ''; form.querySelector('.reply-error').style.display = 'none'; }
+            if (form) { form.style.display = 'none'; form.querySelector('textarea').value = ''; form.querySelector('textarea').dispatchEvent(new Event("input")); form.querySelector('.reply-error').style.display = 'none'; }
             return;
         }
 
@@ -367,7 +368,11 @@ window.initComments = function (config) {
                     commentEl.querySelector('.comment-expand-row').style.display = opening ? 'none' : '';
                     commentEl.querySelector('.comment-meta-row').style.display  = opening ? 'none' : '';
                 }
-                if (opening) editForm.querySelector('.edit-textarea').focus();
+                if (opening) {
+                    const input = editForm.querySelector(".edit-textarea");
+                    input.focus();
+                    input.dispatchEvent(new Event("input"));
+                }
             }
             return;
         }
@@ -383,7 +388,7 @@ window.initComments = function (config) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + id + '"]');
                 if (commentEl) {
                     const textEl = commentEl.querySelector('.comment-text-clamp');
-                    editForm.querySelector('.edit-textarea').value = textEl ? textEl.textContent : '';
+                    editForm.querySelector('.edit-textarea').value = textEl ? (textEl.dataset.raw ?? textEl.textContent) : '';
                     commentEl.querySelector('.comment-text-wrap').style.display = '';
                     commentEl.querySelector('.comment-expand-row').style.display = '';
                     commentEl.querySelector('.comment-meta-row').style.display  = '';
@@ -468,7 +473,7 @@ window.initComments = function (config) {
             const d    = await resp.json();
             if (!resp.ok) { errorEl.textContent = d.error || 'Ошибка'; errorEl.style.display = 'block'; }
             else {
-                form.style.display = 'none'; textarea.value = '';
+                form.style.display = 'none'; textarea.value = ''; textarea.dispatchEvent(new Event("input"));
                 const newRelLevel = Math.max(0, d.level - baseLevel);
                 if (newRelLevel > maxRelLevel) {
                     // Ответ глубже maxRelLevel - не показывать инлайн, обновить кнопку счётчика
@@ -655,7 +660,7 @@ window.initComments = function (config) {
                 if (commentEl) {
                     const cBody  = commentEl.querySelector('.c-body');
                     const textEl = cBody.querySelector('.comment-text-clamp');
-                    if (textEl) { textEl.textContent = d.text; textEl.classList.remove('expanded'); }
+                    if (textEl) { textEl.textContent = d.text; window.cartoonStickers?.render(textEl, d.text); textEl.classList.remove('expanded'); }
                     textarea.value = d.text;
                     cBody.querySelector('.comment-text-wrap').style.display = '';
                     cBody.querySelector('.comment-expand-row').style.display = '';
@@ -702,7 +707,7 @@ window.initComments = function (config) {
                 const d    = await resp.json();
                 if (!resp.ok) { commentError.textContent = d.error || 'Ошибка'; commentError.style.display = 'block'; }
                 else {
-                    commentText.value = '';
+                    commentText.value = ''; commentText.dispatchEvent(new Event("input"));
                     noCommentsMsg.style.display = 'none';
                     if (currentSort === 'newest') commentsList.insertBefore(buildCommentEl(d), commentsList.firstChild);
                     else loadComments(true);

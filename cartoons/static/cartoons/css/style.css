@@ -109,6 +109,29 @@ body::after {
     --bs-btn-active-border-color: var(--hw-pumpkin-active);
 }
 
+#share .dropdown-toggle {
+    --bs-btn-color: #91ceff;
+    --bs-btn-border-color: var(--bs-btn-color);
+    --bs-btn-hover-bg: var(--bs-btn-color);
+    --bs-btn-hover-border-color: var(--bs-btn-color);
+    --bs-btn-hover-color: #102338;
+    --bs-btn-active-bg: var(--bs-btn-hover-bg);
+    --bs-btn-active-border-color: var(--bs-btn-color);
+    --bs-btn-active-color: var(--bs-btn-hover-color);
+    --bs-btn-focus-shadow-rgb: 145, 206, 255;
+}
+
+#share [role="status"] {
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1080;
+    white-space: nowrap;
+    pointer-events: none;
+    background-color: var(--bs-card-bg);
+}
+
 /* === Лайки (слайм) ===
    Лайки размечены как btn-danger / text-danger, но те же классы стоят
    на настоящих опасных кнопках (удалить, заблокировать) - поэтому

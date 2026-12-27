@@ -1,9 +1,11 @@
+from .social import stickers
 from django.urls import path
 from . import views, frame_uploads
 from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
     path('search/', views.search, name='search'),
     path('contest/<slug:slug>/', views.contest, name='contest'),
@@ -20,9 +22,11 @@ urlpatterns = [
     path("editor/theme/", views.update_editor_theme, name="editor_theme"),
     path('new/', views.editor, name='editor_create'),
     path('edit/<int:pk>/', views.editor, name='editor_edit'),
-    path("cartoon/<int:pk>/frames/", views.cartoon_frame, name="cartoon_frame"),
+    path("cartoon/<int:pk>/frames/", views.cartoon_frame,
+         name="cartoon_frame"),
     path('cartoon/<int:pk>/', views.detail, name='detail'),
-    path('cartoon/<int:pk>/download/', views.download_cartoon, name='download_cartoon'),
+    path('cartoon/<int:pk>/download/', views.download_cartoon,
+         name='download_cartoon'),
     path(
         'cartoon/<int:pk>/delete/',
         views.delete_cartoon,

@@ -10,15 +10,17 @@
 <meta property="og:title" content="{{ cartoon.title }}">
 <meta property="og:description" content="{{ og_description }}">
 <meta property="og:url" content="{{ og_url }}">
-{% if og_image_url %}
-<meta property="og:image" content="{{ og_image_url }}">
-<meta property="og:image:type" content="image/gif">
-{% endif %}
+{% for src, mime in social_images %}
+<meta property="og:image" content="{{ src }}">
+<meta property="og:image:type" content="{{ mime }}">
+<meta property="og:image:alt" content="{{ cartoon.title }}">
+{% endfor %}
+<link rel="canonical" href="{{ og_url }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ cartoon.title }}">
 <meta name="twitter:description" content="{{ og_description }}">
-{% if og_image_url %}
-<meta name="twitter:image" content="{{ og_image_url }}">
+{% if twitter_image %}
+<meta name="twitter:image" content="{{ twitter_image }}">
 {% endif %}
 {% endblock %}
 
@@ -55,7 +57,7 @@
                         </div>
                         {% endif %}
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <button id="cartoon-like-btn"
                                 class="btn btn-sm {% if user_liked %}btn-danger{% else %}btn-outline-danger{% endif %}"
                                 data-liked="{{ user_liked|yesno:'true,false' }}">
@@ -68,6 +70,16 @@
                             ★ Избранное
                         </button>
                         {% endif %}
+                        <div class="dropdown" id="share" data-url="{{ og_url }}" data-stickers="{% url 'stickers' %}">
+                            <button class="btn btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-share"></i> Поделиться</button>
+                            <div class="dropdown-menu dropdown-menu-end">
+                                <button class="dropdown-item" id="copy-link">Скопировать ссылку</button>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url={{ og_url|urlencode:'' }}">Telegram</a>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://vk.com/share.php?url={{ og_url|urlencode:'' }}">ВКонтакте</a>
+                                <button class="dropdown-item" id="native-share" hidden>Ещё...</button>
+                            </div>
+                            <small role="status" class="d-block"></small>
+                        </div>
                         {% if user == cartoon.author or can_set_as_avatar or can_delete_cartoon %}
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">⋯</button>
@@ -185,6 +197,7 @@
 {% if frame_count %}
 {% include "cartoons/_px_scripts.html" %}
 {% endif %}
+<script src="{% static_v 'cartoons/js/social.js' %}"></script>
 <script src="{% static_v 'cartoons/js/comments.js' %}"></script>
 
 <script>
