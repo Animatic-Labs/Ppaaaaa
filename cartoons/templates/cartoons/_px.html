@@ -1,6 +1,8 @@
 {% load cartoon_tags l10n %}
 {% if px_component %}
+{% if frame_source.sound %}{{ frame_source.sound|json_script:"px-sound" }}{% endif %}
 <panetix-player class="d-block mb-3"
+    {% if frame_source.sound %}data-audio="px-sound"{% endif %}
     {% if frame_count %}data-url="{{ frame_source.url }}"
     data-count="{{ frame_source.count|unlocalize }}" data-version="{{ frame_source.version }}"
     data-fps="{{ frame_source.fps|unlocalize }}" data-width="{{ frame_source.width|unlocalize }}"

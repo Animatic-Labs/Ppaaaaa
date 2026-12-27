@@ -1,4 +1,5 @@
 """Opt-in integration test. Run manage.py test cartoons.tests.browser_px."""
+
 import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,7 +20,7 @@ from cartoons.tests.helpers import PNG_FRAME
 
 
 class BrowserServer(WSGIServer):
-    # Allow Chromium's parallel connections to queue while Django serves a request.
+    # Queue parallel Chromium requests.
     request_queue_size = 64
 
 
@@ -28,26 +29,51 @@ class Quiet(WSGIRequestHandler):
         pass
 
 
-@override_settings(DEBUG=True, INTERNAL_IPS=[], ALLOWED_HOSTS=["127.0.0.1"], STATIC_URL="/static/")
+@override_settings(
+    DEBUG=True,
+    INTERNAL_IPS=[],
+    ALLOWED_HOSTS=["127.0.0.1"],
+    STATIC_URL="/static/",
+)
 class PXBrowser(TransactionTestCase):
     def test_px(self):
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)
         self.enterContext(override_settings(MEDIA_ROOT=media.name))
         owner = User.objects.create_user("test-px")
-        cartoon = Cartoon.objects.create(title="PX", author=owner, fps=10,
-                                         frames_data=[PNG_FRAME] * 5,
-                                         frame_backgrounds=["#000000"] + ["#ffffff"] * 4)
-        Cartoon.objects.create(title="Next", author=owner, fps=10, continuation_of=cartoon,
-                               frames_data=[PNG_FRAME], frame_backgrounds=["#ffffff"])
+        cartoon = Cartoon.objects.create(
+            title="PX",
+            author=owner,
+            fps=10,
+            frames_data=[PNG_FRAME] * 11,
+            frame_backgrounds=["#000000"] + ["#ffffff"] * 10,
+        )
+        Cartoon.objects.create(
+            title="Next",
+            author=owner,
+            fps=10,
+            continuation_of=cartoon,
+            frames_data=[PNG_FRAME],
+            frame_backgrounds=["#ffffff"],
+        )
         self.client.force_login(owner)
         web = Path(settings.BASE_DIR).parent / "Panetix/web"
-        app = LocalHandler(get_wsgi_application(), {"panetix": web}, "DEV | PX: LOCAL")
-        with make_server("127.0.0.1", 0, app, server_class=BrowserServer, handler_class=Quiet) as server:
+        app = LocalHandler(
+            get_wsgi_application(), {"panetix": web}, "DEV | PX: LOCAL"
+        )
+        with make_server(
+            "127.0.0.1",
+            0,
+            app,
+            server_class=BrowserServer,
+            handler_class=Quiet,
+        ) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                self.exercise(f"http://127.0.0.1:{server.server_port}", cartoon, app)
+                self.exercise(
+                    f"http://127.0.0.1:{server.server_port}", cartoon, app
+                )
             finally:
                 server.shutdown()
                 thread.join()
@@ -59,47 +85,90 @@ class PXBrowser(TransactionTestCase):
             browser = launch(pw)
             page = browser.new_page(reduced_motion="reduce")
             page.set_default_timeout(30000)
-            page.context.add_cookies([dict(name=settings.SESSION_COOKIE_NAME,
-                value=self.client.cookies[settings.SESSION_COOKIE_NAME].value, url=base)])
+            page.context.add_cookies(
+                [
+                    dict(
+                        name=settings.SESSION_COOKIE_NAME,
+                        value=self.client.cookies[
+                            settings.SESSION_COOKIE_NAME
+                        ].value,
+                        url=base,
+                    )
+                ]
+            )
             errors, hits = [], []
             page.on("pageerror", lambda error: errors.append(error.stack))
-            page.on("response", lambda r: errors.append((r.url, r.status))
-                    if r.request.resource_type == "script" and r.status >= 400 else None)
+            page.on(
+                "response",
+                lambda r: (
+                    errors.append((r.url, r.status))
+                    if r.request.resource_type == "script" and r.status >= 400
+                    else None
+                ),
+            )
             frames = base + reverse("cartoon_frame", args=[cartoon.pk])
-            page.on("request", lambda r: hits.append(r.url) if r.url.startswith(frames) else None)
-            # Keep the same browser context across the pinned -> working transition.
+            page.on(
+                "request",
+                lambda r: (
+                    hits.append(r.url) if r.url.startswith(frames) else None
+                ),
+            )
+            # Keep the browser context when switching components.
             roots = app.roots
             app.roots = {}
             page.goto(base + reverse("detail", args=[cartoon.pk]))
             page.locator("#frame-display").wait_for(state="visible")
             self.assertEqual(page.locator('a[href="/panetix/"]').count(), 0)
+            if page.locator("#cookieBannerOk").is_visible():
+                page.locator("#cookieBannerOk").click()
             app.roots = roots
-            for endpoint in ("get_comments", "get_recommendations", "get_continuations"):
+            for endpoint in (
+                "get_comments",
+                "get_recommendations",
+                "get_continuations",
+            ):
                 url = base + reverse(endpoint, args=[cartoon.pk])
                 page.route(url + "?**", lambda route: route.abort(), times=1)
             hits.clear()
             page.goto(base + reverse("detail", args=[cartoon.pk]))
             px = page.locator("panetix-player")
-            self.assertEqual(px.evaluate("el => el.apiVersion"),
-                             check_api("Panetix", roots["panetix"]))
-            page.wait_for_function("document.querySelector('panetix-player')?.currentFrame === 0")
-            for button in ("#rec-load-more-btn", "#load-more-btn", "#continuations-load-more-btn"):
+            self.assertEqual(
+                px.evaluate("el => el.apiVersion"),
+                check_api("Panetix", roots["panetix"]),
+            )
+            page.wait_for_function(
+                "document.querySelector('panetix-player')?.currentFrame === 0"
+            )
+            for button in (
+                "#rec-load-more-btn",
+                "#load-more-btn",
+                "#continuations-load-more-btn",
+            ):
                 retry = page.locator(button)
                 retry.wait_for(state="visible")
                 self.assertIn("Повторить", retry.inner_text())
                 retry.click()
                 retry.wait_for(state="hidden")
-            self.assertIn("Next", page.locator("#continuations-container").inner_text())
-            self.assertEqual(len(hits), 1)
+            self.assertIn(
+                "Next", page.locator("#continuations-container").inner_text()
+            )
+            page.wait_for_function(
+                """() => performance.getEntriesByType("resource")
+                .filter(r => r.name.includes("/frames/?")).length >= 10"""
+            )
+            self.assertEqual(len(hits), 10)
             self.assertTrue(page.locator("#download-cartoon").is_visible())
             self.assertTrue(page.locator(".views-tooltip").first.is_visible())
             self.assertFalse(px.locator("#panetix-file").is_visible())
             px.evaluate("p => p.seek(2)")
             self.assertEqual(px.evaluate("p => p.currentFrame"), 2)
-            self.assertEqual(len(hits), 2)
-            # Submit a stale revision to the real endpoint during the next seek.
-            page.route(frames + "**", lambda r: r.continue_(url=frames + "?index=4&version=stale"))
-            code = px.evaluate("p => p.seek(4).catch(e => e.code)")
+            self.assertEqual(len(hits), 10)
+            # Seek with a stale revision.
+            page.route(
+                frames + "**",
+                lambda r: r.continue_(url=frames + "?index=10&version=stale"),
+            )
+            code = px.evaluate("p => p.seek(10).catch(e => e.code)")
             self.assertEqual(code, "SOURCE_CHANGED")
             self.assertTrue(page.locator("[data-px-fallback]").is_visible())
             self.assertEqual(errors, [])

@@ -18,7 +18,7 @@ import re
 import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
-from . import ratelimit, frame_uploads
+from . import ratelimit, frame_uploads, sound
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -491,6 +491,8 @@ def cartoon_frame(request, pk):
         allowed = allowed.filter(
             author_id=request.user.pk, used_as_avatar__isnull=True,
         )
+    if params.get("audio") == "1":
+        return sound.response(allowed, index, params.get("version"))
     # A single SQL snapshot also detects a stale version when the requested
     # position disappeared in a shorter revision. Fetch only its own colour.
     image = CartoonFrame.objects.filter(
@@ -514,7 +516,15 @@ def cartoon_frame(request, pk):
     ):
         raise Http404
     black = cartoon.color == BACKGROUND_BLACK
-    response = HttpResponse(cartoon.png, content_type="image/png")
+    webp = None
+    if params.get("lossless") == "1":
+        from .ppaaaaa_export import lossless_frame
+
+        webp = lossless_frame(cartoon.png)
+    response = HttpResponse(
+        webp or cartoon.png,
+        content_type="image/webp" if webp else "image/png",
+    )
     response["X-Frame-Background"] = (
         BACKGROUND_BLACK if black else BACKGROUND_WHITE
     )
@@ -546,6 +556,7 @@ def _frame_source(cartoon):
     ):
         width, height = struct.unpack(">II", header[16:24])
     return {
+        **({"sound": cartoon.sound} if cartoon.sound else {}),
         "url": reverse("cartoon_frame", args=[cartoon.pk]),
         "version": cartoon.updated_at.isoformat(),
         "count": cartoon.frame_count,
@@ -1633,6 +1644,10 @@ def editor(request, pk=None):
                 )
             logger.info("Загрузка мульта: %d байт, после распаковки %d",
                         upload.size, len(frames_json))
+        try:
+            soundtrack = sound.read_upload(request)
+        except ValueError:
+            return _editor_error(request, cartoon, "Неверные данные звука")
         tags_json = request.POST.get('tags', '[]')
         description = request.POST.get('description', '')[:1000]
         # Фоны кадров (JSON-список). Нет поля или мусор - None: у правки
@@ -1770,7 +1785,11 @@ def editor(request, pk=None):
             cartoon.preview.save(
                 f"cartoon_{cartoon.pk or 'new'}.gif", gif_content, save=False,
             )
+            if soundtrack is not None:
+                cartoon.sound = soundtrack[0]
             cartoon.save()
+            if soundtrack is not None:
+                sound.store(cartoon, soundtrack[1])
             saved = Cartoon.objects.get(pk=cartoon.pk)
             stored = (saved.frames_data, saved.frame_backgrounds, saved.fps,
                       saved.title, saved.description, saved.tags)

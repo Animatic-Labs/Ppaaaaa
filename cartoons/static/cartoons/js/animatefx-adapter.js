@@ -109,6 +109,38 @@
         throw error;
     }
 
+    // The server can validate PCM duration even for live WebM without a duration tag.
+    async function publicationAudio(file) {
+        const header=new DataView(await file.slice(0,4).arrayBuffer());
+        if (header.getUint32(0)!==0x1a45dfa3) return file;
+        const ctx=new OfflineAudioContext(2,1,44100);
+        const pcm=await ctx.decodeAudioData(await file.arrayBuffer());
+        const channels=pcm.numberOfChannels, size=pcm.length*channels*2;
+        if (size>64*1024*1024) throw Error("Запись превышает лимит WAV");
+        const data=new DataView(new ArrayBuffer(44+size));
+        const word=(i,n)=>data.setUint16(i,n,true);
+        const int=(i,n)=>data.setUint32(i,n,true);
+        data.setUint32(0,0x52494646);
+        int(4,36+size);
+        data.setUint32(8,0x57415645);
+        data.setUint32(12,0x666d7420);
+        int(16,16);
+        word(20,1);
+        word(22,channels);
+        int(24,pcm.sampleRate);
+        int(28,pcm.sampleRate*channels*2);
+        word(32,channels*2);
+        word(34,16);
+        data.setUint32(36,0x64617461);
+        int(40,size);
+        for (let c=0;c<channels;c++) {
+            const samples=pcm.getChannelData(c);
+            for (let i=0;i<samples.length;i++)
+                data.setInt16(44+2*(i*channels+c),Math.max(-32768,Math.min(32767,samples[i]*32768)),true);
+        }
+        return new Blob([data],{type:"audio/wav"});
+    }
+
     const transport = {
         begin({signal}) {
             if (blocked) throw new Error(blocked);
@@ -138,6 +170,17 @@
             data.set("description",metadata.description);
             data.set("tags",JSON.stringify(metadata.tags));
             data.set("fps",String(metadata.fps));
+            if (editor.formatVersion==="1.1") {
+                const sound=metadata.sound;
+                data.set("sound",JSON.stringify(sound ? {...sound,files:sound.files.length} : null));
+                let total=0;
+                for (const file of sound?.files ?? []) {
+                    signal.throwIfAborted();
+                    const upload=await publicationAudio(file);
+                    if ((total+=upload.size)>64*1024*1024) throw Error("Превышен лимит звука при публикации");
+                    data.append("audio",upload,"audio.bin");
+                }
+            }
             data.set("frame_backgrounds",JSON.stringify(metadata.frameBackgrounds));
             if (!revision && config.continuation) data.set("continuation_of",String(config.continuation));
             try {

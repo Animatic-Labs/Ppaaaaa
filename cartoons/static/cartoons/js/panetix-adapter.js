@@ -13,7 +13,7 @@
             continue;
         }
         player.loop = true;
-        player.autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        player.autoplay = !player.dataset.audio && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!player.hasAttribute("data-url")) continue;
         player.addEventListener("px-error", event => {
             if (event.detail.code === "SOURCE_CHANGED" || !player.frameCount) unavailable();
@@ -22,7 +22,9 @@
             if (fallback?.hasAttribute("data-px-fallback")) fallback.hidden = true;
         });
         try {
-            player.loadSource(PpaaaaaAnimationSource(player.dataset)).catch(error => {
+            const data={...player.dataset};
+            if (data.audio) data.sound=JSON.parse(document.getElementById(data.audio).textContent);
+            player.loadSource(PpaaaaaAnimationSource(data)).catch(error => {
                 if (error.name !== "AbortError") unavailable();
             });
         } catch {

@@ -65,6 +65,7 @@ class Cartoon(models.Model):
     # Кадры прозрачные - фон подкладывается под них при сборке GIF, в
     # плеере и в редакторе. Пустой список у старых мультов = все белые;
     # читать через frame_backgrounds_full().
+    sound = models.JSONField(null=True, blank=True)
     frame_backgrounds = models.JSONField(
         default=list, blank=True, verbose_name="Фоны кадров")
 
@@ -75,7 +76,10 @@ class Cartoon(models.Model):
         return self.title
 
     def frame_backgrounds_full(self):
-        count = len(self._pending_frames) if hasattr(self, "_pending_frames") else self.frame_count
+        count = (
+            len(self._pending_frames)
+            if hasattr(self, "_pending_frames") else self.frame_count
+        )
         return normalize_frame_backgrounds(self.frame_backgrounds, count)
 
     @property
@@ -85,7 +89,8 @@ class Cartoon(models.Model):
             return self._pending_frames
         if not self.pk or not self.frame_count:
             return []
-        return [row.data_url() for row in self.frame_rows.order_by("position").iterator(chunk_size=8)]
+        rows = self.frame_rows.order_by("position")
+        return [row.data_url() for row in rows.iterator(chunk_size=8)]
 
     @frames_data.setter
     def frames_data(self, value):
@@ -93,14 +98,20 @@ class Cartoon(models.Model):
 
     def save(self, *args, **kwargs):
         fields = kwargs.get("update_fields")
-        if not hasattr(self, "_pending_frames") or (fields is not None and "frames_data" not in fields):
+        if not hasattr(self, "_pending_frames") or (
+            fields is not None and "frames_data" not in fields
+        ):
             return super().save(*args, **kwargs)
         frames = self._pending_frames
         if not isinstance(frames, list):
             raise ValueError("Expected a list of frames")
-        db = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        db = kwargs.get("using") or router.db_for_write(
+            type(self), instance=self,
+        )
         if fields is not None:
-            kwargs["update_fields"] = (set(fields) - {"frames_data"}) | {"frame_count", "updated_at"}
+            kwargs["update_fields"] = (set(fields) - {"frames_data"}) | {
+                "frame_count", "updated_at",
+            }
         with transaction.atomic(using=db):
             self.frame_count = len(frames)
             super().save(*args, **kwargs)
@@ -108,20 +119,41 @@ class Cartoon(models.Model):
         del self._pending_frames
 
 
+class SoundFile(models.Model):
+    cartoon = models.ForeignKey(
+        Cartoon, on_delete=models.CASCADE, related_name="audio_files",
+    )
+    position = models.PositiveSmallIntegerField()
+    data = models.BinaryField()
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cartoon", "position"], name="unique_sound_position",
+            ),
+        ]
+
+
 class CartoonFrame(models.Model):
-    cartoon = models.ForeignKey(Cartoon, related_name="frame_rows", on_delete=models.CASCADE)
+    cartoon = models.ForeignKey(
+        Cartoon, related_name="frame_rows", on_delete=models.CASCADE,
+    )
     position = models.PositiveIntegerField()
     png = models.BinaryField()
     legacy = models.JSONField(null=True, editable=False)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["cartoon", "position"], name="unique_cartoon_frame")
+            models.UniqueConstraint(
+                fields=["cartoon", "position"],
+                name="unique_cartoon_frame",
+            )
         ]
 
     @classmethod
     def replace(cls, db, pk, frames):
-        """Called inside the parent save transaction. Keep matching PNG rows."""
+        """Keep matching PNG rows inside the parent save transaction."""
         rows = cls.objects.using(db).filter(cartoon_id=pk)
         spare = {}
         kept, obsolete = set(), set()
@@ -147,14 +179,18 @@ class CartoonFrame(models.Model):
             # Temporarily move out of the occupied range before a permutation.
             keys = list(moves)
             for start in range(0, len(keys), 400):
-                rows.filter(pk__in=keys[start:start+400]).update(position=models.F("position") + 5000)
+                rows.filter(pk__in=keys[start:start+400]).update(
+                    position=models.F("position") + 5000,
+                )
         discarded = list(obsolete.difference(moves))
         for start in range(0, len(discarded), 400):
             rows.filter(pk__in=discarded[start:start+400]).delete()
         for row_id, pos in moves.items():
             rows.filter(pk=row_id).update(position=pos)
         for start in range(0, len(inserts), 4):
-            rows.bulk_create([cls.from_url(pk, i, frames[i]) for i in inserts[start:start+4]])
+            rows.bulk_create([
+                cls.from_url(pk, i, frames[i]) for i in inserts[start:start+4]
+            ])
 
     @classmethod
     def from_url(cls, pk, position, value):
@@ -174,7 +210,8 @@ class CartoonFrame(models.Model):
     def data_url(self):
         if not self.png:
             return self.legacy
-        return "data:image/png;base64," + base64.b64encode(self.png).decode("ascii")
+        encoded = base64.b64encode(self.png).decode("ascii")
+        return "data:image/png;base64," + encoded
 
 
 class EmailVerificationToken(models.Model):
@@ -286,7 +323,8 @@ class UserPreference(models.Model):
     scary_theme_allowed = models.BooleanField(default=False)
     pumpkin_badge_allowed = models.BooleanField(default=False)
     editor_theme = models.CharField(max_length=10, default="site", choices=[
-        ("site", "Как на сайте"), ("default", "Стандартная"), ("scary", "Страшная")])
+        ("site", "Как на сайте"), ("default", "Стандартная"),
+        ("scary", "Страшная")])
 
     profile_theme = models.CharField(
         max_length=10, default='default',
@@ -318,7 +356,8 @@ class UserPreference(models.Model):
                 name='allowed_profile_theme'),
             models.CheckConstraint(
                 condition=models.Q(editor_theme="site") | models.Q(
-                    editor_theme__in=["default", "scary"], scary_theme_allowed=True),
+                    editor_theme__in=["default", "scary"],
+                    scary_theme_allowed=True),
                 name="allowed_editor_theme"),
             models.CheckConstraint(
                 condition=models.Q(profile_badge='none') | models.Q(
@@ -525,11 +564,16 @@ class FrameUpload(models.Model):
 
 
 class UploadedPNG(models.Model):
-    upload = models.ForeignKey(FrameUpload, related_name="parts", on_delete=models.CASCADE)
+    upload = models.ForeignKey(
+        FrameUpload, related_name="parts", on_delete=models.CASCADE,
+    )
     position = models.PositiveIntegerField()
     png = models.BinaryField()
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["upload", "position"], name="unique_upload_part")
+            models.UniqueConstraint(
+                fields=["upload", "position"],
+                name="unique_upload_part",
+            )
         ]

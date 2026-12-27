@@ -9,7 +9,7 @@
     </div>
     {% endif %}
     <div class="min-w-0">
-        <div class="compact-card-title" title="{{ cartoon.title }}">{% if cartoon|is_halloween_event %}<span class="hw-event-mark" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span> {% endif %}{{ cartoon.title }}</div>
+        <div class="compact-card-title" title="{{ cartoon.title }}">{% if cartoon|is_halloween_event %}<span class="hw-event-mark" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span> {% endif %}{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</div>
         {% if show_author %}
         <div class="compact-card-author text-muted">
             {% if cartoon.author %}{% decorated_name cartoon.author %}{% else %}Аноним{% endif %}
@@ -53,7 +53,7 @@
                 {% if cartoon|is_halloween_event %}
                 <span class="hw-event-badge" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span>
                 {% endif %}
-                <h5 class="card-title title-clamp" title="{{ cartoon.title }}">{{ cartoon.title }}</h5>
+                <h5 class="card-title title-clamp" title="{{ cartoon.title }}">{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</h5>
                 {% if show_author %}
                 <p class="card-text small mb-1">
                     {% if cartoon.author %}

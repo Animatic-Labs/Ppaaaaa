@@ -1,4 +1,4 @@
-"""Server-side writer for the Animate FX .ppaaaaa format 1.0.
+"""Server-side writer for the Animate FX .ppaaaaa formats 1.0 and 1.1.
 
 The browser codec remains the reference importer. This adapter exists so
 published-cartoon downloads can be authorized and served by Django.
@@ -106,6 +106,24 @@ def _encode_frame(value, size):
         raise ExportError('Повреждённый кадр.') from exc
 
 
+def lossless_frame(png):
+    """Use only the single-chunk VP8L subset shared with AFX and PX."""
+    try:
+        with Image.open(BytesIO(png), formats=["PNG"]) as source:
+            if source.width > 3000 or source.height > 2000:
+                return None
+            stream = BytesIO()
+            with source.convert("RGBA") as img:
+                img.info.clear()
+                img.save(stream, "WEBP", lossless=True, exact=True, method=1)
+            raw = stream.getvalue()
+            if len(raw) < len(png) and raw[12:16] == b"VP8L":
+                return raw
+    except (ValueError, OSError, Image.DecompressionBombError):
+        pass
+    return None
+
+
 def download_filename(cartoon, extension):
     title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', cartoon.title).strip(' .')
     return (_limited_string(title, 100) or f'cartoon-{cartoon.pk}') + extension
@@ -164,12 +182,18 @@ def write_cartoon_gif(cartoon):
 def write_cartoon_archive(cartoon):
     """Return a seekable ZIP32 spool, closed by caller/FileResponse."""
     editor_version = pinned_editor_version()
+    sound = getattr(cartoon, "sound", None)
+    writer = "Animate FX"
+    if sound:
+        writer = "Ppaaaaa"
+        editor_version = "1.1.0"
     frames, size = _validated_frames(cartoon)
     tags = cartoon.tags if isinstance(cartoon.tags, list) else []
     title = _limited_string(cartoon.title, 100)
     metadata = {
-        'format_version': FORMAT_VERSION,
-        "editor": {"name": "Animate FX", "version": editor_version},
+        "format_version": editor_version.rsplit(".", 1)[0],
+        **({"sound": sound} if sound else {}),
+        "editor": {"name": writer, "version": editor_version},
         'title': title if title.strip() else f'Мульт {cartoon.pk}',
         'description': _limited_string(cartoon.description, 1000),
         'tags': [tag for value in tags[:20]
@@ -187,12 +211,26 @@ def write_cartoon_archive(cartoon):
         with zipfile.ZipFile(spool, 'w', compression=zipfile.ZIP_STORED,
                              allowZip64=False) as archive:
             archive.writestr('metadata.json', data)
+            if sound:
+                files = cartoon.audio_files.order_by("position")
+                if files.count() != sound["files"]:
+                    raise ExportError("Отсутствует запись звука.")
+                for item in files.iterator(chunk_size=1):
+                    total += len(item.data)
+                    archive.writestr(
+                        f"audio/{item.position:03d}.bin", bytes(item.data),
+                    )
             for index, value in enumerate(frames, start=1):
                 frame = _encode_frame(value, size)
+                extension = "png"
+                if sound:
+                    webp = lossless_frame(frame)
+                    if webp:
+                        frame, extension = webp, "webp"
                 total += len(frame)
                 if len(frame) > MAX_FRAME or total > MAX_ARCHIVE:
                     raise ExportError('Превышен лимит размера формата.')
-                archive.writestr(f'frames/{index:06d}.png', frame)
+                archive.writestr(f"frames/{index:06d}.{extension}", frame)
         if spool.tell() > MAX_ARCHIVE:
             raise ExportError('Архив слишком большой.')
         spool.seek(0)
