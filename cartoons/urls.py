@@ -1,10 +1,16 @@
 from .social import stickers
 from django.urls import path
+from django.views.generic import TemplateView
 from . import views, frame_uploads
 from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path(
+        "terms/",
+        TemplateView.as_view(template_name="cartoons/terms.html"),
+        name="terms",
+    ),
     path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
     path('search/', views.search, name='search'),

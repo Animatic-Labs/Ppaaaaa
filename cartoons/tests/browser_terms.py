@@ -1,0 +1,27 @@
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from playwright.sync_api import sync_playwright
+
+from .browser_smoke import launch
+
+
+class LegalPages(StaticLiveServerTestCase):
+    def test_notice_does_not_cover_footer(self):
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            page = browser.new_page()
+            for path in ("/terms/", "/privacy-policy/"):
+                page.goto(self.live_server_url + path)
+                banner = page.locator("#cookieBanner")
+                for width, height in ((1280, 720), (320, 568)):
+                    page.set_viewport_size({"width": width, "height": height})
+                    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+                    footer = page.locator("footer").bounding_box()
+                    box = banner.bounding_box()
+                    self.assertLessEqual(footer["y"] + footer["height"],
+                                         box["y"] + 1)
+                    self.assertAlmostEqual(box["y"] + box["height"],
+                                           height, delta=1)
+                page.locator("#cookieBannerOk").click()
+                self.assertTrue(banner.is_hidden())
+                page.evaluate("localStorage.removeItem('cookieBannerSeen')")
+            browser.close()

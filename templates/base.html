@@ -133,6 +133,10 @@
         {% block content %}
         {% endblock %}
     </main>
+    <footer class="container text-center small pb-3">
+        <a href="{% url 'terms' %}" target="_blank" rel="noopener">Условия пользования</a>
+        · <a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">Обработка персональных данных</a>
+    </footer>
 
     <!-- Модал обрезки аватара (глобальный) -->
     <div class="modal fade" id="avatarCropModal" tabindex="-1" aria-labelledby="avatarCropModalLabel" aria-hidden="true">
@@ -165,9 +169,12 @@
     </div>
 
     <!-- Уведомление об использовании cookie -->
-    <div id="cookieBanner" class="cookie-banner" style="display:none;">
+    <div id="cookieBanner" class="cookie-banner" role="region" aria-label="Cookie и условия пользования"
+         data-version="{% include 'cartoons/_terms_version.html' %}">
         <div class="cookie-banner-inner">
-            <span>Мы используем cookie-файлы. Продолжая пользоваться сайтом вы соглашаетесь с этим.</span>
+            <span>Мы используем <a class="text-white" href="{% url 'privacy_policy' %}" target="_blank" rel="noopener"><u>файлы cookie</u></a>.
+                Продолжая пользоваться сайтом, вы соглашаетесь с их использованием и с
+                <a class="text-white" href="{% url 'terms' %}" target="_blank" rel="noopener"><u>условиями пользования</u></a>.</span>
             <button type="button" id="cookieBannerOk" class="btn btn-sm btn-light">OK</button>
         </div>
     </div>
@@ -183,6 +190,12 @@
             color: #fff;
             padding: 12px 16px;
         }
+        {% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" %}
+        .cookie-banner {
+            position: sticky;
+            margin-top: auto;
+        }
+        {% endif %}
         .cookie-banner-inner {
             max-width: 960px;
             margin: 0 auto;
@@ -195,16 +208,20 @@
     </style>
     <script>
         (function () {
+            const banner = document.getElementById("cookieBanner");
+            const version = banner.dataset.version;
+            const key = "cookieBannerSeen";
             try {
-                if (!localStorage.getItem('cookieBannerSeen')) {
-                    var banner = document.getElementById('cookieBanner');
-                    banner.style.display = 'block';
-                    document.getElementById('cookieBannerOk').addEventListener('click', function () {
-                        try { localStorage.setItem('cookieBannerSeen', '1'); } catch (e) {}
-                        banner.style.display = 'none';
-                    });
+                if (localStorage.getItem(key) === version) {
+                    banner.hidden = true;
                 }
-            } catch (e) {}
+            } catch (error) { /* Хранилище недоступно. */ }
+            document.getElementById("cookieBannerOk").addEventListener("click", function () {
+                banner.hidden = true;
+                try {
+                    localStorage.setItem(key, version);
+                } catch (error) { /* Закрываем только на этой странице. */ }
+            });
         })();
     </script>
 
