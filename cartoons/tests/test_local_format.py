@@ -63,11 +63,11 @@ class LocalFormatTests(TestCase):
         self.assertNotContains(response, 'id="export-file"')
         self.assertNotContains(response, 'id="file-extension"')
         self.assertContains(response, '.ppaaaaa')
-        self.assertEqual(self.client.get(reverse('panetix')).status_code, 302)
+        self.assertEqual(self.client.get("/panetix/").status_code, 404)
         response = self.client.get(reverse('detail', args=[self.cartoon.pk]))
         self.assertNotContains(response, 'id="download-cartoon"')
 
-    def test_member_has_local_editor_and_player(self):
+    def test_member_has_local_editor_and_embedded_player(self):
         self.client.force_login(self.owner)
         response = self.client.get(reverse('editor_create'))
         self.assertContains(response, 'id="afx-mount"')
@@ -75,7 +75,9 @@ class LocalFormatTests(TestCase):
         self.assertContains(response, 'animatefx/editor.js')
         self.assertContains(response, 'animatefx/animate-fx.js')
         self.assertNotContains(response, 'id="import-file"')
-        response = self.client.get(reverse('panetix'))
+        self.assertNotContains(response, 'href="/panetix/"')
+        self.assertEqual(self.client.get("/panetix/").status_code, 404)
+        response = self.client.get(reverse("detail", args=[self.cartoon.pk]))
         self.assertContains(response, '<panetix-player', count=1)
         self.assertContains(response, 'panetix/player.js')
         self.assertContains(response, 'panetix/panetix-player.js')
@@ -95,8 +97,7 @@ class LocalFormatTests(TestCase):
         page = self.client.get(url, runlocal=config)
         self.assertContains(page, 'slot="actions"')
         self.assertContains(page, "csrfmiddlewaretoken")
-        local = self.client.get(reverse("panetix"), runlocal=config)
-        for response in (page, local):
+        for response in (page, guest):
             self.assertContains(response, "<panetix-player", count=1)
             self.assertNotContains(response, 'id="frame-slider"')
             self.assertNotContains(response, 'id="panetix-file"')

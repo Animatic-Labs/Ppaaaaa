@@ -2630,13 +2630,3 @@ def update_description(request):
     pref.save(update_fields=['description'])
     messages.success(request, 'Описание сохранено.')
     return redirect(reverse('account_settings') + '?tab=description')
-
-
-@login_required
-@require_GET
-def panetix(request):
-    return render(request, 'cartoons/panetix.html', {
-        "px_component": _px_component(request),
-        "file_extensions": EXTENSIONS,
-        'page_theme': _user_theme(request.user),
-    })

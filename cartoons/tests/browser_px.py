@@ -72,8 +72,7 @@ class PXBrowser(TransactionTestCase):
             app.roots = {}
             page.goto(base + reverse("detail", args=[cartoon.pk]))
             page.locator("#frame-display").wait_for(state="visible")
-            page.goto(base + reverse("panetix"))
-            page.locator("#panetix-file").wait_for(state="visible")
+            self.assertEqual(page.locator('a[href="/panetix/"]').count(), 0)
             app.roots = roots
             for endpoint in ("get_comments", "get_recommendations", "get_continuations"):
                 url = base + reverse(endpoint, args=[cartoon.pk])
@@ -103,18 +102,5 @@ class PXBrowser(TransactionTestCase):
             code = px.evaluate("p => p.seek(4).catch(e => e.code)")
             self.assertEqual(code, "SOURCE_CHANGED")
             self.assertTrue(page.locator("[data-px-fallback]").is_visible())
-            page.goto(base + reverse("panetix"))
-            page.wait_for_function("document.querySelector('panetix-player')?.ready")
-            before = len(hits)
-            page.evaluate("""async png => {
-                const f = PpaaaaaFormat;
-                const file = await f.exportFile({
-                    width:1, height:1, fps:12, frame_backgrounds:["#000000"],
-                    title:"Local", description:"", tags:[]
-                }, [f.fromDataURL(png)], {name:"Test", version:"1.0.0"});
-                await document.querySelector("panetix-player").loadFile(new File([file],"test.ppaaaaa"));
-            }""", PNG_FRAME)
-            self.assertEqual(px.evaluate("p => p.currentFrame"), 0)
-            self.assertEqual(len(hits), before)
             self.assertEqual(errors, [])
             browser.close()
