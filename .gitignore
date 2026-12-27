@@ -39,3 +39,8 @@ __pycache__/
 data/news.html
 data/announcement.html
 data/contests/*.html
+
+# Локальные результаты профилирования
+/profile-results/
+/docs/*-profile.csv
+/docs/*-profile-*.csv
