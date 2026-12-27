@@ -13,7 +13,7 @@ const AnimateFXData = (() => {
         });
     }
 
-    async function validate(frame, meta, thumbnail) {
+    async function validate(frame, meta, accept) {
         const image = frame?.image;
         if (!(image instanceof Blob) || image.type !== "image/png" ||
             !["#000000","#ffffff"].includes(frame.background)) throw fault("FRAME_LOAD_FAILED");
@@ -24,22 +24,29 @@ const AnimateFXData = (() => {
             header.getUint32(16) !== meta.width || header.getUint32(20) !== meta.height)
             throw fault("FRAME_LOAD_FAILED");
         const bitmap = await createImageBitmap(image);
-        try { return thumbnail?.(bitmap); }
-        finally { bitmap.close(); }
+        let taken = false;
+        try {
+            if (bitmap.width !== meta.width || bitmap.height !== meta.height) throw fault("FRAME_LOAD_FAILED");
+            taken = accept?.(bitmap, image) === true;
+        } finally {
+            if (!taken) bitmap.close();
+        }
     }
 
-    async function read(input, local, limits, signal, loader = null) {
+    async function read(input, local, limits, signal, loader = null, accept) {
         const codec = PpaaaaaFormat;
         let meta, blobs;
         if (local) {
             if (!(input instanceof File)) throw fault("INVALID_FILE");
             if (input.size > codec.LIMITS.archive) throw fault("LIMIT_EXCEEDED");
             try {
-                const archive = await waitFor(codec.importFile(input, AFX_EDITOR.version), signal);
+                const archive = await waitFor(
+                    codec.importFile(input, AFX_EDITOR.version, accept, {...limits,signal}), signal);
                 meta = archive.metadata;
                 blobs = archive.frames;
             } catch (error) {
                 if (error.message.startsWith("Несовместимый формат")) throw fault("UNSUPPORTED_FORMAT");
+                if (error.message.includes("лимит")) throw fault("LIMIT_EXCEEDED");
                 throw error;
             }
         } else {
@@ -71,7 +78,7 @@ const AnimateFXData = (() => {
             if (!local) {
                 try {
                     const frame = await waitFor(input.getFrame(index, signal), signal);
-                    await validate(frame, meta);
+                    await validate(frame, meta, (bitmap, blob) => accept?.(bitmap, blob, index));
                     image = frame.image;
                     if ((size += image.size) > codec.LIMITS.total) throw fault("LIMIT_EXCEEDED");
                     meta.frame_backgrounds[index] = frame.background;
@@ -86,7 +93,7 @@ const AnimateFXData = (() => {
         return {meta, images};
     }
 
-    async function send(transport, meta, plan, signal, progress) {
+    async function send(transport, meta, plan, signal, progress, baseRevision) {
         const {frame_backgrounds:frameBackgrounds, ...fields} = meta;
         const metadata = {...fields, frameBackgrounds};
         const {refs:frames, uploads} = plan;
@@ -119,9 +126,18 @@ const AnimateFXData = (() => {
             }
         }
         signal.throwIfAborted();
-        const reply = await waitFor(transport.finish({batch,frames,metadata,signal}), signal);
+        const request = {batch,frames,metadata,signal};
+        if (baseRevision) request.baseRevision = baseRevision;
+        const reply = await waitFor(transport.finish(request), signal);
         if (reply?.verifiedFrames !== frameCount) throw fault("PUBLISH_FAILED");
-        return {verifiedFrames:frameCount};
+        const result = {verifiedFrames:frameCount};
+        if (baseRevision && reply.baseRevision !== undefined) {
+            const next = reply.baseRevision;
+            if (typeof next !== "string" || !next.trim() || next.length > 256 || next === baseRevision)
+                throw fault("PUBLISH_FAILED");
+            result.baseRevision = next;
+        }
+        return result;
     }
     return Object.freeze({read, send, validate, waitFor});
 })();
@@ -179,7 +195,7 @@ class AnimateFX extends HTMLElement {
     get ready() { return this.#ready; }
     get version() { return AFX_EDITOR.version; }
     get formatVersion() { return PpaaaaaFormat.FORMAT_VERSION; }
-    get apiVersion() { return "1.2"; }
+    get apiVersion() { return "1.5"; }
     get loadingMode() { return this.#config.loadingMode; }
     set loadingMode(v) { this.#set("loadingMode", v, ["complete","progressive"].includes(v), true); }
     get editable() { return this.ready && this.#engine.editable; }

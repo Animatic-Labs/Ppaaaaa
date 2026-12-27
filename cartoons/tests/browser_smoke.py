@@ -159,7 +159,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.5" if working else "1.2",
+                "1.5",
             )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
@@ -169,10 +169,8 @@ def run_smoke(channel, working=False, offline=False):
         draw_stroke(editor)
         files = []
         extensions = [".ppaaaaa", ".2p5a"]
-        if working:
+        if modern:
             extensions = [".ppaaaaa", ".gif"]
-        elif modern:
-            extensions += [".tpfa", ".pp5a", ".ppfa"]
         for ext in extensions:
             editor.locator("#save-btn").click()
             expect(editor.locator("#saveModal")).to_be_visible()
@@ -248,7 +246,7 @@ def run_smoke(channel, working=False, offline=False):
             else None,
         )
         player.goto(player_url)
-        if working:
+        if modern:
             expect(player.locator("panetix-player")).to_have_js_property(
                 "apiVersion", "1.2"
             )

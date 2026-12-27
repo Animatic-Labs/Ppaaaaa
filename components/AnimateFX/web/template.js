@@ -42,8 +42,8 @@ const AnimateFXTemplate = (() => {
                     </div>
 
                     <div class="tool-group">
-                        <button type="button" class="tool-btn" id="import-file" title="Открыть файл .ppaaaaa, .2p5a, .tpfa, .pp5a или .ppfa" aria-label="Открыть файл .ppaaaaa, .2p5a, .tpfa, .pp5a или .ppfa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V5H10L12 7H20V11M3 19L6 11H22L19 19Z"/></svg></button>
-                        <input type="file" id="cartoon-file" accept=".ppaaaaa,.2p5a,.tpfa,.pp5a,.ppfa" hidden>
+                        <button type="button" class="tool-btn" id="import-file" title="Открыть файл .ppaaaaa или .gif" aria-label="Открыть файл .ppaaaaa или .gif"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V5H10L12 7H20V11M3 19L6 11H22L19 19Z"/></svg></button>
+                        <input type="file" id="cartoon-file" accept=".ppaaaaa,.gif" hidden>
                     </div>
 
                     <!-- Инструменты рисования -->
@@ -87,10 +87,17 @@ const AnimateFXTemplate = (() => {
                     </div>
 
                     <div id="palette" class="tool-group" hidden></div>
+                    <button type="button" class="tool-btn ms-auto" id="afx-fullscreen" hidden>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+                    </button>
                 </div>
 
                 <!-- Полоса кадров (миниатюры) -->
-                <div class="frames-strip" id="frames-strip"></div>
+                <div class="frames-strip" id="frames-strip" tabindex="0" role="listbox"
+                     aria-label="Кадры" aria-orientation="horizontal">
+                    <div class="frame-track" role="presentation"></div>
+                </div>
                 <p id="file-status" role="status" class="small"></p>
             </div>
         </div>
@@ -115,6 +122,8 @@ const AnimateFXTemplate = (() => {
                 <p><strong>Горячие клавиши</strong><br>
                     C - копировать кадр<br>
                     V - вставить кадр<br>
+                    Влево / вправо - выбрать кадр<br>
+                    Home / End - первый и последний кадр<br>
                     Shift + влево / вправо - переместить кадр<br>
                     Z - отмена предыдущего действия<br>
                     Равно - увеличить размер карандаша<br>
@@ -124,6 +133,7 @@ const AnimateFXTemplate = (() => {
                     F - переключение в полноэкранный режим
                 </p>
             </div>
+            <small class="afx-credit" id="afx-credit"></small>
         </div>
     </div>
 </div>
@@ -149,9 +159,11 @@ const AnimateFXTemplate = (() => {
                 <label for="modal-description" class="form-label text-white-50 mt-2">Описание</label>
                 <textarea class="form-control bg-dark text-white border-secondary" id="modal-description" rows="3" maxlength="1000" placeholder="Краткое описание мульта"></textarea>
 
-                <label for="file-extension" class="form-label text-white-50 mt-2">Расширение файла</label>
+                <label for="file-extension" class="form-label text-white-50 mt-2">Формат скачивания</label>
                 <select id="file-extension" class="form-select bg-dark text-white border-secondary">
                 </select>
+                <small id="gif-hint" hidden>GIF сохраняет кадры вместе с фоном и может изменить цвета.
+                    Для дальнейшего редактирования сохраните также .ppaaaaa.</small>
 
                 <!-- Фоновое сохранение (editor.js, sendCartoon): ход загрузки и ошибки -->
                 <div id="save-progress" class="text-white-50 small mt-3 d-none" role="status"></div>

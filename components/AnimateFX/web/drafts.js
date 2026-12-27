@@ -61,13 +61,8 @@ const AnimateFXDraftStore = (() => {
             editor:AFX_EDITOR, format_version:PpaaaaaFormat.FORMAT_VERSION, frame_count:count}, AFX_EDITOR.version);
     }
 
-    async function validateImage(blob, meta) {
-        check(blob instanceof Blob && blob.type === "image/png" && blob.size <= PpaaaaaFormat.LIMITS.frame);
-        // Use the codec's full PNG checks (including CRC and decoded size) one frame at a time.
-        await PpaaaaaFormat.exportFile({...meta, title:meta.title || "Мульт",
-            frame_backgrounds:["#ffffff"]}, [blob], AFX_EDITOR);
-        const bitmap = await createImageBitmap(blob);
-        bitmap.close();
+    async function validateImage(blob, meta, accept) {
+        await PpaaaaaFormat.validateFrame(blob, meta.width, meta.height, accept);
     }
 
     function validSource(source) {
@@ -76,7 +71,7 @@ const AnimateFXDraftStore = (() => {
             validId(source.count) && source.count <= PpaaaaaFormat.LIMITS.count;
     }
 
-    async function load(db, item, scope, limits, signal, legacy = false) {
+    async function load(db, item, scope, limits, signal, legacy = false, cache) {
         check(item.scope === scope);
         metadata(item, limits);
         const bound = item.count + 1;
@@ -134,7 +129,10 @@ const AnimateFXDraftStore = (() => {
             check((total += src.size) <= PpaaaaaFormat.LIMITS.total);
             if (!seen.has(src)) {
                 signal.throwIfAborted();
-                await validateImage(src, meta);
+                await validateImage(src, meta, bitmap => {
+                    signal.throwIfAborted();
+                    return cache?.accept(bitmap, src, src === records[index].src);
+                });
                 seen.add(src);
             }
         }
@@ -250,8 +248,9 @@ const AnimateFXDraftStore = (() => {
     return {open, list, identity, load, save, migrate, remove, validateImage};
 })();
 
-function createDrafts({automatic, restored, recoverMissing, field, context, snapshot, restoreState, busy, blocked, dirty, stopDrawing, drawing, limits}) {
+function createDrafts({newCache, automatic, restored, recoverMissing, field, context, snapshot, restoreState, busy, blocked, dirty, stopDrawing, drawing, limits}) {
     const status = field("draft-status");
+    const saving = "Сохранение...";
     const picker = field("draft-picker");
     const {owner, project} = context ?? status.dataset;
     const scope = owner + "/" + project;
@@ -284,7 +283,8 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
     function checkpoint(force = false) {
         if (!db || finished || drawing() || (!force && (blocked() || !dirty()))) return;
         const next = snapshot();
-        const matches = saved => saved?.index === next.index && same(saved, next);
+        const matches = saved => saved?.index === next.index && same(saved, next) &&
+            JSON.stringify(saved.source) === JSON.stringify(next.source);
         if (matches(queued)) return;
         if (!queued && matches(previous)) {
             if (previous.row) confirmed(next);
@@ -292,7 +292,7 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
         }
         queued = next;
         const handle = db;
-        status.textContent = "Сохраняем в браузере…";
+        if (status.textContent !== saving) status.textContent = saving;
         pending = pending.then(async () => {
             const row = await store.save(handle, scope, next, previous?.row ? previous : null, limits());
             previous = {...next,row};
@@ -342,10 +342,11 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
         const {signal} = session;
         busy(true);
         picker.inert = true;
+        let cache = newCache();
         try {
             await pending;
             signal.throwIfAborted();
-            let saved = await store.load(item.old ? legacy : db, item, scope, limits(), signal, item.old);
+            let saved = await store.load(item.old ? legacy : db, item, scope, limits(), signal, item.old, cache);
             let detached = !!item.old;
             if (item.old && db && !backup) {
                 try {
@@ -356,7 +357,8 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
                     localError();
                 }
             }
-            await restoreState(saved, signal);
+            await restoreState(saved, signal, cache);
+            cache = null;
             deferred = detached && !backup ? item : null;
             previous = {...snapshot(), row:detached ? null : saved.row};
             retry.hidden = true;
@@ -372,6 +374,7 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
                 if (picker.open) await offer(signal).catch(localError);
             }
         } finally {
+            cache?.close();
             picker.inert = false;
             busy(false);
             if (!signal.aborted) restored();
@@ -508,8 +511,10 @@ function createDrafts({automatic, restored, recoverMissing, field, context, snap
     }
 
     function resume() {
-        if (status.textContent === "Сохранено в браузере" || status.textContent.startsWith("Правки сохранены."))
-            status.textContent = "";
+        if (!status.textContent || status.textContent === "Сохранено в браузере" ||
+            status.textContent.startsWith("Правки сохранены.")) {
+            status.textContent = saving;
+        }
         if (!finished) return;
         finished = false;
         // A new edit during publication belongs to a fresh draft. Reset only

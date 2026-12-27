@@ -13,10 +13,12 @@ class AnimateFXProject {
     #undo = [];
     #clipboard = null;
     #originals = new Map();
+    #published = null;
     #reads = new Map();
 
     get length() { return this.#order.length; }
-    get index() { return this.#order.indexOf(this.#active); }
+    indexOf(frameId) { return this.#order.indexOf(frameId); }
+    get index() { return this.indexOf(this.#active); }
     get current() { return this.#frames.get(this.#active); }
     get canPaste() { return this.#clipboard !== null; }
     get onion() { return this.#recent.map(id => this.#frames.get(id)); }
@@ -38,6 +40,7 @@ class AnimateFXProject {
         }
         // Legacy drafts carry no trusted IDs. Only reuse exact PNGs from this source.
         this.#generation++;
+        this.#published = null;
         if (!draft) this.#originals = new Map();
         if (editableOriginal) images.forEach((src, i) => { if (src) this.#originals.set(src, i); });
         const restored = new Map();
@@ -197,8 +200,19 @@ class AnimateFXProject {
 
     decodeState(frameId) { return this.#reads.get(frameId)?.state ?? "idle"; }
 
-    async encodedPlan(match) {
-        const {refs, uploads} = this.publicationPlan();
+    // A verified edit replaces the entire index space, including for undo
+    // and clipboard entries that still carry positions from the old version.
+    confirmPublication(records, blobs) {
+        this.#published = new Map();
+        this.#originals = new Map();
+        records.forEach(({imageId}, index) => {
+            this.#published.set(imageId, index);
+            this.#originals.set(blobs[index], index);
+        });
+    }
+
+    async encodedPlan(match, plan = this.publicationPlan()) {
+        const {refs, uploads} = plan;
         const originals = this.#originals;
         const unique = new Map();
         const remap = [];
@@ -218,7 +232,8 @@ class AnimateFXProject {
         const known = new Map();
         const uploads = [];
         const refs = this.ordered().map(({image}) => {
-            if (image.originalIndex !== null) return image.originalIndex;
+            if (this.#published?.has(image.imageId)) return this.#published.get(image.imageId);
+            if (!this.#published && image.originalIndex !== null) return image.originalIndex;
             if (this.#originals.has(image.src)) return this.#originals.get(image.src);
             if (!known.has(image.src)) known.set(image.src, -uploads.push(image.src));
             return known.get(image.src);

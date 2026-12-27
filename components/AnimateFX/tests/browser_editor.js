@@ -18,7 +18,24 @@ async () => {
     const root = first.shadowRoot;
     const btn = id => root.getElementById(id);
     assert(!document.getElementById("draw-canvas") && root.mode === "open", "shadow");
-    assert(first.apiVersion === "1.2" && first.formatVersion === "1.0", "version");
+    assert(first.apiVersion === "1.5" && first.formatVersion === "1.0", "version");
+    const info = document.createElement("div");
+    info.slot = "information";
+    first.append(info);
+    await Promise.resolve();
+    const panel = root.querySelector(".info-panel");
+    const original = getComputedStyle(panel).backgroundColor;
+    first.style.setProperty("--bs-tertiary-bg", "magenta");
+    assert(getComputedStyle(panel).backgroundColor === original, "isolated panel");
+    first.style.setProperty("--afx-panel-background", "#123456");
+    assert(getComputedStyle(panel).backgroundColor === "rgb(18, 52, 86)", "panel theme");
+    assert(btn("afx-credit").textContent === "Animate FX " + first.version &&
+        btn("afx-credit").offsetHeight > 0, "embedded version");
+    first.style.removeProperty("--afx-panel-background");
+    first.style.removeProperty("--bs-tertiary-bg");
+    info.remove();
+    await Promise.resolve();
+    assert(!btn("afx-credit").offsetHeight, "no duplicate standalone credit");
     assert(first.defaultBackground === "#ffffff", "white by default");
     second.defaultBackground = "#000000";
     assert(second.shadowRoot.querySelector(".ink-color").dataset.color === "#ffffff", "adaptive ink");
@@ -58,6 +75,28 @@ async () => {
     }
     const source = {width:3000,height:2000,fps:12,frameCount:1,metadata:{title:"Source"},
         async getFrame() { return {image:archive.frames[0],background:"#ffffff"}; }};
+    const foreign = document.createElement("animate-fx");
+    foreign.draftContext = {owner:"test",project:"fork"};
+    let negativePlans = 0;
+    foreign.transport = {
+        async begin() {return {batch:"new"};},
+        async part({index}) {return {part:index};},
+        async finish({frames,baseRevision}) {
+            assert(!baseRevision && frames.every(index => index < 0),"no source rights");
+            negativePlans++;
+            return {verifiedFrames:frames.length,baseRevision:"untrusted"};
+        }
+    };
+    await mount(foreign);
+    await foreign.loadProject({...source,revision:"parent",editableOriginal:false});
+    await foreign.publish();
+    await foreign.publish();
+    await foreign.loadProject({...source,revision:"own",editableOriginal:true});
+    await foreign.importFile(file);
+    await foreign.publish();
+    await foreign.publish();
+    assert(negativePlans === 4,"import and continuation stay independent");
+    foreign.remove();
     const slow = rejects(first.loadProject({...source,getFrame:()=>new Promise(()=>{})}),"AbortError");
     await first.loadProject(source);
     await slow;
@@ -123,7 +162,7 @@ async () => {
                 }
             }
         });
-        observer.observe(strip, {childList:true});
+        observer.observe(strip.querySelector(".frame-track"), {childList:true});
         return result;
     }
     const empty = document.createElement("animate-fx");
@@ -263,6 +302,7 @@ async () => {
     surface.toBlob = callback => callback(null);
     stroke(0.20);
     await rejects(race.exportFile(), "INVALID_FILE");
+    await rejects(race.publish(), "PUBLISH_FAILED");
     assert(race.dirty, "failed encode keeps dirty flag");
     race.undo();
     await race.exportFile();
@@ -292,6 +332,21 @@ async () => {
     db.close();
     assert(saved instanceof Blob && await pixels(saved) === both.join(),
         "Blob draft retains the restored first stroke and transparent pixels");
+    surface.toBlob = realEncode;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const height = status.offsetHeight;
+    const scroll = window.scrollY;
+    for (const x of [0.3, 0.4]) {
+        stroke(x);
+        assert(status.textContent === "Сохранение...", "saving after each stroke");
+        assert(height > 0 && status.offsetHeight === height && window.scrollY === scroll,
+            "stable draft status during drawing");
+    }
+    for (let i=0; i<500 && status.textContent === "Сохранение..."; i++) {
+        await new Promise(resolve => setTimeout(resolve,10));
+    }
+    assert(status.textContent === "Сохранено в браузере" && status.offsetHeight === height &&
+        window.scrollY === scroll, "stable draft status after saving");
     race.remove();
     second.remove();
     first.remove();
