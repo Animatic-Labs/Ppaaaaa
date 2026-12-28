@@ -107,6 +107,10 @@ class LeavesTests(TestCase):
         self.client.post("/leaves/buy/", data)
         self.assertEqual(api.call_count, 1)
         order = LeafOrder.objects.get()
+        self.assertEqual(
+            api.call_args.kwargs["json"]["confirmation"]["return_url"],
+            f"https://example.org/?order={order.pk}",
+        )
         api.return_value = {
             "status": "succeeded", "paid": True, "id": payment,
             "metadata": {"order": str(order.pk)}, "test": True,

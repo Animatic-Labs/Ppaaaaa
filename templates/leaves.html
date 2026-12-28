@@ -4,7 +4,7 @@
 {% block content %}
 <main class="container py-4" style="max-width:780px">
 <nav class="d-flex gap-3 mb-4"><a href="{% url 'treasury' %}">Казна</a>{% if user.is_authenticated %}<a href="{% url 'wallet' %}">Мой кошелёк</a>{% endif %}</nav>
-{% for message in messages %}<p role="alert" class="alert alert-warning">{{ message }}</p>{% endfor %}
+{% for message in messages %}<p role="alert" class="alert {% if message.level_tag == 'success' %}alert-success{% else %}alert-warning{% endif %}">{{ message }}</p>{% endfor %}
 <h1><img width="48" src="{% static 'cartoons/leaf.svg' %}" alt=""> {% if public %}Казна · {{ cash }}{% else %}Мои листики · {% leaf_balance user %}{% endif %}</h1>
 {% if public %}
 <p>Выпущено с учётом изъятий <b>{{ issued }}</b> · На руках <b>{{ held }}</b></p>
@@ -29,7 +29,7 @@
 <input type="hidden" name="key" value="{{ key }}">
 <input class="form-control" type="number" name="amount" aria-label="Листики" min="1000" max="10000000" value="5000" required oninput="this.form.querySelector('output').textContent=(this.value/100).toFixed(2)">
 <button class="btn btn-success">Оплатить <output>50.00</output> ₽ через ЮKassa</button></form>
-<p>После оплаты обновите кошелёк через несколько минут.</p>
+<p>После оплаты вернитесь в кошелёк для проверки платежа.</p>
 {% else %}<p>Покупки пока недоступны.</p>{% endif %}
 <h2>Фанат</h2>
 <p><a href="https://boosty.to/ppaaaaa">Подписка на Бусти</a> даёт значок и 1000 листиков в месяц со дня подтверждения роли Discord.</p>

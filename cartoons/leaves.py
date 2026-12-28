@@ -1,14 +1,16 @@
+import json
 import os
 import secrets
 import uuid
 from calendar import monthrange
 from datetime import timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import requests
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -19,6 +21,7 @@ from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import ratelimit
@@ -133,6 +136,8 @@ def discord_ready():
 @never_cache
 @login_required
 def wallet(request):
+    if request.method == "GET" and "order" in request.GET:
+        return payment_return(request)
     entries = LeafEntry.objects.filter(owner=request.user).select_related(
         "cartoon", "owner", "actor_user",
     ).only(
@@ -189,7 +194,7 @@ def buy(request):
             "capture": True, "description": f"Листики ({amount})",
             "metadata": {"order": str(key)},
             "confirmation": {"type": "redirect",
-                             "return_url": os.environ["LEAF_RETURN"]},
+                             "return_url": return_url(order)},
         })
         url = data["confirmation"]["confirmation_url"]
         if not url.startswith("https://"):
@@ -203,21 +208,92 @@ def buy(request):
         return redirect("wallet")
 
 
+def return_url(order):
+    target = urlsplit(os.environ["LEAF_RETURN"])
+    return target._replace(query=urlencode({"order": str(order.pk)}),
+                           fragment="").geturl()
+
+
+API_ERRORS = (requests.RequestException, ValueError, KeyError, TypeError)
+
+
+def payment_return(request):
+    try:
+        key = uuid.UUID(request.GET["order"])
+    except ValueError:
+        return redirect("wallet")
+    order = LeafOrder.objects.filter(pk=key, owner=request.user).first()
+    if not order:
+        return redirect("wallet")
+    if (order.state == "pending" and payments()
+            and not ratelimit.hit(request, "leaf_api")):
+        try:
+            check_order(order)
+        except API_ERRORS:
+            pass
+        order.refresh_from_db(fields=["state"])
+    if order.state == "paid":
+        messages.success(request, f"Начислено {order.amount} листиков.")
+    elif order.state == "canceled":
+        messages.info(request, "Платёж отменён. Листики не начислены.")
+    else:
+        messages.info(request, "Ждём подтверждения оплаты. "
+                      "Обновите кошелёк через несколько минут.")
+    return redirect("wallet")
+
+
+@csrf_exempt
+@require_POST
+def payment_notification(request):
+    if not payments():
+        return HttpResponse(status=503)
+    if request.content_type != "application/json":
+        return HttpResponse(status=415)
+    raw = request.read(65537)
+    if len(raw) > 65536:
+        return HttpResponse(status=413)
+    try:
+        notice = json.loads(raw)
+        if notice["type"] != "notification" or notice["event"] not in (
+                "payment.succeeded", "payment.canceled"):
+            return HttpResponseBadRequest()
+        payment = str(uuid.UUID(str(notice["object"]["id"])))
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return HttpResponseBadRequest()
+    order = LeafOrder.objects.filter(
+        payment=payment, state="pending", owner__isnull=False,
+    ).first()
+    if not order:
+        return HttpResponse()
+    # Only the authenticated API response can change an order.
+    if not cache.add("leaf-notice-" + payment, 1, timeout=5):
+        return HttpResponse(status=503)
+    try:
+        check_order(order)
+    except API_ERRORS:
+        return HttpResponse(status=503)
+    order.refresh_from_db(fields=["state"])
+    return HttpResponse(status=503 if order.state == "pending" else 200)
+
+
 def check_order(order):
+    if order.state != "pending" or not order.payment or not order.owner_id:
+        return
     data = payment_api("GET", "/" + order.payment)
-    if data["id"] != order.payment:
+    if not (data["id"] == order.payment
+            and data["test"] is (os.environ["LEAF_PAY"] == "test")
+            and data["recipient"]["account_id"] == os.environ["LEAF_SHOP"]
+            and data["metadata"]["order"] == str(order.pk)
+            and data["amount"]["value"] == rubles(order)
+            and data["amount"]["currency"] == "RUB"):
         return
     if data["status"] == "canceled":
         LeafOrder.objects.filter(pk=order.pk, state="pending").update(
             state="canceled")
         return
     if not (data["status"] == "succeeded" and data["paid"] is True
-            and data["test"] is (os.environ["LEAF_PAY"] == "test")
-            and data["recipient"]["account_id"] == os.environ["LEAF_SHOP"]
-            and data.get("refunded_amount", {}).get("value", "0.00") == "0.00"
-            and data["metadata"]["order"] == str(order.pk)
-            and data["amount"]["value"] == rubles(order)
-            and data["amount"]["currency"] == "RUB"):
+            and ("refunded_amount" not in data
+                 or data["refunded_amount"]["value"] == "0.00")):
         return
     with transaction.atomic():
         changed = LeafOrder.objects.filter(
@@ -309,6 +385,7 @@ urlpatterns = [
     path("", wallet, name="wallet"),
     path("treasury/", treasury, name="treasury"),
     path("buy/", buy, name="leaf_buy"),
+    path("yookassa/", payment_notification, name="leaf_notification"),
     path("connect/", connect, name="leaf_connect"),
     path("callback/", callback, name="leaf_callback"),
 ]
