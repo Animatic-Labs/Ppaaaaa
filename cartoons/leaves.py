@@ -1,9 +1,12 @@
+import hashlib
 import json
+import re
 import os
 import secrets
 import uuid
 from calendar import monthrange
 from datetime import timedelta
+from decimal import Decimal
 from urllib.parse import urlencode, urlsplit
 
 import requests
@@ -122,7 +125,19 @@ def history(request, entries):
         request.GET.get("page"))
 
 
+def provider():
+    return os.getenv("LEAF_PROVIDER", "yookassa")
+
+
 def payments():
+    if provider() == "robokassa":
+        return robo_ready()
+    if provider() != "yookassa":
+        return False
+    return yoo_ready()
+
+
+def yoo_ready():
     return all(os.getenv("LEAF_" + name) for name in (
         "SHOP", "SECRET", "RETURN")) and os.getenv("LEAF_PAY") in (
             "test", "live")
@@ -147,6 +162,7 @@ def wallet(request):
     )
     return render(request, "leaves.html", {
         "page": history(request, entries),
+        "robo": provider() == "robokassa",
         "payments": payments() and (
             os.getenv("LEAF_PAY") == "live" or request.user.is_superuser),
         "test_mode": os.getenv("LEAF_PAY") == "test",
@@ -187,6 +203,8 @@ def buy(request):
         pk=key, defaults={"owner": request.user, "amount": amount})
     if not created:
         return redirect("wallet")
+    if provider() == "robokassa":
+        return robo_checkout(order)
     try:
         data = payment_api("POST", headers={"Idempotence-Key": str(key)},
                            json={
@@ -245,7 +263,7 @@ def payment_return(request):
 @csrf_exempt
 @require_POST
 def payment_notification(request):
-    if not payments():
+    if not yoo_ready():
         return HttpResponse(status=503)
     if request.content_type != "application/json":
         return HttpResponse(status=415)
@@ -279,6 +297,8 @@ def payment_notification(request):
 def check_order(order):
     if order.state != "pending" or not order.payment or not order.owner_id:
         return
+    if order.payment.startswith("rk:") or not yoo_ready():
+        return
     data = payment_api("GET", "/" + order.payment)
     if not (data["id"] == order.payment
             and data["test"] is (os.environ["LEAF_PAY"] == "test")
@@ -295,6 +315,10 @@ def check_order(order):
             and ("refunded_amount" not in data
                  or data["refunded_amount"]["value"] == "0.00")):
         return
+    credit_order(order)
+
+
+def credit_order(order):
     with transaction.atomic():
         changed = LeafOrder.objects.filter(
             pk=order.pk, state="pending", owner__isnull=False,
@@ -302,6 +326,96 @@ def check_order(order):
         if changed:
             transfer(order.owner, order.amount, "buy", f"Заказ {order.pk}",
                      key="pay-" + order.payment)
+
+
+def robo_ready():
+    first = os.getenv("LEAF_ROBO_PASS1")
+    second = os.getenv("LEAF_ROBO_PASS2")
+    return bool(os.getenv("LEAF_PAY") == "test"
+                and os.getenv("LEAF_ROBO_LOGIN")
+                and first and second and first != second)
+
+
+def signature(*fields):
+    return hashlib.sha256(":".join(fields).encode()).hexdigest()
+
+
+def robo_checkout(order):
+    login = os.environ["LEAF_ROBO_LOGIN"]
+    amount = rubles(order)
+    invoice = str(secrets.randbelow(900000000) + 100000000)
+    order.payment = "rk:test:" + invoice
+    order.state = "pending"
+    try:
+        order.save(update_fields=["payment", "state"])
+    except IntegrityError:
+        return HttpResponse(status=503)
+    query = urlencode({
+        "MerchantLogin": login, "OutSum": amount, "InvId": invoice,
+        "IsTest": "1", "Description": f"Листики ({order.amount})",
+        "SignatureValue": signature(
+            login, amount, invoice, os.environ["LEAF_ROBO_PASS1"]),
+    })
+    return redirect("https://auth.robokassa.ru/Merchant/Index.aspx?" + query)
+
+
+def robo_order(data, password):
+    if not robo_ready():
+        return None
+    values = {}
+    for key, value in data.lists():
+        name = key.lower()
+        if name.startswith("shp_") or name in values or len(value) != 1:
+            return None
+        values[name] = value[0]
+    invoice = values.get("invid", "")
+    amount = values.get("outsum", "")
+    digest = values.get("signaturevalue", "")
+    if not (re.fullmatch(r"[0-9]{9}", invoice)
+            and re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,12})?", amount)
+            and re.fullmatch(r"[a-fA-F0-9]{64}", digest)
+            and secrets.compare_digest(
+                signature(amount, invoice, os.environ[password]),
+                digest.lower())):
+        return None
+    order = LeafOrder.objects.filter(
+        payment="rk:test:" + invoice, owner__isnull=False,
+        state__in=["pending", "paid"]).first()
+    if order and Decimal(amount) == Decimal(rubles(order)):
+        return order
+
+
+@csrf_exempt
+@never_cache
+def robo_result(request):
+    if request.method not in ("GET", "POST"):
+        return HttpResponse(status=405)
+    data = request.POST if request.method == "POST" else request.GET
+    order = robo_order(data, "LEAF_ROBO_PASS2")
+    if not order:
+        return HttpResponseBadRequest()
+    credit_order(order)
+    return HttpResponse("OK" + order.payment.split(":")[-1],
+                        content_type="text/plain")
+
+
+@never_cache
+@login_required
+def robo_success(request):
+    # Local sandbox only. A remote ResultURL cannot reach loopback.
+    order = robo_order(request.GET, "LEAF_ROBO_PASS1")
+    if (not order or order.owner_id != request.user.pk
+            or not request.user.is_superuser):
+        return HttpResponseForbidden()
+    credit_order(order)
+    messages.success(request, f"Начислено {order.amount} листиков.")
+    return redirect("wallet")
+
+
+@login_required
+def robo_fail(request):
+    messages.info(request, "Оплата не завершена.")
+    return redirect("wallet")
 
 
 def check_fan(link):
@@ -385,6 +499,9 @@ urlpatterns = [
     path("", wallet, name="wallet"),
     path("treasury/", treasury, name="treasury"),
     path("buy/", buy, name="leaf_buy"),
+    path("robokassa/result/", robo_result),
+    path("robokassa/success/", robo_success),
+    path("robokassa/fail/", robo_fail),
     path("yookassa/", payment_notification, name="leaf_notification"),
     path("connect/", connect, name="leaf_connect"),
     path("callback/", callback, name="leaf_callback"),

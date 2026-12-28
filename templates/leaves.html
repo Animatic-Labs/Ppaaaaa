@@ -28,7 +28,7 @@
 <form method="post" action="{% url 'leaf_buy' %}" class="input-group mb-3">{% csrf_token %}
 <input type="hidden" name="key" value="{{ key }}">
 <input class="form-control" type="number" name="amount" aria-label="Листики" min="1000" max="10000000" value="5000" required oninput="this.form.querySelector('output').textContent=(this.value/100).toFixed(2)">
-<button class="btn btn-success">Оплатить <output>50.00</output> ₽ через ЮKassa</button></form>
+<button class="btn btn-success">Оплатить <output>50.00</output> ₽ через {% if robo %}Робокассу{% else %}ЮKassa{% endif %}</button></form>
 <p>После оплаты вернитесь в кошелёк для проверки платежа.</p>
 {% else %}<p>Покупки пока недоступны.</p>{% endif %}
 <h2>Фанат</h2>

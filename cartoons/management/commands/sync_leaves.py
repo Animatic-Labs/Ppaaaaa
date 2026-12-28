@@ -12,9 +12,10 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         jobs = []
-        if leaves.payments():
-            jobs.append((LeafOrder.objects.filter(state="pending"),
-                         leaves.check_order))
+        if leaves.yoo_ready():
+            orders = LeafOrder.objects.filter(state="pending").exclude(
+                payment__startswith="rk:")
+            jobs.append((orders, leaves.check_order))
         elif options["payments_only"]:
             raise CommandError("ЮKassa не настроена")
         if not options["payments_only"] and leaves.discord_ready():
