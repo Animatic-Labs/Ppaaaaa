@@ -18,7 +18,7 @@ import re
 import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
-from . import ratelimit, frame_uploads, sound
+from . import ratelimit, frame_uploads, sound, layers
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -491,6 +491,17 @@ def cartoon_frame(request, pk):
         allowed = allowed.filter(
             author_id=request.user.pk, used_as_avatar__isnull=True,
         )
+    if params.get("layers") == "1":
+        if purpose == "view" or index or "audio" in params:
+            raise Http404
+        item = get_object_or_404(allowed.only("updated_at", "layers"))
+        if params.get("version") != item.updated_at.isoformat():
+            return HttpResponse(status=409)
+        if not item.layers:
+            raise Http404
+        return JsonResponse(item.layers, json_dumps_params={
+            "ensure_ascii": False, "separators": (",", ":"),
+        })
     if params.get("audio") == "1":
         return sound.response(allowed, index, params.get("version"))
     # A single SQL snapshot also detects a stale version when the requested
@@ -1744,6 +1755,10 @@ def editor(request, pk=None):
                 description=description,
                 continuation_of_id=continuation_of_id,
             )
+        try:
+            cartoon.layers = layers.read(request, frames_data, cartoon.layers)
+        except ValueError:
+            return _editor_error(request, cartoon, "Неверные данные слоёв")
         cartoon.frame_backgrounds = normalize_frame_backgrounds(
             raw_backgrounds, len(frames_data))
         backgrounds = cartoon.frame_backgrounds
@@ -1867,6 +1882,7 @@ def _render_editor(
                 "description": cartoon.description,
                 "tags": cartoon.tags,
             } if cartoon else {},
+            "hasLayers": bool(origin and origin.layers),
         }
     else:
         # The pinned editor still consumes the original inline arrays.

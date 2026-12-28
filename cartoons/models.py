@@ -66,6 +66,7 @@ class Cartoon(models.Model):
     # плеере и в редакторе. Пустой список у старых мультов = все белые;
     # читать через frame_backgrounds_full().
     sound = models.JSONField(null=True, blank=True)
+    layers = models.JSONField(null=True, blank=True)
     frame_backgrounds = models.JSONField(
         default=list, blank=True, verbose_name="Фоны кадров")
 

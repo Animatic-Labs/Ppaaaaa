@@ -170,7 +170,11 @@
             data.set("description",metadata.description);
             data.set("tags",JSON.stringify(metadata.tags));
             data.set("fps",String(metadata.fps));
-            if (editor.formatVersion==="1.1") {
+            if (editor.formatVersion === "1.2") {
+                data.set("layers",new Blob([JSON.stringify(metadata.layers ?? null)],
+                    {type:"application/json"}),"layers.json");
+            }
+            if (["1.1","1.2"].includes(editor.formatVersion)) {
                 const sound=metadata.sound;
                 data.set("sound",JSON.stringify(sound ? {...sound,files:sound.files.length} : null));
                 let total=0;
@@ -228,8 +232,23 @@
     if (config.source !== null) {
         try {
             const purpose = config.continuation ? "continue" : "edit";
-            const source = PpaaaaaAnimationSource(config.source, purpose);
+            const source = {...PpaaaaaAnimationSource(config.source, purpose)};
             if (purpose === "edit" && source.revision !== config.revision) throw new Error();
+            if (config.hasLayers) {
+                if (editor.formatVersion !== "1.2") throw new Error();
+                source.getLayers = async signal => {
+                    const url = sameSite(config.source.url);
+                    url.searchParams.set("purpose",purpose);
+                    url.searchParams.set("version",source.revision);
+                    url.searchParams.set("index","0");
+                    url.searchParams.set("layers","1");
+                    const response = await fetch(url,{
+                        signal,mode:"same-origin",redirect:"error",cache:"no-store"
+                    });
+                    if (!response.ok) throw new Error();
+                    return response.json();
+                };
+            }
             editor.loadingMode = "progressive";
             editor.project = {...source, metadata:config.metadata, editableOriginal:purpose === "edit"};
         } catch {

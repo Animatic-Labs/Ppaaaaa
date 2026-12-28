@@ -1,4 +1,4 @@
-"""Server-side writer for the Animate FX .ppaaaaa formats 1.0 and 1.1.
+"""Server-side writer for the Animate FX .ppaaaaa formats 1.0 through 1.2.
 
 The browser codec remains the reference importer. This adapter exists so
 published-cartoon downloads can be authorized and served by Django.
@@ -187,6 +187,10 @@ def write_cartoon_archive(cartoon):
     if sound:
         writer = "Ppaaaaa"
         editor_version = "1.1.0"
+    layers = getattr(cartoon, "layers", None)
+    if layers:
+        writer = "Ppaaaaa"
+        editor_version = "1.2.0"
     frames, size = _validated_frames(cartoon)
     tags = cartoon.tags if isinstance(cartoon.tags, list) else []
     title = _limited_string(cartoon.title, 100)
@@ -211,6 +215,12 @@ def write_cartoon_archive(cartoon):
         with zipfile.ZipFile(spool, 'w', compression=zipfile.ZIP_STORED,
                              allowZip64=False) as archive:
             archive.writestr('metadata.json', data)
+            if layers:
+                raw = json.dumps(
+                    layers, ensure_ascii=False, separators=(",", ":"),
+                ).encode("utf-8")
+                total += len(raw)
+                archive.writestr("layers.json", raw)
             if sound:
                 files = cartoon.audio_files.order_by("position")
                 if files.count() != sound["files"]:
