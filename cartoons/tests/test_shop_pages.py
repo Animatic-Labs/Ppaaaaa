@@ -14,8 +14,11 @@ class ShopPages(TestCase):
             self.assertContains(response, "/leaves/offer/")
             self.assertNotContains(response, "Разовая покупка на Бусти")
         self.assertContains(response, "5000 листиков")
-        self.assertContains(response, "Прямая оплата на сайте пока отключена")
-        self.assertContains(response, "пока недоступны")
+        self.assertContains(response, "феврале 2027 года")
+        self.assertContains(response, "1000 листиков в месяц")
+        self.assertContains(response, "cartoons/fan.png")
+        self.assertNotContains(response, "Проверка роли Discord")
+        self.assertNotContains(response, "пока недоступны")
 
     @override_settings(
         LEAF_SELLER_NAME="Имя <test>", LEAF_SELLER_INN="000000000000",

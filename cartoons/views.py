@@ -52,7 +52,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
 from django.db import transaction
-from datetime import timedelta
+from datetime import date, timedelta
 from django.urls import reverse
 from django.templatetags.static import static
 
@@ -2573,7 +2573,10 @@ def update_appearance(request):
     if theme == 'scary':
         allowed = allowed.filter(scary_theme_allowed=True)
     if badge == "fan":
-        allowed = allowed.filter(fan_until__gt=timezone.now())
+        now = timezone.now()
+        allowed = allowed.filter(
+            Q(fan_until__gt=now)
+            | Q(fan_manual_until__gte=timezone.localdate(now)))
     if badge == 'pumpkin':
         allowed = allowed.filter(pumpkin_badge_allowed=True)
     # Проверка разрешений и запись - один UPDATE, без гонки с отзывом.
@@ -2599,6 +2602,13 @@ def manage_appearance(request, username):
         'scary_theme_allowed': theme == '1',
         'pumpkin_badge_allowed': badge == '1',
     }
+    if "fan_manual_until" in request.POST:
+        raw = request.POST["fan_manual_until"]
+        try:
+            expiry = date.fromisoformat(raw) if raw else None
+        except ValueError:
+            return HttpResponseForbidden("Недопустимая дата")
+        changes["fan_manual_until"] = expiry
     if theme == '0':
         changes['profile_theme'] = 'default'
         changes['editor_theme'] = 'site'

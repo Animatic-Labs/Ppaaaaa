@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import Permission, User
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from cartoons.models import Cartoon, Comment, UserPreference
 
@@ -38,6 +41,36 @@ class AppearanceTests(TestCase):
         self.assertEqual(self.grant().status_code, 302)
         self.client.force_login(self.alice)
         self.assertEqual(self.choose().status_code, 302)
+
+    def test_manual_fan(self):
+        url = reverse("manage_appearance", args=["alice"])
+        data = {"scary_theme_allowed": "0", "pumpkin_badge_allowed": "0",
+                "fan_manual_until": timezone.localdate().isoformat()}
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertEqual(self.choose("default", "fan").status_code, 403)
+        self.client.force_login(self.root)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        page = self.client.get(reverse("user_profile", args=["alice"]))
+        self.assertContains(page, 'name="fan_manual_until"')
+        self.client.force_login(self.alice)
+        page = self.client.get(reverse("account_settings") + "?tab=appearance")
+        self.assertContains(page, 'value="fan"')
+        self.assertEqual(self.choose("default", "fan").status_code, 302)
+        self.assertTrue(self.pref().has_fan_badge)
+        self.assertContains(self.client.get(reverse(
+            "user_profile", args=["alice"])), 'class="fan-user"')
+        self.client.force_login(self.root)
+        data["fan_manual_until"] = "2020-01-01"
+        self.client.post(url, data)
+        self.assertFalse(self.pref().has_fan_badge)
+        pref = self.pref()
+        pref.fan_until = timezone.now() + timedelta(hours=1)
+        pref.save()
+        data["fan_manual_until"] = ""
+        self.client.post(url, data)
+        self.assertIsNone(self.pref().fan_manual_until)
+        self.assertTrue(self.pref().has_fan_badge)
 
     def test_default_and_available_options(self):
         self.client.force_login(self.alice)

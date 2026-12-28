@@ -332,10 +332,16 @@ class UserPreference(models.Model):
         max_length=10, default='default',
         choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
     fan_until = models.DateTimeField(null=True, blank=True)
+    fan_manual_until = models.DateField(null=True, blank=True)
 
     @property
     def fan_allowed(self):
-        return bool(self.fan_until and self.fan_until > timezone.now())
+        now = timezone.now()
+        return bool(
+            (self.fan_until and self.fan_until > now)
+            or (self.fan_manual_until
+                and self.fan_manual_until >= timezone.localdate(now))
+        )
 
     @property
     def has_fan_badge(self):

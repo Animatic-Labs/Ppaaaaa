@@ -133,6 +133,15 @@
                         <option value="pumpkin" {% if appearance.has_pumpkin_badge %}selected{% endif %}>Тыква</option>
                         {% endif %}
                     </select>
+                    <div class="form-text mt-2">
+                        {% if appearance.fan_manual_until and appearance.fan_allowed %}
+                        Ручной доступ по {{ appearance.fan_manual_until|date:"d.m.Y" }} включительно.<br>
+                        {% endif %}
+                        Значок “Фанат” · <span class="fan-user">{{ user|display_name }}</span>
+                        {% if not appearance.fan_allowed %}
+                        · <a href="{% url 'leaf_services' %}#fan-title">Как получить значок</a>
+                        {% endif %}
+                    </div>
                     {% if appearance.pumpkin_badge_allowed %}
                     <div class="form-text">Вид со значком: <span class="pumpkin-user">{{ user|display_name }}</span></div>
                     {% endif %}

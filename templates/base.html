@@ -13,7 +13,7 @@
     {% if page_theme != 'scary' or editor_theme %}
     <link id="winter-style" href="{% static_v 'cartoons/css/winter.css' %}" rel="stylesheet" {% if page_theme == 'scary' %}media="not all"{% endif %}>
     {% endif %}
-    <style>.fan-user::after {content:""; display:inline-block; width:2.2em; height:1.55em; vertical-align:middle; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
+    <style>.fan-user::before {content:""; display:inline-block; width:1.8em; height:1.6em; vertical-align:-0.4em; margin-right:0.18em; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
     {% block extra_head %}{% endblock %}
     <link rel="icon" type="image/png" href="{% static_v 'favicon.png' %}">
 </head>

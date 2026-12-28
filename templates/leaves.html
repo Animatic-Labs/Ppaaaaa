@@ -37,9 +37,9 @@
 {% endif %}
 {% if not payments or seller.purchase %}{% include "shop/payment.html" %}{% endif %}
 {% include "shop/fan.html" %}
-{% if link %}<p>Discord привязан. {% if user.preference.fan_allowed %}Подписка подтверждена. Значок можно выбрать в настройках.{% else %}Активная роль пока не подтверждена.{% endif %}</p>
+{% if discord and link %}<p>Discord привязан. {% if user.preference.fan_allowed %}Подписка подтверждена. Значок можно выбрать в настройках.{% else %}Активная роль пока не подтверждена.{% endif %}</p>
 {% elif discord %}<p>Привязка постоянная. Убедитесь, что в Discord выбран ваш аккаунт с ролью подписчика. Сайт сохранит его идентификатор для проверки роли.</p><form method="post" action="{% url 'leaf_connect' %}">{% csrf_token %}<button class="btn btn-outline-primary">Привязать Discord</button></form>
-{% else %}<p>Привязка пока недоступна.</p>{% endif %}
+{% endif %}
 <h2 class="mt-4">Мои операции</h2>
 {% endif %}
 {% for entry in page %}
