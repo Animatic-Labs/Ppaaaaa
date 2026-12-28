@@ -166,11 +166,20 @@ class PXBrowser(TransactionTestCase):
             page.wait_for_function(
                 "document.querySelector('panetix-player')?.currentFrame === 0"
             )
+            self.assertFalse(px.locator("#volume").is_visible())
+            px.locator("#mute").hover()
             self.assertTrue(px.locator("#volume").is_visible())
+            volume = px.locator("#volume")
+            volume.press("ArrowDown")
+            self.assertEqual(volume.input_value(), "0.99")
             px.locator("#mute").click()
-            self.assertEqual(px.locator("#volume").input_value(), "0")
+            self.assertEqual(volume.input_value(), "0")
+            saved = page.evaluate(
+                'JSON.parse(localStorage.getItem("panetix.volume.v1"))'
+            )
+            self.assertEqual(saved, {"level": 0.99, "muted": True})
             px.locator("#mute").click()
-            self.assertEqual(px.locator("#volume").input_value(), "1")
+            self.assertEqual(volume.input_value(), "0.99")
             for button in (
                 "#rec-load-more-btn",
                 "#load-more-btn",
