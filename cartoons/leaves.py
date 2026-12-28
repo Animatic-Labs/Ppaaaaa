@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from django.views.generic import TemplateView
 
 from . import ratelimit
 from .models import FanLink, LeafEntry, LeafOrder, UserPreference
@@ -495,7 +496,17 @@ def callback(request):
     return redirect("wallet")
 
 
+def public_page(name, title):
+    view = TemplateView.as_view(
+        template_name=f"shop/{name}.html", extra_context={"title": title})
+    return path(f"{name}/", view, name=f"leaf_{name}")
+
+
 urlpatterns = [
+    public_page("services", "Услуги и цены"),
+    public_page("offer", "Публичная оферта"),
+    public_page("refunds", "Отказ и возврат"),
+    public_page("contacts", "Контакты и реквизиты"),
     path("", wallet, name="wallet"),
     path("treasury/", treasury, name="treasury"),
     path("buy/", buy, name="leaf_buy"),

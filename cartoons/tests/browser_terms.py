@@ -9,12 +9,18 @@ class LegalPages(StaticLiveServerTestCase):
         with sync_playwright() as pw:
             browser = launch(pw)
             page = browser.new_page()
-            for path in ("/terms/", "/privacy-policy/"):
+            for path in (
+                "/terms/", "/privacy-policy/", "/leaves/services/",
+                "/leaves/offer/", "/leaves/refunds/", "/leaves/contacts/",
+            ):
                 page.goto(self.live_server_url + path)
                 banner = page.locator("#cookieBanner")
                 for width, height in ((1280, 720), (320, 568)):
                     page.set_viewport_size({"width": width, "height": height})
                     page.evaluate("scrollTo(0, document.body.scrollHeight)")
+                    self.assertTrue(page.evaluate(
+                        "document.documentElement.scrollWidth <= innerWidth"
+                    ), path)
                     footer = page.locator("footer").bounding_box()
                     box = banner.bounding_box()
                     self.assertLessEqual(footer["y"] + footer["height"],

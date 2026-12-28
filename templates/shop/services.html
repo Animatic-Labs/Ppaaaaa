@@ -1,0 +1,12 @@
+{% extends "shop/base.html" %}
+{% block details %}
+<h2 class="h5">Публикация мульта с озвучкой</h2>
+{% include "shop/prices.html" %}
+<p>В редакторе добавьте запись и подтвердите списание при публикации.
+При успешной публикации звук сразу доступен в плеере мульта.
+Услуга предоставляется онлайн, доставки и платы за неё нет.</p>
+{% include "shop/payment.html" %}
+{% include "shop/fan.html" %}
+<p class="mt-4"><a href="{% url 'leaf_offer' %}">Прочитать оферту</a> ·
+<a href="{% url 'leaf_refunds' %}">Как вернуть листики или деньги</a></p>
+{% endblock %}

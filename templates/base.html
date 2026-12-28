@@ -1,4 +1,4 @@
-{% load static cartoon_tags %}
+{% load static cartoon_tags leaf_shop %}
 <!DOCTYPE html>
 <html lang="ru" data-bs-theme="dark" data-site-theme="{{ page_theme|default:'default' }}">
 <head>
@@ -113,6 +113,14 @@
         {% endblock %}
     </main>
     <footer class="container text-center small pb-3">
+        {% shop_details as seller %}
+        <nav class="d-flex flex-wrap justify-content-center gap-3 mb-2" aria-label="Услуги">
+            <a href="{% url 'leaf_services' %}">Услуги и цены</a>
+            <a href="{% url 'leaf_offer' %}">Публичная оферта</a>
+            <a href="{% url 'leaf_refunds' %}">Отказ и возврат</a>
+            <a href="{% url 'leaf_contacts' %}">Контакты и реквизиты</a>
+        </nav>
+        {% include "shop/seller.html" %}
         <a href="{% url 'terms' %}" target="_blank" rel="noopener">Условия пользования</a>
         · <a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">Обработка персональных данных</a>
     </footer>
@@ -169,7 +177,7 @@
             color: #fff;
             padding: 12px 16px;
         }
-        {% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" %}
+        {% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" or request.path|slice:":8" == "/leaves/" %}
         .cookie-banner {
             position: sticky;
             margin-top: auto;

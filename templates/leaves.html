@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load cartoon_tags static %}
+{% load cartoon_tags static leaf_shop %}
 {% block title %}{% if public %}Казна{% else %}Кошелёк{% endif %} - Листики{% endblock %}
 {% block content %}
 <main class="container py-4" style="max-width:780px">
@@ -21,7 +21,11 @@
 <h2>История казны</h2>
 {% else %}
 <p>Озвучка мульта стоит 5000 листиков. Замена бесплатна. При удалении оплаченной озвучки или мульта листики вернутся.</p>
-<h2>Купить листики</h2>
+{% shop_details as seller %}
+<h2>Листики и оплата</h2>
+<p><a href="{% url 'leaf_services' %}">Услуги и цены</a> ·
+<a href="{% url 'leaf_offer' %}">Публичная оферта</a> ·
+<a href="{% url 'leaf_refunds' %}">Отказ и возврат</a></p>
 <p>100 листиков за 1 ₽. Минимум 1000 листиков.</p>
 {% if payments %}
 {% if test_mode %}<p>Тестовая оплата. Только для локальной базы.</p>{% endif %}
@@ -30,9 +34,9 @@
 <input class="form-control" type="number" name="amount" aria-label="Листики" min="1000" max="10000000" value="5000" required oninput="this.form.querySelector('output').textContent=(this.value/100).toFixed(2)">
 <button class="btn btn-success">Оплатить <output>50.00</output> ₽ через {% if robo %}Робокассу{% else %}ЮKassa{% endif %}</button></form>
 <p>После оплаты вернитесь в кошелёк для проверки платежа.</p>
-{% else %}<p>Покупки пока недоступны.</p>{% endif %}
-<h2>Фанат</h2>
-<p><a href="https://boosty.to/ppaaaaa">Подписка на Бусти</a> даёт значок и 1000 листиков в месяц со дня подтверждения роли Discord.</p>
+{% endif %}
+{% if not payments or seller.purchase %}{% include "shop/payment.html" %}{% endif %}
+{% include "shop/fan.html" %}
 {% if link %}<p>Discord привязан. {% if user.preference.fan_allowed %}Подписка подтверждена. Значок можно выбрать в настройках.{% else %}Активная роль пока не подтверждена.{% endif %}</p>
 {% elif discord %}<p>Привязка постоянная. Убедитесь, что в Discord выбран ваш аккаунт с ролью подписчика. Сайт сохранит его идентификатор для проверки роли.</p><form method="post" action="{% url 'leaf_connect' %}">{% csrf_token %}<button class="btn btn-outline-primary">Привязать Discord</button></form>
 {% else %}<p>Привязка пока недоступна.</p>{% endif %}
