@@ -144,7 +144,7 @@ def cartoons(context, *pks):
             continue
     found = {
         c.pk: c for c in Cartoon.objects.filter(pk__in=ids)
-        .select_related('author', 'author__preference')
+         .select_related('author', 'author__preference', 'daily_entry')
         .annotate(unique_views_count=Count('unique_views', distinct=True))
     }
     items = [found[i] for i in ids if i in found]

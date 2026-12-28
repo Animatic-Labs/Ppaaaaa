@@ -2,6 +2,7 @@ from django.db import models, router, transaction
 import base64
 import binascii
 from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator
 from django.core.serializers.json import DjangoJSONEncoder
 import uuid
 from django.utils import timezone
@@ -471,11 +472,18 @@ class ContestAppearance(models.Model):
 
 class SiteSettings(models.Model):
     """Синглтон (всегда pk=1) с общесайтовыми настройками, которые
-    задаёт админ - пока только аватар по умолчанию для пользователей,
-    которые не выбрали свой."""
+    задаёт суперпользователь."""
+    DEFAULT_DAILY_THEME_BASE_FUND = 2000
+
     default_avatar_gif = models.ImageField(
         upload_to='avatars/', null=True, blank=True,
         verbose_name="Аватар по умолчанию")
+    daily_theme_base_fund = models.PositiveBigIntegerField(
+        default=DEFAULT_DAILY_THEME_BASE_FUND,
+        validators=[MaxValueValidator(10**12)],
+        verbose_name="Базовый фонд темы дня (листики)",
+        help_text="Для новых тем. Уже выбранные фонды не меняются.",
+    )
 
     class Meta:
         verbose_name = "Настройки сайта"
@@ -599,12 +607,68 @@ class UploadedPNG(models.Model):
         ]
 
 
+class DailyTheme(models.Model):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SELECTED = "selected"
+    STATES = [
+        (PENDING, "На проверке"), (APPROVED, "В пуле"),
+        (REJECTED, "Отклонена"), (SELECTED, "Выбрана"),
+    ]
+
+    title = models.CharField(max_length=180)
+    proposer = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created = models.DateTimeField(auto_now_add=True)
+    request_key = models.UUIDField(unique=True, default=uuid.uuid4)
+    status = models.CharField(max_length=10, choices=STATES, default=PENDING)
+    day = models.DateField(null=True, unique=True)
+    fund = models.PositiveBigIntegerField(default=0)
+    settled_at = models.DateTimeField(null=True)
+    carried_out = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.title
+
+
+class DailyThemeClock(models.Model):
+    """Single row serializes selections, moderation and fund operations."""
+
+    last_day = models.DateField(null=True)
+    carry = models.PositiveBigIntegerField(default=0)
+
+
+class DailyEntry(models.Model):
+    theme = models.ForeignKey(
+        DailyTheme, on_delete=models.PROTECT, related_name="entries",
+    )
+    cartoon = models.OneToOneField(
+        Cartoon, null=True, on_delete=models.SET_NULL,
+        related_name="daily_entry",
+    )
+    author = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    submitted = models.DateTimeField(auto_now_add=True)
+    excluded = models.BooleanField(default=False)
+    votes = models.PositiveIntegerField(default=0)
+    prize = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["theme", "author"], name="daily_one_entry_per_author",
+            ),
+        ]
+
+
 class LeafEntry(models.Model):
     actor_user = models.ForeignKey(
         User, null=True, on_delete=models.SET_NULL, related_name="+",
     )
     cartoon = models.ForeignKey(
         Cartoon, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    daily_theme = models.ForeignKey(
+        DailyTheme, null=True, on_delete=models.PROTECT, related_name="ledger",
     )
     created = models.DateTimeField(auto_now_add=True)
     owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)

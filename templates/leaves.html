@@ -8,6 +8,7 @@
 <h1><img width="48" src="{% static 'cartoons/leaf.svg' %}" alt=""> {% if public %}Казна · {{ cash }}{% else %}Мои листики · {% leaf_balance user %}{% endif %}</h1>
 {% if public %}
 <p>Выпущено с учётом изъятий <b>{{ issued }}</b> · На руках <b>{{ held }}</b></p>
+{% if daily_reserved %}<p>Зарезервировано на темы дня <b>{{ daily_reserved }}</b> · Свободно в казне <b>{{ available }}</b></p>{% endif %}
 {% if user.is_superuser %}
 <form method="post" class="border rounded p-3 mb-4 d-grid gap-2">{% csrf_token %}
 <input type="hidden" name="key" value="{{ key }}">

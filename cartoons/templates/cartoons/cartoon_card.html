@@ -1,6 +1,6 @@
 {% load static cartoon_tags %}
 {% if compact %}
-<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2">
+<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
     {% if cartoon.preview %}
     <img src="{{ cartoon.preview.url }}" class="compact-card-img flex-shrink-0" alt="{{ cartoon.title }}">
     {% else %}
@@ -26,7 +26,7 @@
 </a>
 {% else %}
 <div class="col">
-    <div class="card cartoon-card h-100 shadow-sm{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}">
+    <div class="card cartoon-card h-100 shadow-sm{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
         {% if show_pin %}
         <div class="cartoon-preview-wrap">
             <button type="button"

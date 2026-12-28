@@ -116,8 +116,11 @@ def treasury(request):
         "actor_user__username",
         "owner__username", "owner__preference", "cartoon__title",
     )
+    from .daily_themes import reserved
+    escrow = reserved()
     return render(request, "leaves.html", {
         "public": True, "issued": issued, "held": held, "cash": issued - held,
+        "daily_reserved": escrow, "available": issued - held - escrow,
         "key": uuid.uuid4(), "page": history(request, entries),
     })
 

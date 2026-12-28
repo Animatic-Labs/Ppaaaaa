@@ -28,6 +28,7 @@ _sqlite_lock = threading.Lock()
 # (окно в секундах, сколько раз за окно). Пустой список - без лимита.
 LIMITS = {
     "leaf_api": {"user": [(60, 6), (3600, 40)]},
+    "daily_theme": {"user": [(60, 8), (3600, 40)]},
     "wiki_edit": {"user": [(60, 10), (3600, 100)]},
     "wiki_image": {"user": [(60, 8), (86400, 50)]},
     "cartoon_upload": {

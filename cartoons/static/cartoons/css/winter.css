@@ -163,7 +163,7 @@ nav.navbar::after {
     50% { transform: scale(1.45) rotate(30deg); }
 }
 
-.cartoon-card:not(.hw-event-card) {
+.cartoon-card:not(.hw-event-card):not(.daily-theme-card) {
     border-top: 3px solid #c0e8f5;
 }
 .announcement-banner { color: #def4ff; }

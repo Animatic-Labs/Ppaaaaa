@@ -123,18 +123,20 @@ class SiteSettingsForm(forms.ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ()
+        fields = ("daily_theme_base_fund",)
 
 
 class SiteSettingsAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     """Синглтон-строка настроек (всегда pk=1). Видеть и трогать её
     может только суперпользователь - не просто скрыта от стаффа в
     интерфейсе, а отклоняется на сервере при каждой проверке прав,
-    поскольку то, чем она управляет (аватар по умолчанию для всех
-    пользователей без своего), общесайтовое.
+    поскольку она управляет общесайтовым аватаром и базовым фондом темы дня.
     """
     form = SiteSettingsForm
-    fields = ('default_avatar_preview', 'default_avatar_link')
+    fields = (
+        "daily_theme_base_fund", "default_avatar_preview",
+        "default_avatar_link",
+    )
     readonly_fields = ('default_avatar_preview',)
 
     def has_change_permission(self, request, obj=None):
@@ -156,8 +158,14 @@ class SiteSettingsAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     default_avatar_preview.short_description = "Текущий аватар по умолчанию"
 
     def changelist_view(self, request, extra_context=None):
+        if not self._is_superuser(request):
+            return HttpResponseForbidden()
         obj, _ = SiteSettings.objects.get_or_create(pk=1)
         return redirect('admin:cartoons_sitesettings_change', obj.pk)
+
+    def save_model(self, request, obj, form, change):
+        # The avatar is managed separately; never overwrite it here.
+        obj.save(update_fields=["daily_theme_base_fund"])
 
     def response_change(self, request, obj):
         link = request.POST.get('default_avatar_link', '').strip()

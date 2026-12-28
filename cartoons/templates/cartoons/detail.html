@@ -48,9 +48,21 @@
         {% endif %}
         {% endif %}
 
-        <div class="card mb-3">
+        <div class="card mb-3{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
             <div class="card-body">
                 <h1 class="h4 mb-3 title-clamp" title="{{ cartoon.title }}">{{ cartoon.title }}</h1>
+                {% include "cartoons/_daily_messages.html" %}
+                {% if cartoon.daily_entry and not cartoon.daily_entry.excluded %}
+                <p class="mb-2"><a href="{% url 'daily_detail' cartoon.daily_entry.theme_id %}">Тема дня: {{ cartoon.daily_entry.theme.title }}</a></p>
+                {% elif daily_can_submit %}
+                {% if cartoon.frame_count >= 10 %}
+                <form method="post" action="{% url 'daily_submit' cartoon.pk %}" class="mb-3">
+                    {% csrf_token %}<input type="hidden" name="theme" value="{{ daily_theme.pk }}">
+                    <button class="btn btn-outline-primary">Отправить на тему дня</button>
+                    <a class="small ms-2" href="{% url 'daily_detail' daily_theme.pk %}">{{ daily_theme.title }}</a>
+                </form>
+                {% else %}<p class="small">Для участия в теме дня нужно не менее 10 кадров.</p>{% endif %}
+                {% endif %}
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         {% if cartoon.author %}

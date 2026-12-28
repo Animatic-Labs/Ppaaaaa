@@ -18,7 +18,7 @@ import re
 import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
-from . import ratelimit, frame_uploads, sound, layers
+from . import ratelimit, frame_uploads, sound, layers, daily_themes
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -274,7 +274,9 @@ def index(request):
             unique_views_count=unique_views_annotation,
         ).order_by('-created_at')
 
-    cartoon_list = cartoon_list.select_related('author', 'author__preference')
+    cartoon_list = cartoon_list.select_related(
+        'author', 'author__preference', 'daily_entry',
+    )
     paginator = Paginator(cartoon_list, 12)
     page_number = request.GET.get('page')
     cartoons = paginator.get_page(page_number)
@@ -409,7 +411,7 @@ def search(request):
                         tag_counter[t] += 1
         tag_cloud = [t for t, _ in tag_counter.most_common(40)]
 
-    paginator = Paginator(cartoon_list, 16)
+    paginator = Paginator(cartoon_list.select_related('daily_entry'), 16)
     cartoons = paginator.get_page(request.GET.get('page'))
 
     search_qd = QueryDict(mutable=True)
@@ -584,6 +586,7 @@ def detail(request, pk):
     cartoon = get_object_or_404(
         Cartoon.objects.select_related(
             'author', 'author__preference',
+            'daily_entry__theme',
             'continuation_of', 'continuation_of__author',
             'continuation_of__author__preference'),
         pk=pk)
@@ -647,8 +650,17 @@ def detail(request, pk):
         cartoon.continuation_of.unique_views_count = (
             cartoon.continuation_of.unique_views.count())
 
+    daily_theme = daily_themes.current()
+    daily_can_submit = (
+        daily_theme and request.user.is_authenticated
+        and cartoon.author_id == request.user.pk
+        and daily_themes.day_at(cartoon.created_at) == daily_theme.day
+        and not daily_theme.entries.filter(author=request.user).exists()
+    )
     context = {
         'cartoon': cartoon,
+        'daily_theme': daily_theme,
+        'daily_can_submit': daily_can_submit,
         'page_theme': _user_theme(cartoon.author),
         'likes_count': likes_count,
         'total_views': cartoon.views_count,
@@ -830,6 +842,7 @@ def get_recommendations(request, pk):
     qs = qs.select_related(
         'author',
         'author__preference',
+        'daily_entry',
         'author__preference__avatar').order_by(*order)
 
     start = (page - 1) * per_page
@@ -871,7 +884,7 @@ def get_continuations(request, pk):
 
     qs = (
         Cartoon.objects.filter(continuation_of_id=pk, author__isnull=False)
-        .select_related('author', 'author__preference')
+        .select_related('author', 'author__preference', 'daily_entry')
         .annotate(unique_views_count=Count('unique_views', distinct=True))
         .order_by('-created_at'))
 
@@ -902,14 +915,15 @@ def toggle_cartoon_like(request, pk):
         return JsonResponse({'error': 'login_required'}, status=401)
 
     cartoon = get_object_or_404(Cartoon, pk=pk)
-    like, created = CartoonLike.objects.get_or_create(
-        cartoon=cartoon, user=request.user
-    )
-    if not created:
-        like.delete()
-        liked = False
-    else:
-        liked = True
+    with daily_themes.before_like(cartoon):
+        like, created = CartoonLike.objects.get_or_create(
+            cartoon=cartoon, user=request.user
+        )
+        if not created:
+            like.delete()
+            liked = False
+        else:
+            liked = True
 
     return JsonResponse({'liked': liked, 'count': cartoon.likes.count()})
 
@@ -1567,6 +1581,7 @@ def _editor_context(request):
     local = request.META.get("runlocal")
     component = settings.BASE_DIR / "components/AnimateFX/web/animate-fx.js"
     return {
+        "daily_theme": daily_themes.current(),
         "page_theme": pref.effective_editor_theme if pref else "default",
         "editor_theme": (
             pref.editor_theme if pref and pref.scary_theme_allowed else None
@@ -1795,6 +1810,12 @@ def editor(request, pk=None):
                     return _editor_error(
                         request, cartoon, "Мульт изменился", 409)
                 cartoon.sound_paid = current.sound_paid
+                if (len(frames_data) < 10
+                        and daily_themes.active_entry(current)):
+                    return _editor_error(
+                        request, cartoon,
+                        "Для темы дня нужно не менее 10 кадров.", 400,
+                    )
             sound_entry = None
             if soundtrack is not None:
                 from .leaves import settle_sound, sound_error
@@ -2050,7 +2071,7 @@ def user_profile(request, username):
                 )
             )
 
-        paginator = Paginator(cartoon_list, 12)
+        paginator = Paginator(cartoon_list.select_related('daily_entry'), 12)
         cartoons = paginator.get_page(request.GET.get('page'))
         context.update({
             'cartoons': cartoons,
@@ -2064,7 +2085,7 @@ def user_profile(request, username):
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
         ).order_by('-likes__created_at')
-        paginator = Paginator(liked_list, 12)
+        paginator = Paginator(liked_list.select_related('daily_entry'), 12)
         context['cartoons'] = paginator.get_page(request.GET.get('page'))
 
     elif tab == 'favorites':
@@ -2073,7 +2094,7 @@ def user_profile(request, username):
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
         ).order_by('-favorited_by__created_at')
-        paginator = Paginator(fav_list, 12)
+        paginator = Paginator(fav_list.select_related('daily_entry'), 12)
         context['cartoons'] = paginator.get_page(request.GET.get('page'))
 
     return render(request, 'cartoons/user_profile.html', context)
@@ -2363,7 +2384,7 @@ def set_default_avatar(request, pk):
         site_settings.default_avatar_gif.delete(save=False)
     site_settings.default_avatar_gif.save(
         'default_avatar.gif', avatar_content, save=False)
-    site_settings.save()
+    site_settings.save(update_fields=["default_avatar_gif"])
 
     return JsonResponse({
         'ok': True,

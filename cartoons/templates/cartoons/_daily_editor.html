@@ -1,0 +1,18 @@
+<section class="daily-theme-panel border rounded p-3 mb-3">
+    {% if daily_theme %}
+    <p class="mb-1">Не знаете, что нарисовать? Тема дня:</p>
+    <h2 class="h4 mb-2"><a href="{% url 'daily_detail' daily_theme.pk %}">{{ daily_theme.title }}</a></h2>
+    {% include "cartoons/_daily_rules.html" %}
+    <p class="mb-2">Призовой фонд: <strong>{{ daily_theme.fund }}</strong> листиков.
+        {% if user.is_authenticated %}<a href="{% url 'daily_boost' daily_theme.pk %}">Повысить</a>{% endif %}
+    </p>
+    <p class="small mb-2">Опубликуйте мульт сегодня и отправьте его на тему дня со страницы мульта. Голосование продолжается до конца завтрашнего дня.</p>
+    {% else %}
+    <p class="mb-2">Сегодня темы дня нет.</p>
+    {% endif %}
+    <div class="small d-flex flex-wrap gap-2">
+        <a href="{% url 'daily_archive' %}">Все темы дня</a>
+        <a href="{% url 'daily_propose' %}">Предложить тему</a>
+        {% if user.is_authenticated %}<a href="{% url 'daily_pool' %}">{% if user.is_staff %}Пул тем{% else %}Мои предложения{% endif %}</a>{% endif %}
+    </div>
+</section>
