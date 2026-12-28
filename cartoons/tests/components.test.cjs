@@ -8,7 +8,7 @@ function resolveComponent(name) {
 }
 const editorPath=resolveComponent("AnimateFX");
 const playerPath=resolveComponent("Panetix");
-test("Animate FX and Panetix use identical codecs for 1.0",()=>{
+test("Animate FX and Panetix use identical codecs for 1.2",()=>{
     assert.deepEqual(fs.readFileSync(editorPath),fs.readFileSync(playerPath));
 });
 test("Panetix plays the file created by Animate FX", async()=>{
@@ -16,11 +16,11 @@ test("Panetix plays the file created by Animate FX", async()=>{
     const blob=editor.fromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
     const source={title:"Мульт",description:"Тест",tags:["a"],fps:15,width:1,height:1,
         frame_backgrounds:["#000000","#ffffff"]};
-    const editorInfo={name:"Test editor",version:"1.0.3"};
+    const editorInfo={name:"Test editor",version:"1.2.0"};
     const file=await editor.exportFile(source,[blob,blob],editorInfo);
-    const result=await player.importFile(file,"1.0.5");
+    const result=await player.importFile(file,"1.2.0");
     assert.deepEqual(result.metadata.editor,editorInfo);
-    assert.equal(result.metadata.format_version,"1.0");
+    assert.equal(result.metadata.format_version,"1.2");
     for(const key of Object.keys(source)) assert.deepEqual(result.metadata[key],source[key]);
     assert.equal(result.frames.length,2);
     assert.deepEqual(Buffer.from(await result.frames[1].arrayBuffer()),Buffer.from(await blob.arrayBuffer()));

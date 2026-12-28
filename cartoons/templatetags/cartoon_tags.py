@@ -18,7 +18,7 @@ register = template.Library()
 
 @register.simple_tag(takes_context=True)
 def legacy_afx(context):
-    """Temporary bridge for the immutable v1.0.2 standalone markup."""
+    """Use the v1.0.2 standalone markup when that release is pinned."""
     request = context["request"]
     html = (
         settings.BASE_DIR / "components/AnimateFX/web/index.html"
@@ -89,7 +89,7 @@ def legacy_afx(context):
 
 @register.simple_tag(takes_context=True)
 def legacy_px(context):
-    """Reuse the locked 1.0.4 UI until a release with PX API is pinned."""
+    """Use the v1.0.4 UI when that release is pinned."""
     html = (
         settings.BASE_DIR / "components/Panetix/web/index.html"
     ).read_text(encoding="utf-8")

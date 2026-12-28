@@ -17,7 +17,7 @@ from PIL import GifImagePlugin, Image, UnidentifiedImageError
 
 from .utils import FRAME_PREFIX, MAX_FRAME_SIZE
 
-FORMAT_VERSION = "1.0"
+SUPPORTED_FORMATS = ("1.0", "1.1", "1.2")
 EXTENSIONS = (".ppaaaaa",)
 DOWNLOAD_EXTENSIONS = (*EXTENSIONS, ".gif")
 MAX_ARCHIVE = 256 * 1024 * 1024
@@ -39,7 +39,8 @@ def pinned_editor_version():
         raise ExportError(
             "Не удалось определить закреплённую версию AnimateFX."
         ) from exc
-    pattern = rf"v{re.escape(FORMAT_VERSION)}\.(0|[1-9][0-9]{{0,15}})"
+    formats = "|".join(re.escape(part) for part in SUPPORTED_FORMATS)
+    pattern = rf"v(?:{formats})\.(0|[1-9][0-9]{{0,15}})"
     match = re.fullmatch(pattern, tag) if isinstance(tag, str) else None
     if not match or int(match[1]) > 2**53 - 1:
         raise ExportError(

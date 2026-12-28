@@ -24,19 +24,25 @@ class FormatMatrix(TestCase):
         with TemporaryDirectory() as work, self.settings(MEDIA_ROOT=work):
             user = User.objects.create_user("matrix")
             self.client.force_login(user)
-            item = Cartoon.objects.create(author=user, title="<b>matrix</b>", fps=12,
-                                          frames_data=[PNG_FRAME] * 2,
-                                          frame_backgrounds=["#000000", "#ffffff"])
+            item = Cartoon.objects.create(
+                author=user, title="<b>matrix</b>", fps=12,
+                frames_data=[PNG_FRAME] * 2,
+                frame_backgrounds=["#000000", "#ffffff"])
             archives = {}
             for ext in EXTENSIONS:
-                response = self.client.post(reverse("download_cartoon", args=[item.pk]), {"extension": ext})
+                response = self.client.post(
+                    reverse("download_cartoon", args=[item.pk]),
+                    {"extension": ext})
                 try:
                     self.assertEqual(response.status_code, 200)
-                    archives[ext] = base64.b64encode(b"".join(response.streaming_content)).decode()
+                    archives[ext] = base64.b64encode(
+                        b"".join(response.streaming_content)).decode()
                 finally:
                     response.close()
-            result = subprocess.run(["node", "-e", MATRIX, *map(str, paths)],
-                                    input=json.dumps(archives), text=True, capture_output=True, timeout=60)
+            result = subprocess.run(
+                ["node", "-e", MATRIX, *map(str, paths)],
+                input=json.dumps(archives), text=True,
+                capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
@@ -44,24 +50,28 @@ MATRIX = """
 const assert = require("node:assert/strict");
 const codecs = process.argv.slice(1).map(path => require(path));
 const files = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const bytes = async frames => Promise.all(frames.map(async f => Buffer.from(await f.arrayBuffer())));
+const bytes = async frames => Promise.all(
+    frames.map(async f => Buffer.from(await f.arrayBuffer())));
 (async () => {
-    const site = Object.values(files).map(b => new Blob([Buffer.from(b, "base64")]));
+    const site = Object.values(files).map(
+        b => new Blob([Buffer.from(b, "base64")]));
     const {metadata,frames} = await codecs[0].importFile(site[0]);
     const original = await bytes(frames);
     for (const editor of [codecs[0], codecs[2]]) {
         for (const ext of editor.EXTENSIONS) {
             assert(editor.downloadName("matrix", ext).endsWith(ext));
-            site.push(await editor.exportFile(metadata, frames, metadata.editor));
+            site.push(await editor.exportFile(
+                metadata, frames, metadata.editor));
         }
     }
     for (const reader of codecs) {
         for (const file of site) {
             const result = await reader.importFile(file);
-            assert.equal(result.metadata.format_version, "1.0");
+            assert.equal(result.metadata.format_version, "1.2");
             assert.equal(result.metadata.title, "<b>matrix</b>");
             assert.equal(result.metadata.fps, 12);
-            assert.deepEqual(result.metadata.frame_backgrounds, ["#000000", "#ffffff"]);
+            assert.deepEqual(
+                result.metadata.frame_backgrounds, ["#000000", "#ffffff"]);
             assert.deepEqual(await bytes(result.frames), original);
         }
     }

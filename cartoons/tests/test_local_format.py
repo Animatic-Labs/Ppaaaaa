@@ -29,12 +29,14 @@ class ExportVersionTests(SimpleTestCase):
             lock = Path(root) / "components.json"
             with self.assertRaises(ExportError):
                 pinned_editor_version()
-            for tag in ("v1.0.0", "v1.0.72", "v1.1.0", "v2.0.0", "1.0.1",
-                        "v1.0", "v1.0.01", "v1.0.9007199254740992", None):
+            for tag in ("v1.0.0", "v1.0.72", "v1.1.0", "v1.1.5",
+                        "v1.2.0", "v1.2.72", "v2.0.0", "1.2.1",
+                        "v1.2", "v1.2.01", "v1.2.9007199254740992", None):
                 lock.write_text(json.dumps(
                     {"components": {"AnimateFX": {"tag": tag}}}))
                 with self.subTest(tag=tag):
-                    if tag in ("v1.0.0", "v1.0.72"):
+                    if tag in ("v1.0.0", "v1.0.72", "v1.1.0", "v1.1.5",
+                               "v1.2.0", "v1.2.72"):
                         self.assertEqual(pinned_editor_version(), tag[1:])
                     else:
                         with self.assertRaises(ExportError):
@@ -226,7 +228,7 @@ class LocalFormatTests(TestCase):
                 self.assertEqual(
                     z.namelist(), ['metadata.json', 'frames/000001.png'])
                 metadata = json.loads(z.read('metadata.json'))
-                self.assertEqual(metadata['format_version'], '1.0')
+                self.assertEqual(metadata['format_version'], '1.2')
                 lock_path = settings.BASE_DIR / "components.json"
                 lock = json.loads(lock_path.read_text(encoding="utf-8"))
                 self.assertEqual(
@@ -311,7 +313,7 @@ const fs = require('node:fs');
 const codec = require(process.argv[1]);
 (async () => {
     const result = await codec.importFile(new Blob([fs.readFileSync(0)]));
-    assert.equal(result.metadata.format_version, '1.0');
+    assert.equal(result.metadata.format_version, '1.2');
     assert.equal(result.metadata.title, 'Local format');
     assert.equal(result.metadata.fps, 12);
     assert.deepEqual(

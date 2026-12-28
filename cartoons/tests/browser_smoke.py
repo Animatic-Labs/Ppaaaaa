@@ -62,24 +62,30 @@ def serve(folder):
             thread.join()
 
 
-def check_archive(path):
+def check_archive(path, modern):
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         meta = json.loads(archive.read("metadata.json"))
-        assert meta["format_version"] == "1.0"
+        assert meta["format_version"] == ("1.2" if modern else "1.0")
         assert meta["title"] == "Browser smoke"
         assert meta["fps"] == 10
         assert meta["frame_count"] == 2
         assert meta["frame_backgrounds"] == ["#000000", "#ffffff"]
         assert meta["tags"] == ["smoke", "test"]
         assert meta["description"] == "Local browser test"
-        assert archive.namelist() == [
-            "metadata.json",
-            "frames/000001.png",
-            "frames/000002.png",
-        ]
-        for name in archive.namelist()[1:]:
-            assert archive.read(name).startswith(b"\x89PNG\r\n\x1a\n")
+        names = archive.namelist()
+        assert names[0] == "metadata.json"
+        assert len(names) == 3, names
+        for index, name in enumerate(names[1:], start=1):
+            assert name in (
+                f"frames/{index:06d}.png",
+                f"frames/{index:06d}.webp",
+            ), name
+            raw = archive.read(name)
+            if name.endswith(".png"):
+                assert raw.startswith(b"\x89PNG\r\n\x1a\n"), name
+            else:
+                assert raw[:4] == b"RIFF" and raw[8:12] == b"WEBP", name
 
 
 def draw_stroke(page):
@@ -159,7 +165,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.5",
+                "1.8",
             )
             editor.locator("#bg-toggle").click()
         draw_stroke(editor)
@@ -171,11 +177,14 @@ def run_smoke(channel, working=False, offline=False):
         extensions = [".ppaaaaa", ".2p5a"]
         if modern:
             extensions = [".ppaaaaa", ".gif"]
+        if modern:
+            editor.locator("#modal-fps").fill("10")
         for ext in extensions:
             editor.locator("#save-btn").click()
             expect(editor.locator("#saveModal")).to_be_visible()
             editor.locator("#modal-title").fill("Browser smoke")
-            editor.locator("#modal-fps").fill("10")
+            if not modern:
+                editor.locator("#modal-fps").fill("10")
             editor.locator("#modal-tags").fill("smoke, test")
             editor.locator("#modal-description").fill("Local browser test")
             if not files:
@@ -186,7 +195,9 @@ def run_smoke(channel, working=False, offline=False):
             with editor.expect_download(timeout=60_000) as download_info:
                 editor.locator("#export-file").click()
             download = download_info.value
-            assert download.suggested_filename == "Browser smoke" + ext
+            assert download.suggested_filename == "Browser smoke" + ext, (
+                download.suggested_filename
+            )
             target = Path(work) / download.suggested_filename
             download.save_as(target)
             if ext == ".gif":
@@ -197,7 +208,7 @@ def run_smoke(channel, working=False, offline=False):
                     gif.seek(1)
                     gif.load()
             else:
-                check_archive(target)
+                check_archive(target, modern)
             files.append(target)
             expect(editor.locator("#saveModal")).to_be_hidden()
         print("PASS: real canvas drawing and download extensions", flush=True)
@@ -248,7 +259,7 @@ def run_smoke(channel, working=False, offline=False):
         player.goto(player_url)
         if modern:
             expect(player.locator("panetix-player")).to_have_js_property(
-                "apiVersion", "1.2"
+                "apiVersion", "1.3"
             )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
