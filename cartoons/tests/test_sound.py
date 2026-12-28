@@ -77,5 +77,35 @@ class SoundTests(test_frame_uploads.TestCase):
             self.assertEqual(result.status_code, 200)
             expected = 0 if "audio" in value else 5000
             self.assertEqual(balance(self.user), expected)
+        history = self.client.get("/leaves/treasury/")
+        profile = reverse("user_profile", args=[self.user.username])
+        detail = reverse("detail", args=[self.item.pk])
+        self.assertContains(history, f'href="{detail}"', count=3)
+        wallet = self.client.get("/leaves/")
+        self.assertContains(wallet, f'href="{detail}"', count=3)
+        self.assertContains(wallet, "Оплата озвучки", count=2)
+        self.assertContains(wallet, "Возврат за озвучку", count=1)
+        self.client.logout()
+        history = self.client.get("/leaves/treasury/")
+        self.assertContains(history, f'href="{profile}"', count=3)
+        self.assertContains(history, f'href="{detail}"', count=3)
         self.item.delete()
         self.assertEqual(balance(self.user), 5000)
+        history = self.client.get("/leaves/treasury/")
+        self.assertNotContains(history, f'href="{detail}"')
+        self.assertContains(history, f'href="{profile}"', count=4)
+        self.assertContains(history, "<span>new</span>", count=4)
+        self.assertContains(history, "Оплата озвучки", count=2)
+        self.assertContains(history, "Возврат за озвучку", count=2)
+        self.assertContains(
+            history, '<strong class="text-success-emphasis">+5000</strong>',
+            count=3,
+        )
+        self.assertContains(
+            history, '<strong class="text-danger-emphasis">-5000</strong>',
+            count=4,
+        )
+        self.client.force_login(self.user)
+        wallet = self.client.get("/leaves/")
+        self.assertNotContains(wallet, f'href="{detail}"')
+        self.assertContains(wallet, "<span>new</span>", count=4)

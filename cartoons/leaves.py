@@ -39,22 +39,33 @@ def transfer(user, amount, kind, reason, **fields):
     User.objects.select_for_update().get(pk=user.pk)
     if amount < 0 and balance(user) + amount < 0:
         return False
-    LeafEntry.objects.create(
+    return LeafEntry.objects.create(
         owner=user, amount=amount, kind=kind, reason=reason, **fields)
-    return True
+
+
+def sound_error(user):
+    if not user.is_authenticated:
+        return ("Войдите, чтобы опубликовать мульт с озвучкой "
+                f"за {PRICE} листиков.")
+    return ("Недостаточно листиков. Для публикации с озвучкой "
+            f"нужно {PRICE} листиков.")
 
 
 def settle_sound(item, sound):
     if sound and not item.sound:
-        if not item.author_id or not transfer(
-                item.author, -PRICE, "sound", "Озвучка " + item.title):
+        if not item.author_id:
             return False
-        item.sound_paid = True
+        charge = transfer(
+            item.author, -PRICE, "sound", "Озвучка " + item.title)
+        if charge:
+            item.sound_paid = True
+        return charge
     elif not sound and item.sound_paid:
-        if item.author_id:
-            transfer(item.author, PRICE, "refund", "Возврат за " + item.title)
         item.sound_paid = False
-    return True
+        if item.author_id:
+            return transfer(
+                item.author, PRICE, "refund", "Возврат за " + item.title)
+    return None
 
 
 @never_cache
@@ -70,7 +81,9 @@ def treasury(request):
             key = str(uuid.UUID(form.get("key", "")))
             if not 0 < abs(amount) <= 10**12 or not 1 <= len(reason) <= 200:
                 raise ValueError
-            fields = dict(actor=request.user.username, key=key)
+            fields = dict(
+                actor=request.user.username, actor_user=request.user, key=key,
+            )
             if form.get("action") == "issue" and not name:
                 LeafEntry.objects.create(
                     kind="issue", amount=amount, reason=reason, **fields)
@@ -88,10 +101,16 @@ def treasury(request):
     issued = entries.filter(kind="issue").aggregate(n=Sum("amount"))["n"] or 0
     held = entries.filter(owner__isnull=False).aggregate(
         n=Sum("amount"))["n"] or 0
-    public = entries.filter(kind__in=["issue", "award"])
+    entries = entries.select_related(
+        "owner__preference", "actor_user", "cartoon",
+    ).only(
+        "kind", "created", "amount", "actor", "recipient", "reason",
+        "actor_user__username",
+        "owner__username", "owner__preference", "cartoon__title",
+    )
     return render(request, "leaves.html", {
         "public": True, "issued": issued, "held": held, "cash": issued - held,
-        "key": uuid.uuid4(), "page": history(request, public),
+        "key": uuid.uuid4(), "page": history(request, entries),
     })
 
 
@@ -114,8 +133,15 @@ def discord_ready():
 @never_cache
 @login_required
 def wallet(request):
+    entries = LeafEntry.objects.filter(owner=request.user).select_related(
+        "cartoon", "owner", "actor_user",
+    ).only(
+        "kind", "created", "amount", "actor", "recipient", "reason",
+        "actor_user__username",
+        "owner__username", "cartoon__title",
+    )
     return render(request, "leaves.html", {
-        "page": history(request, LeafEntry.objects.filter(owner=request.user)),
+        "page": history(request, entries),
         "payments": payments() and (
             os.getenv("LEAF_PAY") == "live" or request.user.is_superuser),
         "test_mode": os.getenv("LEAF_PAY") == "test",

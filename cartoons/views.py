@@ -1795,13 +1795,14 @@ def editor(request, pk=None):
                     return _editor_error(
                         request, cartoon, "Мульт изменился", 409)
                 cartoon.sound_paid = current.sound_paid
+            sound_entry = None
             if soundtrack is not None:
-                from .leaves import settle_sound
-                if not settle_sound(cartoon, soundtrack[0]):
+                from .leaves import settle_sound, sound_error
+                sound_entry = settle_sound(cartoon, soundtrack[0])
+                if sound_entry is False:
                     return _editor_error(
                         request, cartoon,
-                        "Для публикации с озвучкой нужно 5000 листиков. "
-                        "Войдите и проверьте кошелёк.", 402)
+                        sound_error(request.user), 402)
             if batch:
                 locked.delete()
             cartoon.preview.save(
@@ -1810,6 +1811,9 @@ def editor(request, pk=None):
             if soundtrack is not None:
                 cartoon.sound = soundtrack[0]
             cartoon.save()
+            if sound_entry:
+                sound_entry.cartoon = cartoon
+                sound_entry.save(update_fields=["cartoon"])
             if soundtrack is not None:
                 sound.store(cartoon, soundtrack[1])
             saved = Cartoon.objects.get(pk=cartoon.pk)
@@ -1852,6 +1856,7 @@ def editor(request, pk=None):
                 result["verified_frames"] = len(frames_data)
                 if request.user.is_authenticated:
                     result["revision"] = saved.updated_at.isoformat()
+                    result["publishedSound"] = bool(saved.sound)
                     result["edit_url"] = reverse(
                         "editor_edit", args=[saved.pk],
                     )
@@ -1880,6 +1885,7 @@ def _render_editor(
             "continuation": context.get("continuation_of"),
             # Only edits may reuse the original frame rows on publication.
             "revision": cartoon.updated_at.isoformat() if cartoon else "",
+            "publishedSound": bool(cartoon and cartoon.sound),
             "source": (
                 _frame_source(origin) if origin and origin.frame_count
                 else None

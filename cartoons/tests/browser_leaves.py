@@ -32,6 +32,11 @@ class LeafBrowser(StaticLiveServerTestCase):
             page.get_by_role("button", name="Изменить объём выпуска").click()
             page.get_by_text("Начальный выпуск").wait_for()
             self.assertIn("7500", page.locator("h1").inner_text())
+            icon = page.locator('strong + img[alt="листиков"]')
+            self.assertTrue(icon.evaluate("""img => img.naturalWidth > 0 &&
+                img.src === document.querySelector('img[alt="Листики"]').src &&
+                img.getBoundingClientRect().left >=
+                img.previousElementSibling.getBoundingClientRect().right"""))
             page.set_viewport_size({"width": 375, "height": 780})
             self.assertTrue(page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"))

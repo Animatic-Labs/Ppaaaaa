@@ -594,6 +594,12 @@ class UploadedPNG(models.Model):
 
 
 class LeafEntry(models.Model):
+    actor_user = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    cartoon = models.ForeignKey(
+        Cartoon, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
     created = models.DateTimeField(auto_now_add=True)
     owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     amount = models.BigIntegerField()
@@ -602,6 +608,28 @@ class LeafEntry(models.Model):
     recipient = models.CharField(max_length=150, blank=True)
     reason = models.CharField(max_length=200)
     key = models.CharField(max_length=100, unique=True, default=uuid.uuid4)
+
+    @property
+    def sound_title(self):
+        prefix = {"sound": "Озвучка ", "refund": "Возврат за "}.get(self.kind)
+        if prefix and self.reason.startswith(prefix):
+            return self.reason[len(prefix):]
+        return ""
+
+    @property
+    def treasury_amount(self):
+        return self.amount if self.kind == "issue" else -self.amount
+
+    @property
+    def treasury_reason(self):
+        if self.kind in ("issue", "award"):
+            return self.reason
+        return {
+            "sound": "Оплата озвучки",
+            "refund": "Возврат за озвучку",
+            "buy": "Покупка листиков",
+            "fan": "Начисление за подписку",
+        }.get(self.kind, "Операция с листиками")
 
 
 class LeafOrder(models.Model):

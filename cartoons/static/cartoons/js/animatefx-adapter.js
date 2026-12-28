@@ -141,14 +141,18 @@
         return new Blob([data],{type:"audio/wav"});
     }
 
+    let publishedSound = config.publishedSound === true;
+    let soundError = "";
     const transport = {
-        begin({signal}) {
+        async begin({signal}) {
             if (blocked) throw new Error(blocked);
             publication.textContent = "";
             destination = null;
             const data = new FormData();
             data.set("action","begin");
-            return post(mount.dataset.uploadUrl, data, signal);
+            const reply = await post(mount.dataset.uploadUrl, data, signal);
+            soundError = reply.soundError;
+            return reply;
         },
         part({batch,index,image,signal}) {
             const data = new FormData();
@@ -176,8 +180,13 @@
             }
             if (["1.1","1.2"].includes(editor.formatVersion)) {
                 const sound=metadata.sound;
-                if (sound && !window.confirm("Публикация с озвучкой стоит 5000 листиков. Если озвучка уже есть, замена бесплатна. Продолжить?")) {
-                    throw Error("Публикация отменена");
+                if (sound && !publishedSound) {
+                    const message = soundError || (!window.confirm("Списать 5000 листиков за озвучку и опубликовать мульт?")
+                        ? "Публикация отменена. Листики не списаны." : "");
+                    if (message) {
+                        publication.textContent = message;
+                        throw Object.assign(new Error(message), {publicMessage:message});
+                    }
                 }
                 data.set("sound",JSON.stringify(sound ? {...sound,files:sound.files.length} : null));
                 let total=0;
@@ -211,10 +220,15 @@
                     blocked = "Эта версия редактора не поддерживает повторную правку без перезагрузки.";
                 endpoint = edit.href;
                 revision = reply.revision;
+                publishedSound = reply.publishedSound === true;
                 return result;
             } catch (error) {
                 if (error.status === 409)
                     recovery("Мульт изменился. Сравните изменения с актуальной версией.", endpoint, "SOURCE_CHANGED");
+                if (error.status === 402) {
+                    error.publicMessage = error.message;
+                    throw error;
+                }
                 if ([400,413,429].includes(error.status)) throw error;
                 recovery("Сайт не подтвердил публикацию. Повторная отправка остановлена. Проверьте профиль.",
                     revision ? endpoint : destination?.href);

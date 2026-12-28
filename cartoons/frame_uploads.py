@@ -34,7 +34,9 @@ def active(request):
         key = uuid.UUID(request.POST.get("batch", ""))
     except ValueError:
         raise ValueError("Неверный номер загрузки") from None
-    return FrameUpload.objects.filter(pk=key, owner=owner(request), created_at__gte=cutoff())
+    return FrameUpload.objects.filter(
+        pk=key, owner=owner(request), created_at__gte=cutoff()
+    )
 
 
 def data_url(raw):
@@ -49,7 +51,13 @@ def stage(request):
             return JsonResponse({"error": limited}, status=429)
         FrameUpload.objects.filter(created_at__lt=cutoff()).delete()
         batch = FrameUpload.objects.create(owner=owner(request))
-        return JsonResponse({"batch": str(batch.pk)})
+        from .leaves import PRICE, balance, sound_error
+        user = request.user
+        can_pay = user.is_authenticated and balance(user) >= PRICE
+        return JsonResponse({
+            "batch": str(batch.pk),
+            "soundError": "" if can_pay else sound_error(user),
+        })
 
     try:
         query = active(request)
@@ -62,7 +70,9 @@ def stage(request):
     if file.size > limit():
         return JsonResponse({"error": "Кадр слишком большой"}, status=413)
     if not query.exists():
-        return JsonResponse({"error": "Загрузка недоступна или истекла"}, status=404)
+        return JsonResponse(
+            {"error": "Загрузка недоступна или истекла"}, status=404
+        )
     raw = file.read()
     error = validate_frames([data_url(raw)])
     if error:
@@ -74,10 +84,14 @@ def stage(request):
         prior = batch.parts.filter(position=index).first()
         if prior:
             if prior.png != raw:
-                return JsonResponse({"error": "Конфликт данных кадра"}, status=409)
+                return JsonResponse(
+                    {"error": "Конфликт данных кадра"}, status=409
+                )
         else:
             if batch.total_bytes + len(raw) > limit():
-                return JsonResponse({"error": "Мульт слишком большой"}, status=413)
+                return JsonResponse(
+                    {"error": "Мульт слишком большой"}, status=413
+                )
             UploadedPNG.objects.create(upload=batch, position=index, png=raw)
             batch.total_bytes += len(raw)
             batch.save(update_fields=["total_bytes"])
@@ -97,7 +111,10 @@ def assemble(request, cartoon):
     if not batch:
         raise ValueError("Загрузка недоступна или истекла")
     old = cartoon.frames_data if cartoon else []
-    new = {part.position: data_url(part.png) for part in batch.parts.iterator(chunk_size=4)}
+    new = {
+        part.position: data_url(part.png)
+        for part in batch.parts.iterator(chunk_size=4)
+    }
     result = []
     size = 0
     for ref in plan:

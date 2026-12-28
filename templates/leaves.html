@@ -18,7 +18,7 @@
 <button class="btn btn-outline-secondary" name="action" value="award">Выдать пользователю или забрать в казну</button>
 </form>
 {% endif %}
-<h2>Выпуск, призы и изъятия</h2>
+<h2>История казны</h2>
 {% else %}
 <p>Озвучка мульта стоит 5000 листиков. Замена бесплатна. При удалении оплаченной озвучки или мульта листики вернутся.</p>
 <h2>Купить листики</h2>
@@ -40,8 +40,37 @@
 {% endif %}
 {% for entry in page %}
 <div class="border-top py-2 d-flex gap-3"><div class="flex-grow-1 text-break"><small>{{ entry.created|date:"d.m.Y H:i" }}</small><br>
-{% if entry.actor %}{{ entry.actor }} · {% if entry.recipient %}Счёт {{ entry.recipient }}{% else %}Выпуск{% endif %}<br>{% endif %}{{ entry.reason }}</div>
-<strong>{% if entry.amount > 0 %}+{% endif %}{{ entry.amount }}</strong></div>
+{% if entry.actor %}
+    {% if entry.actor_user_id %}
+        <a href="{{ entry.actor_user|profile_url }}">{{ entry.actor }}</a>
+    {% else %}{{ entry.actor }}{% endif %}
+    ·
+    {% if entry.recipient %}
+        Счёт
+        {% if entry.owner_id %}
+            <a href="{{ entry.owner|profile_url }}">{{ entry.recipient }}</a>
+        {% else %}{{ entry.recipient }}{% endif %}
+    {% else %}Выпуск{% endif %}<br>
+{% endif %}
+{% if entry.kind == "sound" or entry.kind == "refund" %}
+    {{ entry.treasury_reason }}
+    {% if public %}
+    <br>
+    {% if entry.owner %}
+        <a href="{{ entry.owner|profile_url }}">{% decorated_name entry.owner %}</a>
+    {% else %}Удалённый пользователь{% endif %}
+    {% endif %}
+    ·
+    {% if entry.cartoon_id %}
+        <a href="{% url 'detail' entry.cartoon_id %}">{{ entry.cartoon.title }}</a>
+    {% else %}<span>{{ entry.sound_title|default:"Мульт недоступен" }}</span>{% endif %}
+{% elif public %}{{ entry.treasury_reason }}
+{% else %}{{ entry.reason }}{% endif %}</div>
+{% if public %}
+{% include "_leaf_amount.html" with amount=entry.treasury_amount only %}
+{% else %}
+{% include "_leaf_amount.html" with amount=entry.amount only %}
+{% endif %}</div>
 {% empty %}<p>Операций пока нет.</p>{% endfor %}
 {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Новее</a>{% endif %}
 {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Старее</a>{% endif %}
