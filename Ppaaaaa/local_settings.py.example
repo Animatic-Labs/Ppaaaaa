@@ -17,7 +17,9 @@ DATABASES = {
 }
 
 # Свой случайный ключ для каждого сервера, никому не показывать. Сгенерировать:
-# python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
+# В python manage.py shell выполните две строки ниже.
+# from django.core.management.utils import get_random_secret_key
+# print(get_random_secret_key())
 SECRET_KEY = 'your-secret-key-here'
 
 STATIC_ROOT = os.path.join(BASE_DIR, 'static')
@@ -71,3 +73,23 @@ if not DEBUG:
     # HSTS: браузер сам ходит на сайт только по https. Начните с часа
     # (3600) и, если всё работает, поднимите до года (31536000).
     SECURE_HSTS_SECONDS = 3600
+
+# Бусти выдаёт роль. Сайт проверяет её при привязке и через sync_leaves.
+# LEAF_CLIENT = ""
+# LEAF_CLIENT_SECRET = ""
+# LEAF_BOT_TOKEN = ""
+# LEAF_GUILD = ""
+# LEAF_ROLES = ""
+# LEAF_CALLBACK = "https://ppaaaaa.ru/leaves/callback/"
+
+# Пустая строка отключает прямые покупки. См. docs/OPERATIONS.md.
+# LEAF_PAY = ""
+# LEAF_PROVIDER = "yookassa"
+# LEAF_SHOP = ""
+# LEAF_SECRET = ""
+# LEAF_RETURN = "https://ppaaaaa.ru/leaves/"
+# Только для отдельной тестовой базы с LEAF_PAY = "test".
+# LEAF_PROVIDER = "robokassa"
+# LEAF_ROBO_LOGIN = ""
+# LEAF_ROBO_PASS1 = ""
+# LEAF_ROBO_PASS2 = ""

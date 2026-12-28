@@ -17,6 +17,8 @@ class ShopPages(TestCase):
         self.assertContains(response, "феврале 2027 года")
         self.assertContains(response, "1000 листиков в месяц")
         self.assertContains(response, "cartoons/fan.png")
+        self.assertContains(response, "Привязывать Discord необязательно")
+        self.assertContains(response, "администратору на Бусти")
         self.assertNotContains(response, "Проверка роли Discord")
         self.assertNotContains(response, "пока недоступны")
 

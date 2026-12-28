@@ -10,6 +10,7 @@ from decimal import Decimal
 from urllib.parse import urlencode, urlsplit
 
 import requests
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -126,8 +127,13 @@ def history(request, entries):
         request.GET.get("page"))
 
 
+def config(name, default=None):
+    key = "LEAF_BOT_TOKEN" if name == "LEAF_BOT" else name
+    return getattr(settings, key, os.getenv(name, default))
+
+
 def provider():
-    return os.getenv("LEAF_PROVIDER", "yookassa")
+    return config("LEAF_PROVIDER", "yookassa")
 
 
 def payments():
@@ -139,13 +145,13 @@ def payments():
 
 
 def yoo_ready():
-    return all(os.getenv("LEAF_" + name) for name in (
-        "SHOP", "SECRET", "RETURN")) and os.getenv("LEAF_PAY") in (
+    return all(config("LEAF_" + name) for name in (
+        "SHOP", "SECRET", "RETURN")) and config("LEAF_PAY") in (
             "test", "live")
 
 
 def discord_ready():
-    return all(os.getenv("LEAF_" + name) for name in (
+    return all(config("LEAF_" + name) for name in (
         "CLIENT", "CLIENT_SECRET", "CALLBACK", "GUILD", "ROLES", "BOT"))
 
 
@@ -165,8 +171,8 @@ def wallet(request):
         "page": history(request, entries),
         "robo": provider() == "robokassa",
         "payments": payments() and (
-            os.getenv("LEAF_PAY") == "live" or request.user.is_superuser),
-        "test_mode": os.getenv("LEAF_PAY") == "test",
+            config("LEAF_PAY") == "live" or request.user.is_superuser),
+        "test_mode": config("LEAF_PAY") == "test",
         "discord": discord_ready(),
         "link": FanLink.objects.filter(owner=request.user).first(),
         "key": uuid.uuid4(),
@@ -176,7 +182,7 @@ def wallet(request):
 def payment_api(method, suffix="", **kwargs):
     response = requests.request(
         method, PAY + suffix, timeout=10, allow_redirects=False,
-        auth=(os.environ["LEAF_SHOP"], os.environ["LEAF_SECRET"]), **kwargs)
+        auth=(config("LEAF_SHOP"), config("LEAF_SECRET")), **kwargs)
     response.raise_for_status()
     return response.json()
 
@@ -190,7 +196,7 @@ def rubles(order):
 def buy(request):
     if ratelimit.hit(request, "leaf_api"):
         return HttpResponse(status=429)
-    if not payments() or (os.getenv("LEAF_PAY") == "test"
+    if not payments() or (config("LEAF_PAY") == "test"
                           and not request.user.is_superuser):
         return HttpResponseForbidden()
     try:
@@ -228,7 +234,7 @@ def buy(request):
 
 
 def return_url(order):
-    target = urlsplit(os.environ["LEAF_RETURN"])
+    target = urlsplit(config("LEAF_RETURN"))
     return target._replace(query=urlencode({"order": str(order.pk)}),
                            fragment="").geturl()
 
@@ -302,8 +308,8 @@ def check_order(order):
         return
     data = payment_api("GET", "/" + order.payment)
     if not (data["id"] == order.payment
-            and data["test"] is (os.environ["LEAF_PAY"] == "test")
-            and data["recipient"]["account_id"] == os.environ["LEAF_SHOP"]
+            and data["test"] is (config("LEAF_PAY") == "test")
+            and data["recipient"]["account_id"] == config("LEAF_SHOP")
             and data["metadata"]["order"] == str(order.pk)
             and data["amount"]["value"] == rubles(order)
             and data["amount"]["currency"] == "RUB"):
@@ -330,10 +336,10 @@ def credit_order(order):
 
 
 def robo_ready():
-    first = os.getenv("LEAF_ROBO_PASS1")
-    second = os.getenv("LEAF_ROBO_PASS2")
-    return bool(os.getenv("LEAF_PAY") == "test"
-                and os.getenv("LEAF_ROBO_LOGIN")
+    first = config("LEAF_ROBO_PASS1")
+    second = config("LEAF_ROBO_PASS2")
+    return bool(config("LEAF_PAY") == "test"
+                and config("LEAF_ROBO_LOGIN")
                 and first and second and first != second)
 
 
@@ -342,7 +348,7 @@ def signature(*fields):
 
 
 def robo_checkout(order):
-    login = os.environ["LEAF_ROBO_LOGIN"]
+    login = config("LEAF_ROBO_LOGIN")
     amount = rubles(order)
     invoice = str(secrets.randbelow(900000000) + 100000000)
     order.payment = "rk:test:" + invoice
@@ -355,7 +361,7 @@ def robo_checkout(order):
         "MerchantLogin": login, "OutSum": amount, "InvId": invoice,
         "IsTest": "1", "Description": f"Листики ({order.amount})",
         "SignatureValue": signature(
-            login, amount, invoice, os.environ["LEAF_ROBO_PASS1"]),
+            login, amount, invoice, config("LEAF_ROBO_PASS1")),
     })
     return redirect("https://auth.robokassa.ru/Merchant/Index.aspx?" + query)
 
@@ -376,7 +382,7 @@ def robo_order(data, password):
             and re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,12})?", amount)
             and re.fullmatch(r"[a-fA-F0-9]{64}", digest)
             and secrets.compare_digest(
-                signature(amount, invoice, os.environ[password]),
+                signature(amount, invoice, config(password)),
                 digest.lower())):
         return None
     order = LeafOrder.objects.filter(
@@ -420,15 +426,15 @@ def robo_fail(request):
 
 
 def check_fan(link):
-    guild = os.environ["LEAF_GUILD"]
+    guild = config("LEAF_GUILD")
     response = requests.get(
         f"{DISCORD}/guilds/{guild}/members/{link.discord}",
-        headers={"Authorization": "Bot " + os.environ["LEAF_BOT"]},
+        headers={"Authorization": "Bot " + config("LEAF_BOT")},
         timeout=10, allow_redirects=False)
     active = False
     if response.status_code != 404:
         response.raise_for_status()
-        roles = os.environ["LEAF_ROLES"].split(",")
+        roles = config("LEAF_ROLES").split(",")
         active = bool(set(roles).intersection(response.json()["roles"]))
     now = timezone.now()
     today = timezone.localdate(now)
@@ -462,8 +468,8 @@ def connect(request):
     state = secrets.token_urlsafe(32)
     request.session["leaf_state"] = [state, request.user.pk]
     return redirect("https://discord.com/oauth2/authorize?" + urlencode({
-        "client_id": os.environ["LEAF_CLIENT"], "scope": "identify",
-        "redirect_uri": os.environ["LEAF_CALLBACK"], "state": state,
+        "client_id": config("LEAF_CLIENT"), "scope": "identify",
+        "redirect_uri": config("LEAF_CALLBACK"), "state": state,
         "response_type": "code",
     }))
 
@@ -475,10 +481,10 @@ def callback(request):
         return HttpResponseForbidden()
     try:
         token = requests.post(DISCORD + "/oauth2/token", data={
-            "client_id": os.environ["LEAF_CLIENT"],
-            "client_secret": os.environ["LEAF_CLIENT_SECRET"],
+            "client_id": config("LEAF_CLIENT"),
+            "client_secret": config("LEAF_CLIENT_SECRET"),
             "grant_type": "authorization_code",
-            "redirect_uri": os.environ["LEAF_CALLBACK"],
+            "redirect_uri": config("LEAF_CALLBACK"),
             "code": request.GET["code"],
         }, timeout=10, allow_redirects=False)
         token.raise_for_status()

@@ -1,4 +1,3 @@
-import os
 from urllib.parse import urlsplit
 
 from django import template
@@ -18,7 +17,7 @@ def shop_details():
     data["email"] = "ppaaaaa@ppaaaaa.ru"
     data["ready"] = all(data.values())
     data["direct"] = (
-        os.getenv("LEAF_PAY") == "live" and leaves.payments())
+        leaves.config("LEAF_PAY") == "live" and leaves.payments())
     data["discord"] = leaves.discord_ready()
     link = getattr(settings, "LEAF_BOOSTY_PURCHASE_URL", "")
     if data["ready"] and link.startswith("https://boosty.to/ppaaaaa/"):
