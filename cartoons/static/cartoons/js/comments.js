@@ -41,7 +41,7 @@ window.initComments = function (config) {
                         a.className = "username-link";
                         a.href = user.url;
                         const label = document.createElement("span");
-                        if (user.badge) label.className = "pumpkin-user";
+                        if (user.badge) label.className = user.badge === "fan" ? "fan-user" : "pumpkin-user";
                         label.textContent = user.name;
                         a.append(label);
                         parts.push(n.data.slice(start, match.index), a);
@@ -87,7 +87,7 @@ window.initComments = function (config) {
                         button.type = "button";
                         button.className = "list-group-item list-group-item-action";
                         const nick = document.createElement("span");
-                        if (user.badge) nick.className = "pumpkin-user";
+                        if (user.badge) nick.className = user.badge === "fan" ? "fan-user" : "pumpkin-user";
                         nick.textContent = user.name;
                         button.append(nick, " @" + user.id);
                         button.onclick = () => {
@@ -213,7 +213,7 @@ window.initComments = function (config) {
         const relLevel       = Math.max(0, c.level - baseLevel);
         const likeColorClass = c.user_liked ? 'text-danger' : 'text-secondary';
         const authorHTML     = c.is_deleted ? '' : (c.author_url
-            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="pumpkin-user">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
+            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="' + (c.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
             : escapeHtml(c.author));
         const avatarImgHTML  = '<img src="' + escapeHtml(c.avatar_url) + '" class="user-avatar-sm" alt="" data-author-url="' + escapeHtml(c.author_url || '') + '">';
         const avatarLink     = c.avatar_link_url ? '<a href="' + escapeHtml(c.avatar_link_url) + '">' + avatarImgHTML + '</a>' : avatarImgHTML;

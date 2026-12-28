@@ -119,8 +119,10 @@ def _user_theme(user):
     return pref.effective_theme if pref else 'default'
 
 
-def _has_pumpkin_badge(user):
+def _profile_badge(user):
     pref = getattr(user, 'preference', None)
+    if pref and pref.has_fan_badge:
+        return "fan"
     return bool(pref and pref.has_pumpkin_badge)
 
 
@@ -1039,7 +1041,7 @@ def _serialize_comment(comment, request, current_level=0,
         'id': comment.id,
         'author': '' if comment.is_deleted else comment.display_author(),
         'author_badge': (not comment.is_deleted
-                         and _has_pumpkin_badge(comment.author)),
+                         and _profile_badge(comment.author)),
         'author_url': display_author_url,
         'avatar_url': display_avatar_url,
         'avatar_link_url': display_avatar_link_url,
@@ -1784,18 +1786,23 @@ def editor(request, pk=None):
                         request, cartoon,
                         "Загрузка завершена или истекла", 409,
                     )
-                if pk:
-                    original = (
-                        Cartoon.objects.select_for_update().filter(pk=pk)
-                        .first()
-                    )
-                    if (not original or original.author_id != request.user.pk
-                            or original.used_as_avatar.exists()
-                            or original.updated_at != cartoon.updated_at):
-                        return _editor_error(
-                            request, cartoon,
-                            "Мульт изменился. Проверьте текущую версию.", 409,
-                        )
+            if pk:
+                current = Cartoon.objects.select_for_update().filter(
+                    pk=pk, author=request.user,
+                ).first()
+                if (not current or current.used_as_avatar.exists()
+                        or current.updated_at != cartoon.updated_at):
+                    return _editor_error(
+                        request, cartoon, "Мульт изменился", 409)
+                cartoon.sound_paid = current.sound_paid
+            if soundtrack is not None:
+                from .leaves import settle_sound
+                if not settle_sound(cartoon, soundtrack[0]):
+                    return _editor_error(
+                        request, cartoon,
+                        "Для публикации с озвучкой нужно 5000 листиков. "
+                        "Войдите и проверьте кошелёк.", 402)
+            if batch:
                 locked.delete()
             cartoon.preview.save(
                 f"cartoon_{cartoon.pk or 'new'}.gif", gif_content, save=False,
@@ -2200,7 +2207,7 @@ def get_user_profile_comments(request, username):
         data.append({
             'id': c.id,
             'author': c.display_author(),
-            'author_badge': _has_pumpkin_badge(c.author),
+            'author_badge': _profile_badge(c.author),
             'author_url': author_url,
             'avatar_url': avatar_url,
             'avatar_link_url': avatar_link_url,
@@ -2510,7 +2517,7 @@ def blocklist_add(request):
         'ok': True,
         'username': target.username,
         'display_name': _display_name(target),
-        'author_badge': _has_pumpkin_badge(target),
+        'author_badge': _profile_badge(target),
         'profile_url': _profile_url(target),
         'block_url': reverse(
             'toggle_block_user', args=[target.username]),
@@ -2551,13 +2558,16 @@ def account_settings(request):
 def update_appearance(request):
     theme = request.POST.get('theme')
     badge = request.POST.get('badge')
-    if theme not in ('default', 'scary') or badge not in ('none', 'pumpkin'):
+    if theme not in ('default', 'scary') or badge not in (
+            'none', 'pumpkin', 'fan'):
         return HttpResponseForbidden('Недопустимый вариант оформления')
 
     UserPreference.objects.get_or_create(user=request.user)
     allowed = UserPreference.objects.filter(user=request.user)
     if theme == 'scary':
         allowed = allowed.filter(scary_theme_allowed=True)
+    if badge == "fan":
+        allowed = allowed.filter(fan_until__gt=timezone.now())
     if badge == 'pumpkin':
         allowed = allowed.filter(pumpkin_badge_allowed=True)
     # Проверка разрешений и запись - один UPDATE, без гонки с отзывом.
@@ -2586,7 +2596,8 @@ def manage_appearance(request, username):
     if theme == '0':
         changes['profile_theme'] = 'default'
         changes['editor_theme'] = 'site'
-    if badge == '0':
+    if badge == '0' and not UserPreference.objects.filter(
+            user=target, profile_badge="fan").exists():
         changes['profile_badge'] = 'none'
     UserPreference.objects.filter(user=target).update(**changes)
     logger.info('Appearance access updated by user %s for user %s: %s',

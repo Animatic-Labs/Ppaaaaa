@@ -125,7 +125,10 @@
                     <div class="form-text mb-3">Вид вашего профиля, мультов и редактора.</div>
                     <label class="form-label" for="profile-badge">Значок</label>
                     <select class="form-select" id="profile-badge" name="badge">
-                        <option value="none" {% if not appearance.has_pumpkin_badge %}selected{% endif %}>Без значка</option>
+                        <option value="none" {% if not appearance.has_pumpkin_badge and not appearance.has_fan_badge %}selected{% endif %}>Без значка</option>
+                        {% if appearance.fan_allowed %}
+                        <option value="fan" {% if appearance.has_fan_badge %}selected{% endif %}>Фанат</option>
+                        {% endif %}
                         {% if appearance.pumpkin_badge_allowed %}
                         <option value="pumpkin" {% if appearance.has_pumpkin_badge %}selected{% endif %}>Тыква</option>
                         {% endif %}
@@ -233,7 +236,7 @@
                     const li = document.createElement('li');
                     li.className = 'list-group-item d-flex justify-content-between align-items-center';
                     li.dataset.username = data.username;
-                    li.innerHTML = '<a href="' + data.profile_url + '">' + (data.author_badge ? '<span class="pumpkin-user">' + escapeHtml(data.display_name) + '</span>' : escapeHtml(data.display_name)) + '</a>' +
+                    li.innerHTML = '<a href="' + data.profile_url + '">' + (data.author_badge ? '<span class="' + (data.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(data.display_name) + '</span>' : escapeHtml(data.display_name)) + '</a>' +
                         '<button type="button" class="btn btn-sm btn-outline-secondary blocklist-remove-btn" ' +
                         'data-block-url="' + data.block_url + '">Убрать</button>';
                     list.appendChild(li);

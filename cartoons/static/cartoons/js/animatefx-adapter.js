@@ -176,6 +176,9 @@
             }
             if (["1.1","1.2"].includes(editor.formatVersion)) {
                 const sound=metadata.sound;
+                if (sound && !window.confirm("Публикация с озвучкой стоит 5000 листиков. Если озвучка уже есть, замена бесплатна. Продолжить?")) {
+                    throw Error("Публикация отменена");
+                }
                 data.set("sound",JSON.stringify(sound ? {...sound,files:sound.files.length} : null));
                 let total=0;
                 for (const file of sound?.files ?? []) {

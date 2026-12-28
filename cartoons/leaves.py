@@ -1,0 +1,288 @@
+import os
+import secrets
+import uuid
+from calendar import monthrange
+from datetime import timedelta
+from urllib.parse import urlencode
+
+import requests
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.http import (
+    HttpResponse, HttpResponseBadRequest, HttpResponseForbidden,
+)
+from django.shortcuts import redirect, render
+from django.urls import path
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
+
+from . import ratelimit
+from .models import FanLink, LeafEntry, LeafOrder, UserPreference
+
+PAY = "https://api.yookassa.ru/v3/payments"
+DISCORD = "https://discord.com/api/v10"
+PRICE = 5000
+
+
+def balance(user):
+    entries = LeafEntry.objects.filter(owner=user)
+    return entries.aggregate(total=Sum("amount"))["total"] or 0
+
+
+@transaction.atomic
+def transfer(user, amount, kind, reason, **fields):
+    User.objects.select_for_update().get(pk=user.pk)
+    if amount < 0 and balance(user) + amount < 0:
+        return False
+    LeafEntry.objects.create(
+        owner=user, amount=amount, kind=kind, reason=reason, **fields)
+    return True
+
+
+def settle_sound(item, sound):
+    if sound and not item.sound:
+        if not item.author_id or not transfer(
+                item.author, -PRICE, "sound", "Озвучка " + item.title):
+            return False
+        item.sound_paid = True
+    elif not sound and item.sound_paid:
+        if item.author_id:
+            transfer(item.author, PRICE, "refund", "Возврат за " + item.title)
+        item.sound_paid = False
+    return True
+
+
+@never_cache
+def treasury(request):
+    if request.method == "POST":
+        if not request.user.is_superuser:
+            return HttpResponseForbidden()
+        form = request.POST
+        reason = form.get("reason", "").strip()
+        name = form.get("recipient", "").strip()
+        try:
+            amount = int(form.get("amount", ""))
+            key = str(uuid.UUID(form.get("key", "")))
+            if not 0 < abs(amount) <= 10**12 or not 1 <= len(reason) <= 200:
+                raise ValueError
+            fields = dict(actor=request.user.username, key=key)
+            if form.get("action") == "issue" and not name:
+                LeafEntry.objects.create(
+                    kind="issue", amount=amount, reason=reason, **fields)
+            elif name and form.get("action") == "award":
+                user = User.objects.get(username=name)
+                if not transfer(user, amount, "award", reason,
+                                recipient=user.username, **fields):
+                    messages.error(request, "Недостаточно листиков")
+            else:
+                raise ValueError
+        except (ValueError, User.DoesNotExist, IntegrityError):
+            return HttpResponseBadRequest("Проверьте данные формы")
+        return redirect("treasury")
+    entries = LeafEntry.objects
+    issued = entries.filter(kind="issue").aggregate(n=Sum("amount"))["n"] or 0
+    held = entries.filter(owner__isnull=False).aggregate(
+        n=Sum("amount"))["n"] or 0
+    public = entries.filter(kind__in=["issue", "award"])
+    return render(request, "leaves.html", {
+        "public": True, "issued": issued, "held": held, "cash": issued - held,
+        "key": uuid.uuid4(), "page": history(request, public),
+    })
+
+
+def history(request, entries):
+    return Paginator(entries.order_by("-id"), 40).get_page(
+        request.GET.get("page"))
+
+
+def payments():
+    return all(os.getenv("LEAF_" + name) for name in (
+        "SHOP", "SECRET", "RETURN")) and os.getenv("LEAF_PAY") in (
+            "test", "live")
+
+
+def discord_ready():
+    return all(os.getenv("LEAF_" + name) for name in (
+        "CLIENT", "CLIENT_SECRET", "CALLBACK", "GUILD", "ROLES", "BOT"))
+
+
+@never_cache
+@login_required
+def wallet(request):
+    return render(request, "leaves.html", {
+        "page": history(request, LeafEntry.objects.filter(owner=request.user)),
+        "payments": payments() and (
+            os.getenv("LEAF_PAY") == "live" or request.user.is_superuser),
+        "test_mode": os.getenv("LEAF_PAY") == "test",
+        "discord": discord_ready(),
+        "link": FanLink.objects.filter(owner=request.user).first(),
+        "key": uuid.uuid4(),
+    })
+
+
+def payment_api(method, suffix="", **kwargs):
+    response = requests.request(
+        method, PAY + suffix, timeout=10, allow_redirects=False,
+        auth=(os.environ["LEAF_SHOP"], os.environ["LEAF_SECRET"]), **kwargs)
+    response.raise_for_status()
+    return response.json()
+
+
+def rubles(order):
+    return f"{order.amount // 100}.{order.amount % 100:02d}"
+
+
+@login_required
+@require_POST
+def buy(request):
+    if ratelimit.hit(request, "leaf_api"):
+        return HttpResponse(status=429)
+    if not payments() or (os.getenv("LEAF_PAY") == "test"
+                          and not request.user.is_superuser):
+        return HttpResponseForbidden()
+    try:
+        amount = int(request.POST.get("amount", ""))
+        key = uuid.UUID(request.POST.get("key", ""))
+        if not 1000 <= amount <= 10000000:
+            raise ValueError
+    except ValueError:
+        return HttpResponseBadRequest()
+    order, created = LeafOrder.objects.get_or_create(
+        pk=key, defaults={"owner": request.user, "amount": amount})
+    if not created:
+        return redirect("wallet")
+    try:
+        data = payment_api("POST", headers={"Idempotence-Key": str(key)},
+                           json={
+            "amount": {"value": rubles(order), "currency": "RUB"},
+            "capture": True, "description": f"Листики ({amount})",
+            "metadata": {"order": str(key)},
+            "confirmation": {"type": "redirect",
+                             "return_url": os.environ["LEAF_RETURN"]},
+        })
+        url = data["confirmation"]["confirmation_url"]
+        if not url.startswith("https://"):
+            raise ValueError
+        order.payment = str(uuid.UUID(data["id"]))
+        order.state = "pending"
+        order.save()
+        return redirect(url)
+    except (requests.RequestException, ValueError, KeyError):
+        messages.error(request, "Не удалось открыть оплату")
+        return redirect("wallet")
+
+
+def check_order(order):
+    data = payment_api("GET", "/" + order.payment)
+    if data["id"] != order.payment:
+        return
+    if data["status"] == "canceled":
+        LeafOrder.objects.filter(pk=order.pk, state="pending").update(
+            state="canceled")
+        return
+    if not (data["status"] == "succeeded" and data["paid"] is True
+            and data["test"] is (os.environ["LEAF_PAY"] == "test")
+            and data["recipient"]["account_id"] == os.environ["LEAF_SHOP"]
+            and data.get("refunded_amount", {}).get("value", "0.00") == "0.00"
+            and data["metadata"]["order"] == str(order.pk)
+            and data["amount"]["value"] == rubles(order)
+            and data["amount"]["currency"] == "RUB"):
+        return
+    with transaction.atomic():
+        changed = LeafOrder.objects.filter(
+            pk=order.pk, state="pending", owner__isnull=False,
+        ).update(state="paid")
+        if changed:
+            transfer(order.owner, order.amount, "buy", f"Заказ {order.pk}",
+                     key="pay-" + order.payment)
+
+
+def check_fan(link):
+    guild = os.environ["LEAF_GUILD"]
+    response = requests.get(
+        f"{DISCORD}/guilds/{guild}/members/{link.discord}",
+        headers={"Authorization": "Bot " + os.environ["LEAF_BOT"]},
+        timeout=10, allow_redirects=False)
+    active = False
+    if response.status_code != 404:
+        response.raise_for_status()
+        roles = os.environ["LEAF_ROLES"].split(",")
+        active = bool(set(roles).intersection(response.json()["roles"]))
+    now = timezone.now()
+    today = timezone.localdate(now)
+    with transaction.atomic():
+        link = FanLink.objects.select_for_update().get(pk=link.pk)
+        if not link.owner_id:
+            return
+        pref, _ = UserPreference.objects.get_or_create(user=link.owner)
+        pref.fan_until = now + timedelta(hours=2) if active else None
+        pref.save(update_fields=["fan_until"])
+        if not active:
+            return
+        if not link.started:
+            link.started = today
+        end = monthrange(today.year, today.month)[1]
+        due = today.replace(day=min(end, link.started.day))
+        if due <= today and (not link.last or link.last < due):
+            transfer(link.owner, 1000, "fan", "Подписка Фанат",
+                     key=f"fan-{link.pk}-{due}")
+            link.last = due
+        link.save()
+
+
+@login_required
+@require_POST
+def connect(request):
+    if ratelimit.hit(request, "leaf_api"):
+        return HttpResponse(status=429)
+    if not discord_ready():
+        return HttpResponseForbidden()
+    state = secrets.token_urlsafe(32)
+    request.session["leaf_state"] = [state, request.user.pk]
+    return redirect("https://discord.com/oauth2/authorize?" + urlencode({
+        "client_id": os.environ["LEAF_CLIENT"], "scope": "identify",
+        "redirect_uri": os.environ["LEAF_CALLBACK"], "state": state,
+        "response_type": "code",
+    }))
+
+
+@login_required
+def callback(request):
+    if not discord_ready() or request.session.pop("leaf_state", None) != [
+            request.GET.get("state"), request.user.pk]:
+        return HttpResponseForbidden()
+    try:
+        token = requests.post(DISCORD + "/oauth2/token", data={
+            "client_id": os.environ["LEAF_CLIENT"],
+            "client_secret": os.environ["LEAF_CLIENT_SECRET"],
+            "grant_type": "authorization_code",
+            "redirect_uri": os.environ["LEAF_CALLBACK"],
+            "code": request.GET["code"],
+        }, timeout=10, allow_redirects=False)
+        token.raise_for_status()
+        bearer = token.json()["access_token"]
+        me = requests.get(DISCORD + "/users/@me", headers={
+            "Authorization": "Bearer " + bearer,
+        }, timeout=10, allow_redirects=False)
+        me.raise_for_status()
+        identity = me.json()["id"]
+        link, _ = FanLink.objects.get_or_create(
+            owner=request.user, discord=identity)
+        check_fan(link)
+    except (IntegrityError, KeyError, ValueError, requests.RequestException):
+        messages.error(request, "Не удалось подтвердить привязку Discord")
+    return redirect("wallet")
+
+
+urlpatterns = [
+    path("", wallet, name="wallet"),
+    path("treasury/", treasury, name="treasury"),
+    path("buy/", buy, name="leaf_buy"),
+    path("connect/", connect, name="leaf_connect"),
+    path("callback/", callback, name="leaf_callback"),
+]

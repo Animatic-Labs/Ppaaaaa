@@ -18,61 +18,102 @@ register = template.Library()
 
 @register.simple_tag(takes_context=True)
 def legacy_afx(context):
-    """Temporary bridge for the verified, immutable v1.0.2 standalone markup."""
+    """Temporary bridge for the immutable v1.0.2 standalone markup."""
     request = context["request"]
-    html = (settings.BASE_DIR / "components/AnimateFX/web/index.html").read_text(encoding="utf-8")
+    html = (
+        settings.BASE_DIR / "components/AnimateFX/web/index.html"
+    ).read_text(encoding="utf-8")
     body = html.split("</header>", 1)[1].split("<script", 1)[0]
     if not request.user.is_authenticated:
-        start = body.rindex('<div class="tool-group">', 0, body.index('id="import-file"'))
+        start = body.rindex(
+            '<div class="tool-group">', 0, body.index('id="import-file"')
+        )
         body = body[:start] + body[body.index("</div>", start) + 6:]
     else:
-        body = body.replace(".ppaaaaa,.2p5a", ",".join(context["file_extensions"]))
+        body = body.replace(
+            ".ppaaaaa,.2p5a", ",".join(context["file_extensions"])
+        )
     if not request.user.is_authenticated or context.get("continuation_of"):
         start = body.index('<label for="file-extension"')
         body = body[:start] + body[body.index("</select>", start) + 9:]
-        start = body.index('<button type="button" class="btn btn-outline-light" id="export-file"')
+        start = body.index(
+            '<button type="button" class="btn btn-outline-light"'
+            ' id="export-file"'
+        )
         body = body[:start] + body[body.index("</button>", start) + 9:]
     scary = context["page_theme"] == "scary"
     if scary:
-        for before, after in zip(("#81d9ff", "#238b57", "#f9d487", "#be2949"),
-                                 ("#ff7518", "#6b2d8c", "#7fff00", "#8a0303")):
+        for before, after in zip(
+            ("#81d9ff", "#238b57", "#f9d487", "#be2949"),
+            ("#ff7518", "#6b2d8c", "#7fff00", "#8a0303"),
+        ):
             body = body.replace(before, after)
-        for title, color in zip(("Ледяной голубой", "Хвойный зелёный", "Золотой", "Клюквенный"),
-                                ("Оранжевый", "Фиолетовый", "Ядовито-зелёный", "Бордовый")):
+        for title, color in zip(
+            ("Ледяной голубой", "Хвойный зелёный", "Золотой", "Клюквенный"),
+            ("Оранжевый", "Фиолетовый", "Ядовито-зелёный", "Бордовый"),
+        ):
             body = body.replace(f'title="{title}"', f'title="{color}"')
     if context.get("initial_ink") == "#000000":
-        body = body.replace('data-color="#ffffff" style="background: #ffffff;" title="Белый"',
-                            'data-color="#000000" style="background: #000000;" title="Чёрный"')
+        body = body.replace(
+            'data-color="#ffffff" style="background: #ffffff;" title="Белый"',
+            'data-color="#000000" style="background: #000000;" title="Чёрный"',
+        )
     label = "Выпустить в ночь" if scary else "Подарить миру"
-    body = body.replace("Отмена</button>", 'Отмена</button><button type="button" '
-                        f'class="btn btn-primary" id="confirm-save">{label}</button>')
-    # Insert escaped data only after all transformations of trusted static HTML.
-    before, after = body.split('data-owner="local" data-project="standalone"', 1)
-    rest, keys = after.split('<p><strong>Горячие клавиши', 1)
-    info = render_to_string("cartoons/_editor_information.html", context.flatten(), request=request)
-    return format_html('{}data-owner="{}" data-project="{}/{}"{}{}<p><strong>Горячие клавиши{}',
-                       mark_safe(before), request.user.pk or "guest",
-                       getattr(context.get("cartoon"), "pk", "new"), context.get("continuation_of", 0),
-                       mark_safe(rest), mark_safe(info), mark_safe(keys))
+    body = body.replace(
+        "Отмена</button>",
+        'Отмена</button><button type="button" '
+        f'class="btn btn-primary" id="confirm-save">{label}</button>',
+    )
+    # Insert escaped data after processing trusted HTML.
+    before, after = body.split(
+        'data-owner="local" data-project="standalone"', 1
+    )
+    rest, keys = after.split("<p><strong>Горячие клавиши", 1)
+    info = render_to_string(
+        "cartoons/_editor_information.html",
+        context.flatten(),
+        request=request,
+    )
+    return format_html(
+        '{}data-owner="{}" data-project="{}/{}"{}{}<p>'
+        '<strong>Горячие клавиши{}',
+        mark_safe(before),
+        request.user.pk or "guest",
+        getattr(context.get("cartoon"), "pk", "new"),
+        context.get("continuation_of", 0),
+        mark_safe(rest),
+        mark_safe(info),
+        mark_safe(keys),
+    )
 
 
 @register.simple_tag(takes_context=True)
 def legacy_px(context):
     """Reuse the locked 1.0.4 UI until a release with PX API is pinned."""
-    html = (settings.BASE_DIR / "components/Panetix/web/index.html").read_text(encoding="utf-8")
-    # Only literal markup from the verified release is trusted. No template evaluation.
-    main = html.split('<main class="panetix-player">', 1)[1].split("</main>", 1)[0]
+    html = (
+        settings.BASE_DIR / "components/Panetix/web/index.html"
+    ).read_text(encoding="utf-8")
+    # Only literal markup from the verified release is trusted.
+    main = html.split('<main class="panetix-player">', 1)[1].split(
+        "</main>", 1
+    )[0]
     if not context.get("frame_count"):
         extensions = context["file_extensions"]
         main = main.replace(".ppaaaaa / .2p5a", " / ".join(extensions))
         main = main.replace(".ppaaaaa,.2p5a", ",".join(extensions))
-        return format_html('<main class="panetix-player">{}</main>', mark_safe(main))
-    card = main[main.index('<div class="card '):main.index('<h2 ')]
+        return format_html(
+            '<main class="panetix-player">{}</main>', mark_safe(main)
+        )
+    card = main[main.index('<div class="card '):main.index("<h2 ")]
     before, after = card.split('<div class="panetix-stage">', 1)
     return format_html(
-        '{}<div class="panetix-stage" data-url="{}" data-count="{}" data-version="{}" data-fps="{}">{}',
-        mark_safe(before), reverse("cartoon_frame", args=[context["cartoon"].pk]),
-        str(context["frame_count"]), context["frame_version"], str(context["cartoon"].fps),
+        '{}<div class="panetix-stage" data-url="{}" data-count="{}"'
+        ' data-version="{}" data-fps="{}">{}',
+        mark_safe(before),
+        reverse("cartoon_frame", args=[context["cartoon"].pk]),
+        str(context["frame_count"]),
+        context["frame_version"],
+        str(context["cartoon"].fps),
         mark_safe(after),
     )
 
@@ -166,6 +207,8 @@ def display_name(user):
 def decorated_name(user):
     name = display_name(user)
     pref = getattr(user, 'preference', None)
+    if pref and pref.has_fan_badge:
+        return format_html('<span class="fan-user">{}</span>', name)
     if pref and pref.has_pumpkin_badge:
         return format_html('<span class="pumpkin-user">{}</span>', name)
     return name
@@ -197,3 +240,9 @@ def time_ago(dt):
     if diff < 31536000:
         return f'{diff // 2592000}мес назад'
     return f'{diff // 31536000}г назад'
+
+
+@register.simple_tag
+def leaf_balance(user):
+    from cartoons.leaves import balance
+    return balance(user)

@@ -35,6 +35,7 @@ class SuperuserOnlyAdminMixin:
 
 @admin.register(Cartoon)
 class CartoonAdmin(admin.ModelAdmin):
+    readonly_fields = ("sound", "sound_paid", "author")
     list_display = ('title', 'author', 'created_at')
 
 
@@ -80,7 +81,8 @@ class CustomUserAdmin(UserAdmin):
 
     def has_change_permission(self, request, obj=None):
         if (not request.user.is_superuser and obj is not None
-                and (obj.is_superuser or obj.is_staff and obj != request.user)):
+                and (obj.is_superuser or obj.is_staff
+                     and obj != request.user)):
             return False
         return super().has_change_permission(request, obj)
 

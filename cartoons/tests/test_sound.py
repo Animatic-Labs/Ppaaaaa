@@ -12,7 +12,11 @@ from . import test_frame_uploads
 
 
 class SoundTests(test_frame_uploads.TestCase):
-    setUp = test_frame_uploads.FrameUploadTests.setUp
+    def setUp(self):
+        test_frame_uploads.FrameUploadTests.setUp(self)
+        from cartoons.models import LeafEntry
+        LeafEntry.objects.create(owner=self.user, amount=5000, kind="prize")
+
     publish = test_frame_uploads.FrameUploadTests.publish
 
     def track(self, length=1):
@@ -57,3 +61,21 @@ class SoundTests(test_frame_uploads.TestCase):
         self.item.refresh_from_db()
         self.assertIsNone(self.item.sound)
         self.assertEqual(self.item.title, "old")
+
+    def test_sound_cost(self):
+        from cartoons.leaves import balance, transfer
+        transfer(self.user, -5000, "award", "Изъятие")
+        reply = self.publish([0, 1, 2], **self.track())
+        self.assertEqual(reply.status_code, 402)
+        transfer(self.user, 5000, "award", "Приз")
+        for value in (self.track(), self.track(), {"sound": "null"},
+                      self.track()):
+            self.batch = self.client.post(
+                self.stage, {"action": "begin"}).json()["batch"]
+            self.item.refresh_from_db()
+            result = self.publish([0, 1, 2], **value)
+            self.assertEqual(result.status_code, 200)
+            expected = 0 if "audio" in value else 5000
+            self.assertEqual(balance(self.user), expected)
+        self.item.delete()
+        self.assertEqual(balance(self.user), 5000)

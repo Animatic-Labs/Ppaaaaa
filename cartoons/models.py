@@ -65,6 +65,7 @@ class Cartoon(models.Model):
     # Кадры прозрачные - фон подкладывается под них при сборке GIF, в
     # плеере и в редакторе. Пустой список у старых мультов = все белые;
     # читать через frame_backgrounds_full().
+    sound_paid = models.BooleanField(default=False)
     sound = models.JSONField(null=True, blank=True)
     layers = models.JSONField(null=True, blank=True)
     frame_backgrounds = models.JSONField(
@@ -330,9 +331,20 @@ class UserPreference(models.Model):
     profile_theme = models.CharField(
         max_length=10, default='default',
         choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
+    fan_until = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def fan_allowed(self):
+        return bool(self.fan_until and self.fan_until > timezone.now())
+
+    @property
+    def has_fan_badge(self):
+        return self.profile_badge == "fan" and self.fan_allowed
+
     profile_badge = models.CharField(
         max_length=10, default='none',
-        choices=[('none', 'Без значка'), ('pumpkin', 'Тыква')])
+        choices=[('none', 'Без значка'), ('pumpkin', 'Тыква'),
+                 ('fan', 'Фанат')])
 
     @property
     def effective_editor_theme(self):
@@ -361,7 +373,8 @@ class UserPreference(models.Model):
                     scary_theme_allowed=True),
                 name="allowed_editor_theme"),
             models.CheckConstraint(
-                condition=models.Q(profile_badge='none') | models.Q(
+                condition=models.Q(
+                    profile_badge__in=["none", "fan"]) | models.Q(
                     profile_badge='pumpkin', pumpkin_badge_allowed=True),
                 name='allowed_profile_badge'),
         ]
@@ -578,3 +591,32 @@ class UploadedPNG(models.Model):
                 name="unique_upload_part",
             )
         ]
+
+
+class LeafEntry(models.Model):
+    created = models.DateTimeField(auto_now_add=True)
+    owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    amount = models.BigIntegerField()
+    kind = models.CharField(max_length=24)
+    actor = models.CharField(max_length=150, blank=True)
+    recipient = models.CharField(max_length=150, blank=True)
+    reason = models.CharField(max_length=200)
+    key = models.CharField(max_length=100, unique=True, default=uuid.uuid4)
+
+
+class LeafOrder(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    owner = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL)
+    amount = models.PositiveIntegerField()
+    payment = models.CharField(max_length=64, unique=True, null=True)
+    state = models.CharField(max_length=20, default="new")
+    created = models.DateTimeField(auto_now_add=True)
+
+
+class FanLink(models.Model):
+    owner = models.OneToOneField(
+        User, null=True, on_delete=models.SET_NULL)
+    discord = models.CharField(max_length=24, unique=True)
+    started = models.DateField(null=True)
+    last = models.DateField(null=True)

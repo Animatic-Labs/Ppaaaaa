@@ -471,7 +471,7 @@ function suggest(v, loaded = false) {
         profiles = data.users.map((u) => [
           u.id,
           u.name,
-          u.badge ? "🎃" : "",
+          u.badge === "fan" ? "fan" : u.badge ? "🎃" : "",
           "var(--bs-link-color)",
         ]);
         suggest(v, true);
@@ -499,6 +499,10 @@ function suggest(v, loaded = false) {
   };
   matches.forEach(([id, name, badge, color], i) => {
     const b = make("button");
+    if (badge === "fan") {
+      b.classList.add("fan-user");
+      badge = "";
+    }
     b.textContent = badge + " " + name + "  @" + id;
     b.style.color = color;
     b.onmousedown = (e) => e.preventDefault();

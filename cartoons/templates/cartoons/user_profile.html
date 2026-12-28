@@ -503,7 +503,7 @@
 
     function buildCommentHTML(c) {
         const authorHTML = c.author_url
-            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="pumpkin-user">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
+            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="' + (c.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
             : escapeHtml(c.author);
         const likedClass = c.user_liked ? 'btn-danger' : 'btn-outline-danger';
         const cartoonLink = '<a href="' + escapeHtml(c.cartoon_url) + '" class="text-muted">' + escapeHtml(c.cartoon_title) + '</a>';

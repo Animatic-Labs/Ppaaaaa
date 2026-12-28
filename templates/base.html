@@ -13,6 +13,7 @@
     {% if page_theme != 'scary' or editor_theme %}
     <link id="winter-style" href="{% static_v 'cartoons/css/winter.css' %}" rel="stylesheet" {% if page_theme == 'scary' %}media="not all"{% endif %}>
     {% endif %}
+    <style>.fan-user::after {content:""; display:inline-block; width:2.2em; height:1.55em; vertical-align:middle; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
     {% block extra_head %}{% endblock %}
     <link rel="icon" type="image/png" href="{% static_v 'favicon.png' %}">
 </head>
@@ -21,27 +22,6 @@
         <div class="bg-warning text-dark text-center small">{{ request.META.runlocal.label }}</div>
     {% endif %}
     <nav class="navbar navbar-expand-lg pb-0">
-        {% if page_theme == 'scary' or editor_theme %}
-        <!-- Хэллоуинский паук на нитке (анимация в style.css) -->
-        <div class="hw-spider" aria-hidden="true">
-            <div class="hw-spider-thread"></div>
-            <svg class="hw-spider-body" viewBox="0 0 40 36" width="34" height="31">
-                <g class="hw-spider-legs hw-spider-legs-l" fill="none" stroke-width="1.6" stroke-linecap="round">
-                    <path d="M16 14Q8 6 3 10M15 17Q6 13 1 18M15 20Q6 21 2 27M16 23Q9 27 6 34"/>
-                </g>
-                <g class="hw-spider-legs hw-spider-legs-r" fill="none" stroke-width="1.6" stroke-linecap="round">
-                    <path d="M24 14Q32 6 37 10M25 17Q34 13 39 18M25 20Q34 21 38 27M24 23Q31 27 34 34"/>
-                </g>
-                <ellipse class="hw-spider-torso" cx="20" cy="22" rx="6.5" ry="7.5"/>
-                <circle class="hw-spider-torso" cx="20" cy="12" r="4.5"/>
-                <circle class="hw-spider-eye" cx="18.3" cy="12" r="1.1"/>
-                <circle class="hw-spider-eye" cx="21.7" cy="12" r="1.1"/>
-            </svg>
-        </div>
-        {% endif %}
-        {% if page_theme != 'scary' or editor_theme %}
-        <div class="winter-ornament" aria-hidden="true">❄</div>
-        {% endif %}
         <div class="container pb-2">
             <a class="navbar-brand" href="{% url 'index' %}">
                 {% if page_theme == 'scary' or editor_theme %}
@@ -71,7 +51,7 @@
                     </li>
 
                     {% if user.is_authenticated %}
-                        <!-- Выпадающее меню авторизованного пользователя -->
+                        <li class="nav-item order-lg-last"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 {% decorated_name user %}
@@ -90,7 +70,7 @@
                             </ul>
                         </li>
                     {% else %}
-                        <!-- Ссылки для неавторизованных -->
+                        <li class="nav-item"><a class="nav-link text-body" href="{% url 'treasury' %}"><img width="25" height="25" alt="" src="{% static 'cartoons/leaf.svg' %}"> Казна</a></li>
                         <li class="nav-item"><a class="nav-link text-body" href="{% url 'wiki:index' %}">Вики</a></li>
                         <li class="nav-item">
                             <a class="nav-link text-body" href="{% url 'login' %}">Войти</a>

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, pre_delete
 import requests
 import logging
 from django.dispatch import receiver
@@ -78,3 +78,12 @@ def delete_social_previews(sender, instance, **kwargs):
             transaction.on_commit(
                 lambda name=path: storage.delete(name), robust=True,
             )
+
+
+@receiver(pre_delete, sender="cartoons.Cartoon")
+def refund_sound(sender, instance, **kwargs):
+    from .leaves import settle_sound
+    item = sender.objects.select_for_update().filter(
+        pk=instance.pk, sound_paid=True).first()
+    if item:
+        settle_sound(item, None)

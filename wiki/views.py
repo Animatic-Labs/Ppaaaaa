@@ -355,7 +355,9 @@ def users(request):
                     "id": u.username,
                     "name": display_name(u),
                     "url": profile_url(u),
-                    "badge": bool(
+                    "badge": "fan" if getattr(
+                        getattr(u, "preference", None), "has_fan_badge", False
+                    ) else bool(
                         getattr(
                             getattr(u, "preference", None),
                             "has_pumpkin_badge",
