@@ -1,95 +1,112 @@
-# Настройки для конкретного окружения. Скопируйте этот файл в local_settings.py
-# и отредактируйте под свои нужды.
+# Настройки окружения. Скопируй этот файл в local_settings.py при первой
+# установке. При обновлении добавляй только недостающие поля в конец файла,
+# не заменяй существующие значения и не коммить local_settings.py.
 
 import os
 from .settings import BASE_DIR
 
-DEBUG = True  # На сервере поставьте False
+# 1. Окружение
+DEBUG = True  # На проде обязательно False.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "ppaaaaa.ru", "www.ppaaaaa.ru"]
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'ppaaaaa.ru', 'www.ppaaaaa.ru']
-
+# 2. База данных
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',  # или 'mysql', 'postgresql'
-        'NAME': 'db.sqlite3',  # для MySQL укажите имя базы
-        # Для MySQL добавьте USER, PASSWORD, HOST, PORT
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
     }
 }
+# На проде вместо блока выше укажи настройки своей MySQL:
+# DATABASES = {
+#     "default": {
+#         "ENGINE": "django.db.backends.mysql",
+#         "NAME": "database_name",
+#         "USER": "database_user",
+#         "PASSWORD": "your-database-password",
+#         "HOST": "localhost",
+#         "PORT": "",
+#         "OPTIONS": {"init_command": "SET sql_mode='STRICT_TRANS_TABLES'"},
+#     }
+# }
 
-# Свой случайный ключ для каждого сервера, никому не показывать. Сгенерировать:
-# В python manage.py shell выполните две строки ниже.
+# 3. Секретный ключ Django и файлы
+# Для каждого окружения сгенерируй собственный ключ:
+# В Python:
 # from django.core.management.utils import get_random_secret_key
 # print(get_random_secret_key())
-SECRET_KEY = 'your-secret-key-here'
+SECRET_KEY = "your-secret-key-here"
+STATIC_ROOT = os.path.join(BASE_DIR, "static")
+MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
-STATIC_ROOT = os.path.join(BASE_DIR, 'static')
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
-
-# Настройки почты для продакшена
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.reg.ru'  # или mail.ppaaaaa.ru, уточните
+# 4. Почта и уведомления
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = "smtp.reg.ru"
 EMAIL_PORT = 465
-EMAIL_USE_SSL = True  # если порт 465, если порт 587,
-# используйте EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'noreply@ppaaaaa.ru'
-EMAIL_HOST_PASSWORD = 'ваш_пароль'
-DEFAULT_FROM_EMAIL = 'Ппааааа <noreply@ppaaaaa.ru>'
+EMAIL_USE_SSL = True
+# Для порта 587: EMAIL_USE_SSL = False и EMAIL_USE_TLS = True.
+# EMAIL_USE_TLS = False
+EMAIL_HOST_USER = "noreply@ppaaaaa.ru"
+EMAIL_HOST_PASSWORD = "your-email-password"
+DEFAULT_FROM_EMAIL = "Ппааааа <noreply@ppaaaaa.ru>"
 
-# Для ссылок в письмах (ваш домен уже https, если настроили SSL)
-SITE_URL = 'https://ppaaaaa.ru'
+SITE_URL = "https://ppaaaaa.ru"  # Локально укажи http://127.0.0.1:8000.
+ADMIN_EMAIL = "your-email@example.com"
 
-ADMIN_EMAIL = 'your-email@example.com'   # email администратора
+# Необязательные Discord-уведомления. URL вебхуков являются секретами.
+DISCORD_WEBHOOK_URL = ""
+DISCORD_ADMIN_USER_ID = None  # ID получателя упоминания.
+# Отдельный вебхук ERROR-логов; пустая строка отключает отправку.
+DISCORD_LOG_WEBHOOK_URL = ""
 
-DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/...'   # ваш URL
-
-DISCORD_ADMIN_USER_ID = 123456789012345678   # ваш ID
-
-# Отдельный вебхук для ERROR-логов (django.request, cartoons.*).
-# Опционально: не задан - логи просто пишутся в файл/консоль, ничего
-# в Discord не летит. Можно указать тот же URL, что и выше, или
-# отдельный канал.
-DISCORD_LOG_WEBHOOK_URL = 'https://discord.com/api/webhooks/...'   # ваш URL
-
-# Максимальный размер запроса. Редактор отправляет мульт целиком - все
-# кадры PNG в base64, ~200 КБ на кадр. Умолчание Django (2.5 МБ) - это
-# всего ~12 кадров, поэтому поднимаем: 100 МБ - примерно 500 кадров.
+# 5. Лимиты
+# 100 МБ на запрос с кадрами PNG в base64.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024
+# Необязательные переопределения стандартных лимитов проекта:
+# CARTOON_MAX_BYTES = 100 * 1024 * 1024
+# DATA_UPLOAD_MAX_NUMBER_FILES = 128
+# RATE_LIMIT_ENABLED = True
 
-# Ограничение частоты (сохранение мультов, комментарии, регистрация,
-# сброс пароля) - лимиты в cartoons/ratelimit.py. Включено по умолчанию;
-# отключить целиком:
-# RATE_LIMIT_ENABLED = False
-
-# HTTPS - только на сервере (при DEBUG = False): локально сайт работает
-# по http://, и с этими настройками перестал бы работать вход.
+# 6. HTTPS (только для прода)
+# Не дублируй эти параметры вне условного блока без необходимости.
 if not DEBUG:
-    # cookie сессии и CSRF уходят только по защищённому соединению
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    # http:// -> https:// (если хостинг уже перенаправляет сам - не мешает).
-    # Если после включения "слишком много переадресаций" - уберите строку:
-    # значит, хостинг не сообщает Django, что запрос пришёл по https.
+    # Если хостинг не передаёт Django признак HTTPS, проверь настройку
+    # прокси до включения перенаправления, чтобы избежать цикла.
     SECURE_SSL_REDIRECT = True
-    # HSTS: браузер сам ходит на сайт только по https. Начните с часа
-    # (3600) и, если всё работает, поднимите до года (31536000).
+    # После проверки HTTPS можно поднять до 31536000 (один год).
     SECURE_HSTS_SECONDS = 3600
 
-# Бусти выдаёт роль. Сайт проверяет её при привязке и через sync_leaves.
+# 7. Новые и необязательные настройки
+# Добавляй новые группы сюда, в конец шаблона. При обновлении существующего
+# файла копируй только нужные отсутствующие параметры. Закомментированные
+# поля необязательны. Для Discord-привязки и платежей не задавай пустые
+# значения вместо переменных окружения: явная настройка приоритетна.
+
+# Реквизиты продавца листиков (docs/OPERATIONS.md).
+# LEAF_SELLER_NAME = ""
+# LEAF_SELLER_INN = ""
+# LEAF_SELLER_CITY = ""
+# LEAF_SELLER_PHONE = ""
+# LEAF_BOOSTY_PURCHASE_URL = ""  # Только после согласования с Бусти.
+
+# Привязка Discord и проверка ролей подписчиков через sync_leaves.
 # LEAF_CLIENT = ""
 # LEAF_CLIENT_SECRET = ""
 # LEAF_BOT_TOKEN = ""
 # LEAF_GUILD = ""
-# LEAF_ROLES = ""
+# LEAF_ROLES = ""  # ID ролей через запятую без пробелов.
 # LEAF_CALLBACK = "https://ppaaaaa.ru/leaves/callback/"
 
-# Пустая строка отключает прямые покупки. См. docs/OPERATIONS.md.
-# LEAF_PAY = ""
+# Прямые покупки. До запуска оплаты оставь LEAF_PAY незаданным или пустым.
+# LEAF_PAY = ""  # "test" только с отдельной тестовой БД; "live" для прода.
 # LEAF_PROVIDER = "yookassa"
 # LEAF_SHOP = ""
 # LEAF_SECRET = ""
 # LEAF_RETURN = "https://ppaaaaa.ru/leaves/"
-# Только для отдельной тестовой базы с LEAF_PAY = "test".
-# LEAF_PROVIDER = "robokassa"
+
+# Робокасса поддерживается только в тестовом режиме на отдельной БД.
+# Для неё вместо "yookassa" укажи LEAF_PROVIDER = "robokassa".
 # LEAF_ROBO_LOGIN = ""
 # LEAF_ROBO_PASS1 = ""
 # LEAF_ROBO_PASS2 = ""
