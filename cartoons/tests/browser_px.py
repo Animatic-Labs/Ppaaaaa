@@ -103,7 +103,7 @@ class PXBrowser(TransactionTestCase):
                 server.shutdown()
                 thread.join()
         cartoon.refresh_from_db()
-        self.assertEqual(cartoon.views_count, 2)
+        self.assertEqual(cartoon.views_count, 3)
 
     def exercise(self, base, cartoon, app):
         with sync_playwright() as pw:
@@ -166,6 +166,7 @@ class PXBrowser(TransactionTestCase):
             page.wait_for_function(
                 "document.querySelector('panetix-player')?.currentFrame === 0"
             )
+            self.assertFalse(px.evaluate("p => p.playing"))
             self.assertFalse(px.locator("#volume").is_visible())
             px.locator("#mute").hover()
             self.assertTrue(px.locator("#volume").is_visible())
@@ -194,9 +195,10 @@ class PXBrowser(TransactionTestCase):
                 "Next", page.locator("#continuations-container").inner_text()
             )
             page.wait_for_function(
-                """() => performance.getEntriesByType("resource")
-                .filter(r => r.name.includes("/frames/?")
-                    && !r.name.includes("audio=1")).length >= 10"""
+                """base => performance.getEntriesByType("resource")
+                .filter(r => r.name.startsWith(base)
+                    && !r.name.includes("audio=1")).length >= 10""",
+                arg=frames,
             )
             self.assertEqual(len(hits), 10)
             self.assertTrue(page.locator("#download-cartoon").is_visible())
@@ -213,5 +215,14 @@ class PXBrowser(TransactionTestCase):
             code = px.evaluate("p => p.seek(10).catch(e => e.code)")
             self.assertEqual(code, "SOURCE_CHANGED")
             self.assertTrue(page.locator("[data-px-fallback]").is_visible())
+            page.unroute(frames + "**")
+            page.emulate_media(reduced_motion="no-preference")
+            page.reload()
+            page.wait_for_function(
+                """() => {
+                    const p = document.querySelector("panetix-player");
+                    return p.playing && p.currentFrame > 0;
+                }"""
+            )
             self.assertEqual(errors, [])
             browser.close()

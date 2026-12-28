@@ -13,7 +13,7 @@
             continue;
         }
         player.loop = true;
-        player.autoplay = !player.dataset.audio && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        player.autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!player.hasAttribute("data-url")) continue;
         player.addEventListener("px-error", event => {
             if (event.detail.code === "SOURCE_CHANGED" || !player.frameCount) unavailable();
