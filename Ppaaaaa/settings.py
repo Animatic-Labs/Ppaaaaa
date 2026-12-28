@@ -151,6 +151,9 @@ for prefix, repo in (('animatefx', 'AnimateFX'), ('panetix', 'Panetix')):
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Up to 128 distinct source files in one soundtrack.
+DATA_UPLOAD_MAX_NUMBER_FILES = 128
+
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 

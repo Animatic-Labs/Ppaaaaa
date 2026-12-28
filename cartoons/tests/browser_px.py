@@ -1,6 +1,8 @@
 """Opt-in integration test. Run manage.py test cartoons.tests.browser_px."""
 
 import threading
+import wave
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from wsgiref.simple_server import make_server, WSGIRequestHandler, WSGIServer
@@ -56,6 +58,29 @@ class PXBrowser(TransactionTestCase):
             frames_data=[PNG_FRAME],
             frame_backgrounds=["#ffffff"],
         )
+        audio = BytesIO()
+        with wave.open(audio, "wb") as stream:
+            stream.setparams((1, 2, 8000, 0, "NONE", ""))
+            stream.writeframes(bytes(16000))
+        cartoon.sound = {
+            "files": 1,
+            "mode": "music",
+            "clips": [
+                {
+                    "at": 0,
+                    "start": 0,
+                    "length": 1,
+                    "muted": False,
+                    "file": 0,
+                    "track": 0,
+                    "volume": 1,
+                    "fadeIn": 0,
+                    "fadeOut": 0,
+                }
+            ],
+        }
+        cartoon.save(update_fields=["sound"])
+        cartoon.audio_files.create(position=0, data=audio.getvalue())
         self.client.force_login(owner)
         web = Path(settings.BASE_DIR).parent / "Panetix/web"
         app = LocalHandler(
@@ -110,7 +135,9 @@ class PXBrowser(TransactionTestCase):
             page.on(
                 "request",
                 lambda r: (
-                    hits.append(r.url) if r.url.startswith(frames) else None
+                    hits.append(r.url)
+                    if r.url.startswith(frames) and "audio=1" not in r.url
+                    else None
                 ),
             )
             # Keep the browser context when switching components.
@@ -139,6 +166,11 @@ class PXBrowser(TransactionTestCase):
             page.wait_for_function(
                 "document.querySelector('panetix-player')?.currentFrame === 0"
             )
+            self.assertTrue(px.locator("#volume").is_visible())
+            px.locator("#mute").click()
+            self.assertEqual(px.locator("#volume").input_value(), "0")
+            px.locator("#mute").click()
+            self.assertEqual(px.locator("#volume").input_value(), "1")
             for button in (
                 "#rec-load-more-btn",
                 "#load-more-btn",
@@ -154,7 +186,8 @@ class PXBrowser(TransactionTestCase):
             )
             page.wait_for_function(
                 """() => performance.getEntriesByType("resource")
-                .filter(r => r.name.includes("/frames/?")).length >= 10"""
+                .filter(r => r.name.includes("/frames/?")
+                    && !r.name.includes("audio=1")).length >= 10"""
             )
             self.assertEqual(len(hits), 10)
             self.assertTrue(page.locator("#download-cartoon").is_visible())
