@@ -5,6 +5,26 @@ from .browser_smoke import launch
 
 
 class LegalPages(StaticLiveServerTestCase):
+    def test_text_links_are_underlined_without_hover(self):
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            page = browser.new_page()
+            page.goto(self.live_server_url + "/leaves/refunds/")
+            decoration = "el => getComputedStyle(el).textDecorationLine"
+            for winter in (True, False):
+                page.locator("#winter-style").evaluate(
+                    "(link, enabled) => link.disabled = !enabled", winter)
+                for selector in (
+                    'main a[href="https://help.boosty.to/"]',
+                    'footer a[href="/terms/"]',
+                ):
+                    self.assertIn("underline", page.locator(
+                        selector).evaluate(decoration))
+                for selector in (".navbar .btn", ".navbar .nav-link"):
+                    self.assertEqual("none", page.locator(
+                        selector).first.evaluate(decoration))
+            browser.close()
+
     def test_notice_does_not_cover_footer(self):
         with sync_playwright() as pw:
             browser = launch(pw)

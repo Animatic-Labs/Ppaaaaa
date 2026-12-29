@@ -327,7 +327,7 @@ body::after {
 /* === Links === */
 a:not(.navbar-brand):not(.dropdown-item):not(.btn):not(.text-green) {
     color: var(--bs-body-color);
-    text-decoration: none;
+    text-underline-offset: 0.15em;
 }
 a:not(.navbar-brand):not(.dropdown-item):not(.btn):not(.text-green):hover {
     color: var(--bs-secondary-color);
