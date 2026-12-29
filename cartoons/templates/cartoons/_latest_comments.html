@@ -17,7 +17,7 @@
                         <span class="text-muted d-block">{{ c.date }}</span>
                     </div>
                     {% if user.is_authenticated %}
-                    <button type="button" class="btn btn-sm text-nowrap {% if c.liked %}btn-danger{% else %}btn-outline-danger{% endif %}" data-like="{% url 'toggle_comment_like' c.id %}" aria-label="Нравится" aria-pressed="{{ c.liked|yesno:'true,false' }}">
+                    <button type="button" class="btn btn-sm text-nowrap comment-like-btn {% if c.liked %}btn-danger{% else %}btn-outline-danger{% endif %}" data-like="{% url 'toggle_comment_like' c.id %}" aria-label="Нравится" aria-pressed="{{ c.liked|yesno:'true,false' }}">
                         {% include "cartoons/_season_like.html" %} <span data-count>{{ c.likes }}</span>
                     </button>
                     {% else %}

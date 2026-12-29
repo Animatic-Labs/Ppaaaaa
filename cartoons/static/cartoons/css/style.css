@@ -139,7 +139,7 @@ body::after {
 /* Лайкнуто - не заливка, а тёмная кнопка с яркой слаймовой рамкой:
    на сплошном слайме не было бы видно, как загорается тыква. */
 #cartoon-like-btn.btn-danger,
-.comment-like-btn.btn-danger {
+.btn.comment-like-btn.btn-danger {
     background-color: rgba(var(--like-rgb), 0.12) !important;
     border-color: var(--hw-slime) !important;
     color: var(--hw-slime) !important;
