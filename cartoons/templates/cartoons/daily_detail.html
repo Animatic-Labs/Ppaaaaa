@@ -23,7 +23,7 @@
 </div>
 <h2 class="h4">Участвующие мульты ({{ page.paginator.count }})</h2>
 <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-3">
-    {% for entry in page %}
+    {% load medal_tags %}{% for entry in page|with_medals:"daily" %}
     <div class="col">
         {% include "cartoons/cartoon_card.html" with cartoon=entry.cartoon show_author=True %}
         <div class="small mt-2">

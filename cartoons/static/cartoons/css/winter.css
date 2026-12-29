@@ -60,32 +60,24 @@ nav.navbar::after {
 }
 .winter-logo {
     display: inline-block;
-    position: relative;
+    width: 208.3333px;
+    overflow: hidden;
+    vertical-align: middle;
 }
-.winter-logo img {
-    filter: invert(1);
-    mix-blend-mode: screen;
+.navbar-brand .winter-logo img {
+    display: block;
+    width: 300%;
+    max-width: none;
+    height: auto;
 }
-.winter-logo-hat {
-    position: absolute;
-    top: 3%;
-    left: 3%;
-    width: 27px;
-    height: 19px;
-    border-radius: 80% 70% 10% 10%;
-    background: #d34b60;
-    border-bottom: 5px solid #f5fbff;
-    transform: rotate(-15deg);
+@media (max-width: 768px) {
+    .winter-logo { width: 148.81px; }
 }
-.winter-logo-hat::after {
-    content: '';
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    background: #f5fbff;
-    border-radius: 50%;
-    top: 0;
-    right: -3px;
+@keyframes winter-logo-frames {
+    to { transform: translateX(-100%); }
+}
+.winter-logo:hover img {
+    animation: winter-logo-frames 300ms steps(3) infinite;
 }
 .winter-ornament {
     position: absolute;

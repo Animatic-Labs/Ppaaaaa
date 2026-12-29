@@ -335,6 +335,7 @@ class UserPreference(models.Model):
     profile_theme = models.CharField(
         max_length=10, default='default',
         choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
+    free_medal_day = models.DateField(null=True, blank=True)
     fan_until = models.DateTimeField(null=True, blank=True)
     fan_manual_until = models.DateField(null=True, blank=True)
 
@@ -746,3 +747,18 @@ class TrumpSlot(models.Model):
     current = models.ForeignKey(
         TrumpBid, null=True, on_delete=models.PROTECT,
     )
+
+
+class Medal(models.Model):
+    cartoon = models.ForeignKey(
+        Cartoon, on_delete=models.CASCADE, related_name="medals",
+    )
+    giver = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cartoon", "giver"], name="unique_cartoon_medal",
+            ),
+        ]

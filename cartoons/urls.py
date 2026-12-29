@@ -1,3 +1,4 @@
+from . import medals
 from .social import stickers
 from django.urls import path
 from django.views.generic import TemplateView
@@ -6,6 +7,9 @@ from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path("cartoon/<int:pk>/medals/", medals.give, name="give_medal"),
+    path("cartoon/<int:pk>/medals/<int:medal_id>/", medals.redeem,
+         name="redeem_medal"),
     path(
         "terms/",
         TemplateView.as_view(template_name="cartoons/terms.html"),

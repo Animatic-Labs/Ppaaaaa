@@ -70,7 +70,7 @@
         </div>
 
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
-            {% for cartoon in cartoons %}
+            {% load medal_tags %}{% for cartoon in cartoons|with_medals %}
             {% include 'cartoons/cartoon_card.html' with show_author=True %}
             {% empty %}
             <div class="col-12 hw-empty">

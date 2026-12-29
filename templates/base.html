@@ -28,7 +28,7 @@
                 <img class="scary-logo" src="{% static 'cartoons/images/Logo-halloween.png' %}" alt="Logo" height="70">
                 {% endif %}
                 {% if page_theme != 'scary' %}
-                <span class="winter-logo"><img src="{% static 'cartoons/images/Logo.png' %}" alt="Logo" height="70"><span class="winter-logo-hat" aria-hidden="true"></span></span>
+                <span class="winter-logo"><img src="{% static_v 'cartoons/images/winter-logo.webp' %}" alt="Ппааааа" height="70"></span>
                 {% endif %}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
@@ -44,12 +44,12 @@
                 </form>
                 <ul class="navbar-nav ms-auto">
                     <li class="nav-item">
-                        <a class="btn btn-lg btn-outline-secondary me-2" href="{% url 'feed' %}"{% if feed_mode %} aria-current="page"{% endif %}>Лента</a>
+                        <a class="btn btn-lg btn-outline-secondary nav-art nav-feed me-2" href="{% url 'feed' %}"{% if feed_mode %} aria-current="page"{% endif %}><span>Лента</span></a>
                     </li>
                     <!-- Кнопка создания мульта для всех -->
                     <li class="nav-item">
-                        <a class="btn btn-lg btn-red me-2" href="{% url 'editor_create' %}">
-                            <i class="bi bi-pencil-fill"></i> Нарисовать
+                        <a class="btn btn-lg btn-red nav-art nav-draw me-2" href="{% url 'editor_create' %}">
+                            <span>Нарисовать</span>
                         </a>
                     </li>
 

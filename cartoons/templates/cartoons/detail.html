@@ -128,6 +128,14 @@
                             {% include 'cartoons/_season_like.html' %} <span id="cartoon-likes-count">{{ likes_count }}</span>
                         </button>
                         {% if user.is_authenticated %}
+                        {% if can_give %}
+                        <form method="post" action="{% url 'give_medal' cartoon.pk %}" class="medal-action"
+                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? Баланс - {% leaf_balance user %} листиков. Отозвать медаль нельзя.">
+                            {% csrf_token %}
+                            <input type="hidden" name="price" value="{{ medal_price }}">
+                            <button disabled class="btn btn-sm btn-outline-secondary"><img width="18" src="{% static 'cartoons/medal.png' %}" alt=""> Наградить</button>
+                        </form>
+                        {% endif %}
                         <button id="cartoon-favorite-btn"
                                 class="btn btn-sm {% if user_favorited %}btn-warning{% else %}btn-outline-warning{% endif %}"
                                 data-favorited="{{ user_favorited|yesno:'true,false' }}">
@@ -206,6 +214,7 @@
                 </div>
                 {% endif %}
                 {% endif %}
+                {% include "cartoons/_medals.html" %}
             </div>
         </div>
 
@@ -279,6 +288,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script defer src="{% static 'cartoons/js/medals.js' %}"></script>
 {% if cartoon %}
 {% if frame_count %}
 {% if feed_queue and px_component %}

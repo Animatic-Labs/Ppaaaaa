@@ -27,6 +27,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from .utils import send_verification_email
 from .models import EmailVerificationToken
+from .medals import medal_context, prepare_stacks
 from .forms import CustomUserCreationForm
 from django.contrib import messages
 from django.utils import timezone
@@ -823,6 +824,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
     if isinstance(cartoon.tags, list) and cartoon.tags:
         context['sorted_tags'] = sorted(
             t for t in cartoon.tags if isinstance(t, str))
+    context.update(medal_context(request.user, cartoon, _get_user_avatar_url))
     if feed_context:
         context.update(feed_context)
     return render(request, 'cartoons/detail.html', context)
@@ -937,6 +939,7 @@ def get_recommendations(request, pk):
     page_qs = list(qs[start:end + 1])
     has_next = len(page_qs) > per_page
     page_qs = page_qs[:per_page]
+    prepare_stacks(page_qs)
 
     show_author = (author_filter != 'author')
     html = ''.join(
@@ -978,6 +981,7 @@ def get_continuations(request, pk):
     page_qs = list(qs[start:end + 1])
     has_next = len(page_qs) > per_page
     page_qs = page_qs[:per_page]
+    prepare_stacks(page_qs)
 
     html = ''.join(
         render_to_string('cartoons/cartoon_card.html',

@@ -1,6 +1,7 @@
 {% load static cartoon_tags %}
 {% if compact %}
 <a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump %} compact-trump{% endif %}">
+{% include "cartoons/_medal_stack.html" %}
     {% if cartoon.preview %}
     <img src="{{ cartoon.preview.url }}" class="compact-card-img flex-shrink-0" alt="{{ cartoon.title }}">
     {% else %}
@@ -38,6 +39,7 @@
             </button>
         {% endif %}
         <a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body">
+{% include "cartoons/_medal_stack.html" %}
             {% if cartoon.preview %}
             <img src="{{ cartoon.preview.url }}" class="card-img-top card-preview-img" alt="{{ cartoon.title }}">
             {% else %}

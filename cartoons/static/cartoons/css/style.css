@@ -283,6 +283,46 @@ body::after {
     border-color: #FF0000;
     color: #fff !important;
 }
+@supports (mask-image: url("")) {
+    .navbar .btn.nav-art {
+        position: relative;
+        height: 3.5rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        vertical-align: middle;
+    }
+    .nav-feed {
+        aspect-ratio: 335 / 240;
+        --frames: url("../images/nav-feed.png");
+    }
+    .nav-draw {
+        aspect-ratio: 566 / 240;
+        --frames: url("../images/nav-draw.png");
+    }
+    .nav-art span {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        text-indent: 110%;
+        white-space: nowrap;
+        background: currentColor;
+        mask: var(--frames) 0 0 / 300% 100% no-repeat;
+    }
+    .navbar .nav-art:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+        .nav-art:hover span {
+            animation: nav-frames 300ms steps(3) infinite;
+        }
+    }
+    @keyframes nav-frames {
+        to { mask-position: 150% 0; }
+    }
+}
+
 .btn-red {
     background-color: transparent;
     border: 1px solid #FF0000;
@@ -1499,3 +1539,24 @@ a.btn-outline-dark:focus {
         padding: 6px;
     }
 }
+
+.compact-card { position: relative; }
+.medal-stack {
+    position: absolute;
+    top: 38px;
+    left: 10px;
+    display: flex;
+    z-index: 1;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 1px #0005);
+}
+.compact-card .medal-stack { top: 5px; left: 5px; }
+.medal-stack img + img { margin-left: -16px; }
+.medal-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.medal-icon {
+    width: 36px;
+    padding: 2px;
+    background: transparent;
+    border: 0;
+}
+.medal-icon:hover, .medal-icon:focus-visible { transform: translateY(-2px); }
