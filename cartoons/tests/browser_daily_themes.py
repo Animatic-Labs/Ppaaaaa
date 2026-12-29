@@ -78,7 +78,15 @@ class DailyThemeBrowser(TransactionTestCase):
         page.get_by_role("button", name="Пожертвовать листики").click()
         page.get_by_text("2250", exact=False).first.wait_for()
         page.goto(base + reverse("detail", args=[cartoon.pk]))
-        page.get_by_role("button", name="Отправить на тему дня").click()
+        actions = page.locator("#cartoon-actions")
+        submit = actions.get_by_text("Отправить на тему дня", exact=True)
+        self.assertEqual(submit.count(), 1)
+        self.assertFalse(submit.is_visible())
+        actions.get_by_role("button", name="Действия с мультом").click()
+        self.assertTrue(actions.get_by_role(
+            "link", name="Установить на козырное место",
+        ).is_visible())
+        submit.click()
         page.get_by_text("Мульт отправлен на тему дня").wait_for()
         self.assertTrue(page.locator(".daily-theme-card").is_visible())
         page.get_by_role("link", name=f"Тема дня: {theme.title}").click()

@@ -42,9 +42,16 @@ class TrumpBrowserTests(StaticLiveServerTestCase):
                 page.goto(self.live_server_url + reverse(
                     "detail", args=[other.pk],
                 ))
-                page.get_by_role(
-                    "link", name="Установить на козырное место",
+                actions = page.locator("#cartoon-actions")
+                promote = actions.get_by_text(
+                    "Установить на козырное место", exact=True,
+                )
+                self.assertEqual(promote.count(), 1)
+                self.assertFalse(promote.is_visible())
+                actions.get_by_role(
+                    "button", name="Действия с мультом",
                 ).click()
+                promote.click()
                 self.assertEqual(
                     page.locator("#id_cartoon").input_value(),
                     reverse("detail", args=[other.pk]),
