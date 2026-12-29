@@ -1,6 +1,6 @@
 {% load static cartoon_tags tz %}
 {% if medals %}
-<div class="medal-row mt-2" aria-label="Медали">
+<div id="medals" class="medal-row mt-2" aria-label="Медали">
     {% for medal in medals %}
     <form class="medal-action" {% if user == cartoon.author %}method="post" action="{% url 'redeem_medal' cartoon.pk medal.pk %}"
           data-confirm="Удалить медаль и получить {{ medal_value }} листиков?"{% endif %}>

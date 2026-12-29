@@ -1,4 +1,5 @@
 from django.views.decorators.vary import vary_on_headers
+from .notifications import notify
 from .social import build_previews, paths, social_context
 from django.shortcuts import render, get_object_or_404, redirect
 from .rewards import remember_sender, share_url
@@ -20,6 +21,7 @@ import re
 import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
+from .models import Mute
 from . import ratelimit, frame_uploads, sound, layers, daily_themes, trump
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
@@ -278,7 +280,7 @@ def _record_view(request, cartoon):
 def _unseen_trump(request):
     bid = trump.active()
     if bid and _unseen(
-        request, Cartoon.objects.filter(pk=bid.cartoon_id),
+        request, Cartoon.objects.visible().filter(pk=bid.cartoon_id),
     ).exists():
         return bid
     return None
@@ -302,7 +304,7 @@ def index(request):
             sort = 'popular'
 
     cartoon_list = _with_unique_views(
-        _sort_cartoons(Cartoon.objects.all(), sort),
+        _sort_cartoons(Cartoon.objects.visible(), sort),
     )
     cartoon_list = cartoon_list.select_related(
         'author', 'author__preference', 'daily_entry',
@@ -394,7 +396,7 @@ def search(request):
             pref.save(update_fields=['search_tag_mode'])
 
     if query or tags_in or tags_out:
-        cartoon_list = Cartoon.objects.all()
+        cartoon_list = Cartoon.objects.visible()
         if query:
             cartoon_list = cartoon_list.filter(
                 Q(title__icontains=query)
@@ -649,7 +651,7 @@ def feed(request):
         if state.get("sort") == sort and state.get("viewer") == viewer
         else []
     )
-    eligible = _detail_queryset().filter(author__isnull=False)
+    eligible = _detail_queryset().visible().filter(author__isnull=False)
     existing = set(eligible.filter(pk__in=history).values_list(
         "pk", flat=True))
     history = [pk for pk in history if pk in existing]
@@ -688,9 +690,7 @@ def feed(request):
         saved = Cartoon.objects.in_bulk(following)
         upcoming = [saved[pk] for pk in following if pk in saved]
         if len(upcoming) < 3:
-            unseen = _unseen(request, Cartoon.objects.filter(
-                author__isnull=False,
-            )).exclude(pk__in=history)
+            unseen = _unseen(request, eligible).exclude(pk__in=history)
             ranked = trump.prioritize(_sort_cartoons(unseen, sort), bid)
             upcoming.extend(ranked[:3 - len(upcoming)])
         context["feed_queue"] = {
@@ -756,10 +756,13 @@ def _render_cartoon(request, cartoon, feed_context=None):
     # список подгружается отдельным AJAX-запросом (get_continuations,
     # с пагинацией "Загрузить ещё" - как рекомендации), здесь нужно
     # только знать, показывать ли блок вообще.
-    has_continuations = cartoon.continuations.filter(
+    has_continuations = cartoon.continuations.visible().filter(
         author__isnull=False).exists()
 
-    if cartoon.continuation_of:
+    original = cartoon.continuation_of
+    if original and Mute.active().filter(user_id=original.author_id).exists():
+        original = None
+    if original:
         cartoon.continuation_of.unique_views_count = (
             cartoon.continuation_of.unique_views.count())
 
@@ -808,7 +811,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
             f"Лайков - {likes_count} · "
             f"{cartoon.description[:200] or cartoon.title}"
         ),
-        'continuation_original': cartoon.continuation_of,
+        'continuation_original': original,
         'has_continuations': has_continuations,
     }
     if cartoon.frame_count:
@@ -832,6 +835,10 @@ def _render_cartoon(request, cartoon, feed_context=None):
     context.update(medal_context(request.user, cartoon, _get_user_avatar_url))
     if feed_context:
         context.update(feed_context)
+    focus = request.GET.get("comment", "")
+    if (focus.isascii() and focus.isdecimal() and len(focus) <= 18
+            and cartoon.comments.filter(pk=int(focus)).exists()):
+        context["focus_comment"] = int(focus)
     response = render(request, "cartoons/detail.html", context)
     return remember_sender(request, response)
 
@@ -911,7 +918,7 @@ def get_recommendations(request, pk):
         pref.rec_filter = author_filter
         pref.save(update_fields=["rec_sort", "rec_filter"])
 
-    qs = Cartoon.objects.exclude(pk=pk)
+    qs = Cartoon.objects.visible().exclude(pk=pk)
     if author_filter == "author":
         qs = qs.filter(author=cartoon.author)
     elif author_filter == "no_anonymous":
@@ -977,7 +984,8 @@ def get_continuations(request, pk):
     per_page = 10
 
     qs = (
-        Cartoon.objects.filter(continuation_of_id=pk, author__isnull=False)
+        Cartoon.objects.visible().filter(
+            continuation_of_id=pk, author__isnull=False)
         .select_related('author', 'author__preference', 'daily_entry')
         .annotate(unique_views_count=Count('unique_views', distinct=True))
         .order_by('-created_at'))
@@ -1161,6 +1169,8 @@ def _serialize_comment(comment, request, current_level=0,
         'is_own': is_own,
         'can_pin': can_pin,
         'can_delete': can_delete,
+        "mute_url": reverse("mute_comment", args=[comment.pk])
+        if can_delete and can_block_author else None,
         'can_delete_own': can_delete_own,
         'show_block_label': show_block_label,
         'is_blocked_author': is_blocked_author,
@@ -1369,6 +1379,13 @@ def add_comment(request, pk):
     return _create_comment(request, cartoon=cartoon)
 
 
+def _commenting_muted(user):
+    # Выдача мута блокирует эту же строку перед изменением комментария.
+    User.objects.select_for_update().only("pk").get(pk=user.pk)
+    return Mute.active().filter(user=user).exists()
+
+
+@transaction.atomic
 def _create_comment(request, cartoon=None, page=''):
     """Создаёт комментарий к мульту (cartoon) или к странице (page) -
     общее для add_comment и add_page_comment."""
@@ -1389,6 +1406,9 @@ def _create_comment(request, cartoon=None, page=''):
     if not request.user.is_authenticated:
         return JsonResponse(
             {'error': 'Войдите, чтобы оставить комментарий'}, status=403)
+
+    if _commenting_muted(request.user):
+        return JsonResponse({"error": "Действует мут"}, status=403)
 
     limited = ratelimit.hit(request, 'comment')
     if limited:
@@ -1418,6 +1438,12 @@ def _create_comment(request, cartoon=None, page=''):
         level=level,
         text=text,
     )
+
+    if cartoon:
+        notify(
+            cartoon.author_id, "comment", request.user,
+            cartoon=cartoon, comment=comment,
+        )
 
     if cartoon and request.user == cartoon.author:
         Cartoon.objects.filter(
@@ -1581,7 +1607,10 @@ def delete_own_comment(request, comment_pk):
 
 
 @require_POST
+@transaction.atomic
 def edit_comment(request, comment_pk):
+    if request.user.is_authenticated and _commenting_muted(request.user):
+        return JsonResponse({"error": "Действует мут"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
     comment = get_object_or_404(Comment, pk=comment_pk)
@@ -2200,7 +2229,7 @@ def user_profile(request, username):
         })
 
     elif tab == 'liked':
-        liked_list = Cartoon.objects.filter(
+        liked_list = Cartoon.objects.visible().filter(
             likes__user=profile_user
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
@@ -2209,7 +2238,7 @@ def user_profile(request, username):
         context['cartoons'] = paginator.get_page(request.GET.get('page'))
 
     elif tab == 'favorites':
-        fav_list = Cartoon.objects.filter(
+        fav_list = Cartoon.objects.visible().filter(
             favorited_by__user=profile_user
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
@@ -2306,7 +2335,8 @@ def get_user_profile_comments(request, username):
         related = ('author', 'author__preference', 'cartoon')
     else:
         base_filter = Comment.objects.filter(
-            author=profile_user, is_deleted=False)
+            author=profile_user, is_deleted=False,
+        ).exclude(cartoon__author_id__in=Mute.active().values("user_id"))
         related = ('author', 'author__preference', 'cartoon')
 
     total = base_filter.count()

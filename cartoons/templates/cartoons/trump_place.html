@@ -16,6 +16,7 @@
             <div class="card-body">
                 <h2 class="h5">{% if current %}Место занято{% else %}Место свободно{% endif %}</h2>
                 {% if current %}
+                {% if show_current or user.is_staff %}
                 <a class="d-block text-body" href="{% url 'detail' current.cartoon_id %}">
                     {% if current.cartoon.preview %}
                     <img class="img-fluid rounded w-100 mb-2" style="max-height:240px;object-fit:contain" src="{{ current.cartoon.preview.url }}" alt="{{ current.cartoon.title }}">
@@ -23,6 +24,7 @@
                     <strong>{{ current.cartoon.title }}</strong>
                 </a>
                 <p class="small text-muted mb-2">{% if current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
+                {% endif %}
                 <p class="mb-1">Текущая ставка: <strong>{{ current.amount }}</strong> листиков</p>
                 <p class="mb-1">Занято до {{ current.expires_at|date:"d.m.Y H:i" }}</p>
                 {% if user.is_staff %}

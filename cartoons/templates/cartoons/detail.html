@@ -554,6 +554,7 @@
     {% if not feed_mode %}
     // ── Комментарии (общий блок, js/comments.js) ─────────────────────────────
     initComments({
+        focusComment: {{ focus_comment|default:"null" }},
         commentsUrl: "{% url 'get_comments' cartoon.pk %}",
         addCommentUrl: "{% url 'add_comment' cartoon.pk %}",
         setSortUrl: "{% url 'set_comment_sort' %}",

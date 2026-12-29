@@ -16,7 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import leaves, trump
-from .models import Cartoon, TrumpBid
+from .models import Cartoon, Mute, TrumpBid
 
 
 class BidForm(forms.Form):
@@ -85,7 +85,7 @@ def place(request):
         raw = request.GET.get("cartoon", "")
         if (re.fullmatch(r"[0-9]{1,19}", raw)
                 and 0 < int(raw) <= 2**63 - 1):
-            selected = Cartoon.objects.filter(pk=int(raw)).only(
+            selected = Cartoon.objects.visible().filter(pk=int(raw)).only(
                 "pk", "title",
             ).first()
         form = BidForm(host=request.get_host(), initial={
@@ -98,19 +98,25 @@ def place(request):
     if request.user.is_staff:
         history = history.select_related("buyer", "removed_by")
     else:
-        history = history.defer(
+        history = history.exclude(
+            cartoon__author_id__in=Mute.active().values("user_id"),
+        ).defer(
             "buyer", "removed_by", "payment", "request_key",
         )
     page = Paginator(history, 20).get_page(request.GET.get("page"))
+    show_current = current and Cartoon.objects.visible().filter(
+        pk=current.cartoon_id,
+    ).exists()
     own = Cartoon.objects.none()
     balance = 0
     if request.user.is_authenticated:
-        own = Cartoon.objects.filter(author=request.user).only(
+        own = Cartoon.objects.visible().filter(author=request.user).only(
             "pk", "title",
         ).order_by("-created_at", "-pk")
         balance = leaves.balance(request.user)
     own_page = Paginator(own, 12).get_page(request.GET.get("own_page"))
     return render(request, "cartoons/trump_place.html", {
+        "show_current": show_current,
         "form": form, "current": current, "minimum": price,
         "maximum": trump.MAX_BID, "balance": balance,
         "page": page, "own_page": own_page, "selected": selected,

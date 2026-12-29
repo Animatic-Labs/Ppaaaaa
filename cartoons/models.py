@@ -42,7 +42,30 @@ def normalize_frame_backgrounds(raw, frames_count):
     return result
 
 
+class Mute(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    moderator = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    reason = models.CharField(max_length=32)
+    issued_at = models.DateTimeField(auto_now=True)
+    expires_at = models.DateTimeField(null=True)
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(
+            models.Q(expires_at=None) | models.Q(expires_at__gt=timezone.now())
+        )
+
+
+class CartoonQuerySet(models.QuerySet):
+    def visible(self):
+        return self.exclude(author_id__in=Mute.active().values("user_id"))
+
+
 class Cartoon(models.Model):
+    objects = CartoonQuerySet.as_manager()
+
     title = models.CharField(max_length=100, verbose_name="Название")
     author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True,
                                blank=True, related_name='cartoons')
@@ -791,3 +814,20 @@ class RemovedRankItem(models.Model):
     is_like = models.BooleanField()
     created = models.DateTimeField()
     removed = models.DateTimeField(default=timezone.now)
+
+
+class Notification(models.Model):
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    actor = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    cartoon = models.ForeignKey(Cartoon, null=True, on_delete=models.CASCADE)
+    comment = models.ForeignKey(Comment, null=True, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=10)
+    message = models.TextField(blank=True)
+    until = models.DateTimeField(null=True)
+    created = models.DateTimeField(auto_now_add=True)
+    read = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["owner", "-id"])]

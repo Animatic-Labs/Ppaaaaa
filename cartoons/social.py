@@ -90,7 +90,7 @@ def social_context(cartoon, request):
 @require_GET
 @never_cache
 def stickers(request):
-    items = Cartoon.objects.exclude(preview="").only(
+    items = Cartoon.objects.visible().exclude(preview="").only(
         "pk", "preview", "title", "created_at",
     )
     group = request.GET.get("group")

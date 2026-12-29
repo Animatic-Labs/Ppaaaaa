@@ -16,6 +16,10 @@
     <style>.fan-user::before {content:""; display:inline-block; width:1.8em; height:1.6em; vertical-align:-0.4em; margin-right:0.18em; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
     {% block extra_head %}{% endblock %}
     <link rel="icon" type="image/png" href="{% static_v 'favicon.png' %}">
+    {% if user.is_authenticated %}
+    <link rel="stylesheet" href="{% static_v 'cartoons/css/notifications.css' %}">
+    <script defer src="{% static_v 'cartoons/js/notifications.js' %}"></script>
+    {% endif %}
 </head>
 <body>
     {% if request.META.runlocal.label %}
@@ -54,6 +58,7 @@
                     </li>
 
                     {% if user.is_authenticated %}
+                        {% include "cartoons/_notifications.html" %}
                         <li class="nav-item"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">

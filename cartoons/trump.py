@@ -61,7 +61,7 @@ def purchase(user, cartoon_id, amount, key):
     current = active(now, slot)
     if not minimum(current) <= amount <= MAX_BID:
         raise BidError("Ставка слишком мала или превышает допустимый предел.")
-    cartoon = Cartoon.objects.select_for_update().only(
+    cartoon = Cartoon.objects.visible().select_for_update().only(
         "pk", "title",
     ).filter(pk=cartoon_id).first()
     if cartoon is None:

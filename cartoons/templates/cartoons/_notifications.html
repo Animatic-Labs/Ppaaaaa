@@ -1,0 +1,25 @@
+<li class="nav-item dropdown" id="inbox" data-url="{% url 'notifications' %}" data-token="{{ csrf_token }}">
+    <button class="nav-link" id="bell" type="button" aria-label="Уведомления" aria-expanded="false" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g transform="rotate(8 20 20)">
+                <path d="M17 8Q16 2 20 3T23 8M6 28C12 23 6 9 19 8C32 6 28 20 34 26Q36 29 22 30Q4 31 6 28Z"/>
+                <path d="M15 31Q19 40 25 30M14 19Q14 14 17 13M7 25Q18 27 32 25" stroke-width="2"/>
+                <path class="ring" d="M5 10L2 15M33 8Q37 10 38 14"/>
+            </g>
+        </svg>
+    </button>
+    <div class="dropdown-menu dropdown-menu-end p-0">
+        <div class="d-flex align-items-center justify-content-between px-3 py-2">
+            <strong>Уведомления</strong>
+            <button type="button" class="btn btn-link btn-sm p-0" id="read-all" disabled>Прочитать всё</button>
+        </div>
+        <div id="notice-error" role="status"></div>
+        <div id="notices">Загрузка...</div>
+    </div>
+    <template id="mute-icon">
+        <svg viewBox="0 0 50 50" fill="none" stroke="#514741" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 25Q18 11 25 17Q31 11 46 24Q27 46 4 25ZM6 25Q22 28 44 24"/>
+            <path stroke="#cb3026" stroke-width="5" d="M9 43Q24 24 41 7"/>
+        </svg>
+    </template>
+</li>

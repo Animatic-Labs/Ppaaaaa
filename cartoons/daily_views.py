@@ -68,7 +68,7 @@ def archive(request):
 def detail(request, pk):
     theme = get_object_or_404(DailyTheme, pk=pk, status=DailyTheme.SELECTED)
     entries = theme.entries.filter(
-        excluded=False, cartoon__isnull=False,
+        excluded=False, cartoon__in=Cartoon.objects.visible(),
     ).select_related("cartoon__author__preference").annotate(
         view_count=Count("cartoon__unique_views", distinct=True),
     ).order_by("submitted", "pk")

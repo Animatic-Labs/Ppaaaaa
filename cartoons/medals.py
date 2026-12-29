@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .notifications import notify
 from . import leaves
 from .daily_themes import day_at
 from .models import Cartoon, Medal, UserPreference
@@ -70,6 +71,7 @@ def give(request, pk):
             pref.free_medal_day = today
             pref.save(update_fields=["free_medal_day"])
         Medal.objects.create(cartoon=cartoon, giver=user)
+        notify(cartoon.author_id, "medal", user, cartoon=cartoon)
     return redirect("detail", pk=pk)
 
 

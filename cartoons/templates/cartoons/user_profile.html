@@ -27,6 +27,9 @@
                 <p class="text-muted small mb-1">@{{ profile_user.username }}</p>
                 <p class="text-muted small mb-1">Зарегистрирован: {{ profile_user.date_joined|date:"d.m.Y" }}</p>
                 <p class="mb-0">Мультов: {{ total_cartoons }}</p>
+                {% if user.is_staff and not profile_user.is_staff %}
+                <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'mute' profile_user.pk %}">Управление мутом</a>
+                {% endif %}
                 {% if can_block %}
                 <button id="block-user-btn"
                         class="btn btn-sm mt-2 {% if is_blocked %}btn-outline-secondary{% else %}btn-outline-danger{% endif %}"

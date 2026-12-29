@@ -1,0 +1,73 @@
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.http import HttpResponse, JsonResponse
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from .models import Notification
+
+
+def notify(owner_id, kind, actor=None, **fields):
+    # All four callers run inside the event transaction.
+    if not owner_id or (actor and actor.pk == owner_id):
+        return
+    User.objects.select_for_update().only("id").get(pk=owner_id)
+    rows = Notification.objects.filter(owner_id=owner_id)
+    rows.create(owner_id=owner_id, kind=kind, actor=actor, **fields)
+    cutoff = rows.order_by("-id").values_list("id", flat=True)[100:101]
+    for pk in cutoff:
+        rows.filter(pk__lte=pk).delete()
+
+
+def serialize(row, fallback):
+    from .templatetags.cartoon_tags import display_name
+
+    item = {
+        "id": str(row.pk), "read": row.read, "created": row.created,
+        "kind": row.kind, "text": row.message, "until": row.until,
+    }
+    if row.kind == "mute":
+        return item
+    actor = row.actor
+    avatar = getattr(getattr(actor, "preference", None), "avatar_gif", None)
+    item["avatar"] = avatar.url if avatar else fallback
+    item["name"] = display_name(actor) or "Удалённый пользователь"
+    if row.kind == "gift":
+        item["url"] = reverse("wallet")
+    else:
+        url = reverse("detail", args=[row.cartoon_id])
+        if row.comment_id:
+            item["url"] = f"{url}?comment={row.comment_id}"
+            item["text"] = (
+                "Комментарий удалён" if row.comment.is_deleted
+                else row.comment.text[:240]
+            )
+        else:
+            item["url"] = url + "#medals"
+            item["text"] = row.cartoon.title
+    return item
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def inbox(request):
+    from .views import _get_user_avatar_url
+
+    rows = Notification.objects.filter(owner=request.user)
+    if request.method == "POST":
+        key = request.POST.get("id", "")
+        if key != "all":
+            if not (key.isascii() and key.isdecimal() and len(key) <= 18):
+                return HttpResponse(status=400)
+            rows = rows.filter(pk=int(key))
+        rows.filter(read=False).update(read=True)
+        return HttpResponse(status=204)
+    if "status" in request.GET:
+        return JsonResponse({"unread": rows.filter(read=False).exists()})
+    fallback = _get_user_avatar_url(None)
+    rows = rows.select_related(
+        "actor__preference", "cartoon", "comment",
+    ).order_by("-id")[:100]
+    return JsonResponse({"items": [serialize(r, fallback) for r in rows]})

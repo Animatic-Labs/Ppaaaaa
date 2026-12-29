@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_POST
 
+from .notifications import notify
 from .models import Cartoon, LeafEntry
 
 
@@ -68,6 +69,10 @@ def gift(request):
                         actor_user=target, actor=name):
                 transfer(target, amount, "gift_in", note,
                          actor_user=source, actor=source.username)
+                notify(
+                    target.pk, "gift", source,
+                    message=f"Листики +{amount}. {note}",
+                )
                 messages.success(request, f"Подарок для {name} отправлен.")
             else:
                 messages.error(request, "Недостаточно листиков.")

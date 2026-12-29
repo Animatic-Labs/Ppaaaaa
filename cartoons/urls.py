@@ -1,4 +1,4 @@
-from . import medals
+from . import medals, moderation, notifications
 from .social import stickers
 from django.urls import path
 from django.views.generic import TemplateView
@@ -7,6 +7,10 @@ from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path("notifications/", notifications.inbox, name="notifications"),
+    path("moderation/user/<int:user_id>/", moderation.mute, name="mute"),
+    path("moderation/comment/<int:comment_id>/", moderation.mute,
+         name="mute_comment"),
     path("cartoon/<int:pk>/medals/", medals.give, name="give_medal"),
     path("cartoon/<int:pk>/medals/<int:medal_id>/", medals.redeem,
          name="redeem_medal"),

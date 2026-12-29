@@ -143,7 +143,7 @@ def cartoons(context, *pks):
         except (TypeError, ValueError):
             continue
     found = {
-        c.pk: c for c in Cartoon.objects.filter(pk__in=ids)
+        c.pk: c for c in Cartoon.objects.visible().filter(pk__in=ids)
          .select_related('author', 'author__preference', 'daily_entry')
         .annotate(unique_views_count=Count('unique_views', distinct=True))
     }

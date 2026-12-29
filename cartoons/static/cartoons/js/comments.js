@@ -230,6 +230,7 @@ window.initComments = function (config) {
               (c.is_own ? '<li><button class="dropdown-item edit-btn py-1" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Редактировать</button></li>' : '') +
               (c.can_pin ? '<li><button class="dropdown-item pin-btn py-1" data-comment-id="' + c.id + '" style="font-size:0.88rem;">' + (c.is_pinned ? 'Открепить' : 'Закрепить') + '</button></li>' : '') +
               (c.can_delete_own ? '<li><button class="dropdown-item delete-own-comment-btn py-1 text-danger" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Удалить</button></li>' : '') +
+              (c.mute_url ? '<li><a class="dropdown-item py-1 text-danger" href="' + escapeHtml(c.mute_url) + '">Выдать мут</a></li>' : '') +
               (c.can_delete ? '<li><button class="dropdown-item delete-comment-btn py-1 text-danger" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Удалить (админ)</button></li>' : '') +
               '</ul></div>'
             : '';
@@ -825,7 +826,14 @@ window.initComments = function (config) {
         });
     }
 
-    loadComments(true);
+    loadComments(true).then(() => {
+        if (!config.focusComment) return;
+        const el = commentsList.querySelector(
+            '[data-comment-id="' + config.focusComment + '"].comment-item'
+        );
+        if (el && el.getClientRects().length) el.scrollIntoView({block: "center"});
+        else openThreadModal(config.focusComment, false);
+    });
 
     // ── Enter в textarea ответов/редактирования ───────────────────────────
     document.addEventListener('keydown', function(e) {
