@@ -134,6 +134,7 @@ class SourceBrowser(TransactionTestCase):
             page.wait_for_function(
                 "document.querySelector('animate-fx')?.projectComplete"
             )
+            page.locator("#advanced-toggle").click()
             page.locator("#layer-add").click()
             page.wait_for_function("""() => {
                 const r = document.querySelector("animate-fx").shadowRoot;
@@ -147,6 +148,7 @@ class SourceBrowser(TransactionTestCase):
             for url in (edit, new):
                 response = page.goto(url)
                 self.assertNotIn(PNG_FRAME, response.text())
+                page.locator("#advanced-toggle").click()
                 page.wait_for_selector(".layer-row:nth-child(2)")
             self.assertFalse(errors, errors)
         item.refresh_from_db()

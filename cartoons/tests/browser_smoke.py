@@ -178,6 +178,9 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             extensions = [".ppaaaaa", ".gif"]
         if modern:
+            toggle = editor.locator("#advanced-toggle")
+            if toggle.count():
+                toggle.click()
             editor.locator("#modal-fps").fill("10")
         for ext in extensions:
             editor.locator("#save-btn").click()
