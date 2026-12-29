@@ -19,7 +19,7 @@ import re
 import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
-from . import ratelimit, frame_uploads, sound, layers, daily_themes
+from . import ratelimit, frame_uploads, sound, layers, daily_themes, trump
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
@@ -278,6 +278,7 @@ def index(request):
     cartoon_list = cartoon_list.select_related(
         'author', 'author__preference', 'daily_entry',
     )
+    cartoon_list = trump.prioritize(cartoon_list, trump.active())
     paginator = Paginator(cartoon_list, 12)
     page_number = request.GET.get('page')
     cartoons = paginator.get_page(page_number)
@@ -412,6 +413,8 @@ def search(request):
                         tag_counter[t] += 1
         tag_cloud = [t for t, _ in tag_counter.most_common(40)]
 
+    if query or tags_in or tags_out:
+        cartoon_list = trump.prioritize(cartoon_list, trump.active())
     paginator = Paginator(cartoon_list.select_related('daily_entry'), 16)
     cartoons = paginator.get_page(request.GET.get('page'))
 

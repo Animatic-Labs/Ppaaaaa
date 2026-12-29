@@ -1,7 +1,7 @@
 from .social import stickers
 from django.urls import path
 from django.views.generic import TemplateView
-from . import views, frame_uploads, daily_views
+from . import views, frame_uploads, daily_views, trump_views
 from django.conf import settings
 from django.conf.urls import include
 
@@ -14,6 +14,8 @@ urlpatterns = [
     path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
     path('search/', views.search, name='search'),
+    path("trump/", trump_views.place, name="trump_place"),
+    path("trump/<int:pk>/remove/", trump_views.remove, name="trump_remove"),
     path("daily/", daily_views.archive, name="daily_archive"),
     path("daily/propose/", daily_views.propose, name="daily_propose"),
     path("daily/pool/", daily_views.pool, name="daily_pool"),

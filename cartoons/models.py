@@ -688,6 +688,7 @@ class LeafEntry(models.Model):
             return self.reason
         return {
             "sound": "Оплата озвучки",
+            "trump": "Оплата козырного места",
             "refund": "Возврат за озвучку",
             "buy": "Покупка листиков",
             "fan": "Начисление за подписку",
@@ -710,3 +711,31 @@ class FanLink(models.Model):
     discord = models.CharField(max_length=24, unique=True)
     started = models.DateField(null=True)
     last = models.DateField(null=True)
+
+
+class TrumpBid(models.Model):
+    buyer = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    cartoon = models.ForeignKey(
+        Cartoon, null=True, on_delete=models.SET_NULL,
+    )
+    cartoon_title = models.CharField(max_length=100)
+    amount = models.PositiveBigIntegerField()
+    purchased_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    previous = models.ForeignKey(
+        "self", null=True, on_delete=models.PROTECT, related_name="+",
+    )
+    request_key = models.UUIDField(unique=True)
+    payment = models.OneToOneField(LeafEntry, on_delete=models.PROTECT)
+    removed_at = models.DateTimeField(null=True)
+    removed_by = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+
+
+class TrumpSlot(models.Model):
+    """The singleton row serializes all changes to the promotion slot."""
+
+    current = models.ForeignKey(
+        TrumpBid, null=True, on_delete=models.PROTECT,
+    )

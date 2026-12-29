@@ -1403,3 +1403,32 @@ a.btn-outline-dark:focus {
 }
 .compact-card.daily-theme-card { border-radius: .5rem; padding: .25rem; }
 .daily-theme-panel { border-color: #46b9ee !important; }
+
+/* Paid promotion: no change to the card's dimensions or content flow. */
+.cartoon-card.trump-card {
+    position: relative;
+    border-color: #d6a52b;
+    outline: 2px solid #d6a52b;
+    outline-offset: -2px;
+}
+
+.cartoon-card .trump-card-link {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #201600;
+    background: #f2cb68;
+    font-size: .7rem;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: underline;
+}
+
+.cartoon-card .trump-card-link:hover,
+.cartoon-card .trump-card-link:focus-visible {
+    background: #ffe3a0;
+    color: #201600;
+}

@@ -26,7 +26,7 @@
 </a>
 {% else %}
 <div class="col">
-    <div class="card cartoon-card h-100 shadow-sm{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
+    <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
         {% if show_pin %}
         <div class="cartoon-preview-wrap">
             <button type="button"
@@ -73,6 +73,9 @@
                 </div>
             </div>
         </a>
+        {% if cartoon.is_trump %}
+        <a class="trump-card-link" href="{% url 'trump_place' %}">Козырное место</a>
+        {% endif %}
     </div>
 </div>
 {% endif %}
