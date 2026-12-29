@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from django.contrib.auth.models import Permission, User
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
@@ -64,13 +62,10 @@ class AppearanceTests(TestCase):
         data["fan_manual_until"] = "2020-01-01"
         self.client.post(url, data)
         self.assertFalse(self.pref().has_fan_badge)
-        pref = self.pref()
-        pref.fan_until = timezone.now() + timedelta(hours=1)
-        pref.save()
         data["fan_manual_until"] = ""
         self.client.post(url, data)
         self.assertIsNone(self.pref().fan_manual_until)
-        self.assertTrue(self.pref().has_fan_badge)
+        self.assertFalse(self.pref().has_fan_badge)
 
     def test_default_and_available_options(self):
         self.client.force_login(self.alice)

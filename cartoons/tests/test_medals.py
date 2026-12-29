@@ -43,7 +43,9 @@ class MedalTests(TestCase):
     def test_fan(self):
         UserPreference.objects.update_or_create(
             user=self.giver,
-            defaults={"fan_until": timezone.now() + timedelta(days=3)},
+            defaults={
+                "fan_manual_until": timezone.localdate() + timedelta(days=3),
+            },
         )
         transfer(self.giver, 1000, "award", "Приз")
         self.client.post(self.url, {"price": 0})

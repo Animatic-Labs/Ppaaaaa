@@ -90,12 +90,11 @@ class OpenGraphTagsTests(TestCase):
                 reverse("detail", args=[item.pk]), HTTP_USER_AGENT=agent,
             )
             head = page.content.decode().split("</head>")[0]
-            first = gif if agent == "Discordbot" else jpg
             self.assertIn(
-                f'og:image" content="https://example.test/media/{first}"',
+                f'og:image" content="https://example.test/media/{jpg}"',
                 head,
             )
-            self.assertEqual(head.index(gif) < head.index(jpg), first == gif)
+            self.assertLess(head.index(jpg), head.index(gif))
             self.assertIn("User-Agent", page["Vary"])
             self.assertIn("og_author", head)
             self.assertIn("Лайков - 0", head)

@@ -6,7 +6,7 @@ from django.urls import reverse
 
 
 class ShopPages(TestCase):
-    @patch.dict(os.environ, LEAF_PAY="", LEAF_CLIENT="")
+    @patch.dict(os.environ, LEAF_PAY="")
     def test_guest_pages(self):
         for page in ("offer", "refunds", "contacts", "services"):
             response = self.client.get(reverse("leaf_" + page))
@@ -17,9 +17,8 @@ class ShopPages(TestCase):
         self.assertContains(response, "феврале 2027 года")
         self.assertContains(response, "1000 листиков в месяц")
         self.assertContains(response, "cartoons/fan.png")
-        self.assertContains(response, "Привязывать Discord необязательно")
         self.assertContains(response, "администратору на Бусти")
-        self.assertNotContains(response, "Проверка роли Discord")
+        self.assertNotContains(response, "Discord")
         self.assertNotContains(response, "пока недоступны")
 
     @override_settings(

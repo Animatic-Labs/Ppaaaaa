@@ -2885,10 +2885,7 @@ def update_appearance(request):
     if theme == 'scary':
         allowed = allowed.filter(scary_theme_allowed=True)
     if badge == "fan":
-        now = timezone.now()
-        allowed = allowed.filter(
-            Q(fan_until__gt=now)
-            | Q(fan_manual_until__gte=timezone.localdate(now)))
+        allowed = allowed.filter(fan_manual_until__gte=timezone.localdate())
     if badge == 'pumpkin':
         allowed = allowed.filter(pumpkin_badge_allowed=True)
     # Проверка разрешений и запись - один UPDATE, без гонки с отзывом.

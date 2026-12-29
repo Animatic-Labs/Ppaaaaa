@@ -135,7 +135,11 @@
                     </select>
                     <div class="form-text mt-2">
                         {% if appearance.fan_manual_until and appearance.fan_allowed %}
+                        {% if appearance.fan_manual_until.year == 9999 %}
+                        Доступ без ограничения срока.<br>
+                        {% else %}
                         Ручной доступ по {{ appearance.fan_manual_until|date:"d.m.Y" }} включительно.<br>
+                        {% endif %}
                         {% endif %}
                         Значок “Фанат” · <span class="fan-user">{{ user|display_name }}</span>
                         {% if not appearance.fan_allowed %}

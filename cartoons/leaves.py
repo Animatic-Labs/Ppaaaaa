@@ -4,8 +4,6 @@ import re
 import os
 import secrets
 import uuid
-from calendar import monthrange
-from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlencode, urlsplit
 
@@ -23,17 +21,15 @@ from django.http import (
 )
 from django.shortcuts import redirect, render
 from django.urls import path
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
 from . import ratelimit, rewards
-from .models import FanLink, LeafEntry, LeafOrder, UserPreference
+from .models import LeafEntry, LeafOrder
 
 PAY = "https://api.yookassa.ru/v3/payments"
-DISCORD = "https://discord.com/api/v10"
 PRICE = 5000
 
 
@@ -133,8 +129,7 @@ def history(request, entries):
 
 
 def config(name, default=None):
-    key = "LEAF_BOT_TOKEN" if name == "LEAF_BOT" else name
-    return getattr(settings, key, os.getenv(name, default))
+    return getattr(settings, name, os.getenv(name, default))
 
 
 def provider():
@@ -153,11 +148,6 @@ def yoo_ready():
     return all(config("LEAF_" + name) for name in (
         "SHOP", "SECRET", "RETURN")) and config("LEAF_PAY") in (
             "test", "live")
-
-
-def discord_ready():
-    return all(config("LEAF_" + name) for name in (
-        "CLIENT", "CLIENT_SECRET", "CALLBACK", "GUILD", "ROLES", "BOT"))
 
 
 @never_cache
@@ -183,8 +173,6 @@ def wallet(request):
         "payments": payments() and (
             config("LEAF_PAY") == "live" or request.user.is_superuser),
         "test_mode": config("LEAF_PAY") == "test",
-        "discord": discord_ready(),
-        "link": FanLink.objects.filter(owner=request.user).first(),
         "key": uuid.uuid4(),
     })
 
@@ -435,83 +423,6 @@ def robo_fail(request):
     return redirect("wallet")
 
 
-def check_fan(link):
-    guild = config("LEAF_GUILD")
-    response = requests.get(
-        f"{DISCORD}/guilds/{guild}/members/{link.discord}",
-        headers={"Authorization": "Bot " + config("LEAF_BOT")},
-        timeout=10, allow_redirects=False)
-    active = False
-    if response.status_code != 404:
-        response.raise_for_status()
-        roles = config("LEAF_ROLES").split(",")
-        active = bool(set(roles).intersection(response.json()["roles"]))
-    now = timezone.now()
-    today = timezone.localdate(now)
-    with transaction.atomic():
-        link = FanLink.objects.select_for_update().get(pk=link.pk)
-        if not link.owner_id:
-            return
-        pref, _ = UserPreference.objects.get_or_create(user=link.owner)
-        pref.fan_until = now + timedelta(hours=2) if active else None
-        pref.save(update_fields=["fan_until"])
-        if not active:
-            return
-        if not link.started:
-            link.started = today
-        end = monthrange(today.year, today.month)[1]
-        due = today.replace(day=min(end, link.started.day))
-        if due <= today and (not link.last or link.last < due):
-            transfer(link.owner, 1000, "fan", "Подписка Фанат",
-                     key=f"fan-{link.pk}-{due}")
-            link.last = due
-        link.save()
-
-
-@login_required
-@require_POST
-def connect(request):
-    if ratelimit.hit(request, "leaf_api"):
-        return HttpResponse(status=429)
-    if not discord_ready():
-        return HttpResponseForbidden()
-    state = secrets.token_urlsafe(32)
-    request.session["leaf_state"] = [state, request.user.pk]
-    return redirect("https://discord.com/oauth2/authorize?" + urlencode({
-        "client_id": config("LEAF_CLIENT"), "scope": "identify",
-        "redirect_uri": config("LEAF_CALLBACK"), "state": state,
-        "response_type": "code",
-    }))
-
-
-@login_required
-def callback(request):
-    if not discord_ready() or request.session.pop("leaf_state", None) != [
-            request.GET.get("state"), request.user.pk]:
-        return HttpResponseForbidden()
-    try:
-        token = requests.post(DISCORD + "/oauth2/token", data={
-            "client_id": config("LEAF_CLIENT"),
-            "client_secret": config("LEAF_CLIENT_SECRET"),
-            "grant_type": "authorization_code",
-            "redirect_uri": config("LEAF_CALLBACK"),
-            "code": request.GET["code"],
-        }, timeout=10, allow_redirects=False)
-        token.raise_for_status()
-        bearer = token.json()["access_token"]
-        me = requests.get(DISCORD + "/users/@me", headers={
-            "Authorization": "Bearer " + bearer,
-        }, timeout=10, allow_redirects=False)
-        me.raise_for_status()
-        identity = me.json()["id"]
-        link, _ = FanLink.objects.get_or_create(
-            owner=request.user, discord=identity)
-        check_fan(link)
-    except (IntegrityError, KeyError, ValueError, requests.RequestException):
-        messages.error(request, "Не удалось подтвердить привязку Discord")
-    return redirect("wallet")
-
-
 def public_page(name, title):
     view = TemplateView.as_view(
         template_name=f"shop/{name}.html", extra_context={"title": title})
@@ -532,6 +443,4 @@ urlpatterns = [
     path("robokassa/success/", robo_success),
     path("robokassa/fail/", robo_fail),
     path("yookassa/", payment_notification, name="leaf_notification"),
-    path("connect/", connect, name="leaf_connect"),
-    path("callback/", callback, name="leaf_callback"),
 ]

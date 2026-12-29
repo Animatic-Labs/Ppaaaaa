@@ -203,13 +203,6 @@ LOGGING = {
             'backupCount': 3,
             'formatter': 'verbose',
         },
-        # Требует DISCORD_LOG_WEBHOOK_URL в local_settings.py, иначе
-        # молча ничего не отправляет (см. cartoons/logging_handlers.py)
-        'discord': {
-            'class': 'cartoons.logging_handlers.DiscordLogHandler',
-            'level': 'ERROR',
-            'formatter': 'verbose',
-        },
     },
     'root': {
         'handlers': ['console', 'file'],
@@ -218,13 +211,13 @@ LOGGING = {
     'loggers': {
         # Необработанные исключения и 5xx-ошибки во view
         'django.request': {
-            'handlers': ['console', 'file', 'discord'],
+            'handlers': ['console', 'file'],
             'level': 'ERROR',
             'propagate': False,
         },
         # Все logger.warning()/logger.error() из cartoons/*.py
         'cartoons': {
-            'handlers': ['console', 'file', 'discord'],
+            'handlers': ['console', 'file'],
             'level': 'WARNING',
             'propagate': False,
         },

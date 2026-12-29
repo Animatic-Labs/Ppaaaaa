@@ -59,7 +59,10 @@
                 <label for="fan-access" class="form-label">Значок “Фанат” до даты включительно</label>
                 <input type="date" id="fan-access" name="fan_manual_until" class="form-control form-control-sm"
                        value="{{ profile_preference.fan_manual_until|date:'Y-m-d' }}">
-                <p class="form-text">Очистите дату для отмены ручного доступа. Доступ через Discord сохранится.
+                {% if profile_preference.fan_manual_until.year == 9999 %}
+                <p class="form-text">Доступ без срока. Чтобы ограничить его, замените дату 31.12.9999.</p>
+                {% endif %}
+                <p class="form-text">Очистите дату для отмены ручного доступа.
                 Листики выдаются отдельно через <a href="{% url 'treasury' %}">казну</a>.</p>
                 <button class="btn btn-success btn-sm" type="submit">Сохранить доступ</button>
             </form>

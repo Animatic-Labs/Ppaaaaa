@@ -359,16 +359,13 @@ class UserPreference(models.Model):
         max_length=10, default='default',
         choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
     free_medal_day = models.DateField(null=True, blank=True)
-    fan_until = models.DateTimeField(null=True, blank=True)
     fan_manual_until = models.DateField(null=True, blank=True)
 
     @property
     def fan_allowed(self):
-        now = timezone.now()
         return bool(
-            (self.fan_until and self.fan_until > now)
-            or (self.fan_manual_until
-                and self.fan_manual_until >= timezone.localdate(now))
+            self.fan_manual_until
+            and self.fan_manual_until >= timezone.localdate()
         )
 
     @property
@@ -749,14 +746,6 @@ class LeafOrder(models.Model):
     payment = models.CharField(max_length=64, unique=True, null=True)
     state = models.CharField(max_length=20, default="new")
     created = models.DateTimeField(auto_now_add=True)
-
-
-class FanLink(models.Model):
-    owner = models.OneToOneField(
-        User, null=True, on_delete=models.SET_NULL)
-    discord = models.CharField(max_length=24, unique=True)
-    started = models.DateField(null=True)
-    last = models.DateField(null=True)
 
 
 class TrumpBid(models.Model):

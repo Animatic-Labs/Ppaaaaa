@@ -18,7 +18,6 @@ def shop_details():
     data["ready"] = all(data.values())
     data["direct"] = (
         leaves.config("LEAF_PAY") == "live" and leaves.payments())
-    data["discord"] = leaves.discord_ready()
     link = getattr(settings, "LEAF_BOOSTY_PURCHASE_URL", "")
     if data["ready"] and link.startswith("https://boosty.to/ppaaaaa/"):
         path = urlsplit(link).path

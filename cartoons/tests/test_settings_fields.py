@@ -15,7 +15,7 @@ DATABASES = {"default": {"PASSWORD": "secret-password",
                         "secret-dict-key": "secret-value"}}
 EMAIL_HOST_PASSWORD = get_value("secret-argument")
 if check("secret-condition"):
-    LEAF_BOT_TOKEN = "secret-token"
+    LEAF_SECRET = "secret-token"
 # secret-comment
 '''
         output, partial = report(source)
@@ -23,7 +23,7 @@ if check("secret-condition"):
         self.assertEqual(output.splitlines(), [
             "SECRET_KEY", "DATABASES", "  DATABASES.default",
             "  DATABASES.default.PASSWORD", "  DATABASES.default.<other key>",
-            "EMAIL_HOST_PASSWORD", "LEAF_BOT_TOKEN (conditional)",
+            "EMAIL_HOST_PASSWORD", "LEAF_SECRET (conditional)",
         ])
         self.assertNotIn("secret-", output)
 

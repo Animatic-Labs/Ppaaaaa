@@ -1,11 +1,11 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from cartoons import leaves
-from cartoons.models import FanLink, LeafOrder
+from cartoons.models import LeafOrder
 
 
 class Command(BaseCommand):
-    help = "Проверка платежей и ролей подписчиков"
+    help = "Проверка платежей ЮKassa"
 
     def add_arguments(self, parser):
         parser.add_argument("--payments-only", action="store_true")
@@ -18,9 +18,6 @@ class Command(BaseCommand):
             jobs.append((orders, leaves.check_order))
         elif options["payments_only"]:
             raise CommandError("ЮKassa не настроена")
-        if not options["payments_only"] and leaves.discord_ready():
-            jobs.append((FanLink.objects.filter(owner__isnull=False),
-                         leaves.check_fan))
         errors = 0
         for items, check in jobs:
             for item in items.iterator():

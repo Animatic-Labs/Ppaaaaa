@@ -82,8 +82,6 @@ def social_context(cartoon, request):
     if not images:
         images.append((base + cartoon.preview.url, "image/gif"))
     twitter = images[0][0]
-    if "discordbot" in request.headers.get("User-Agent", "").lower():
-        images.reverse()
     return {"social_images": images, "twitter_image": twitter}
 
 

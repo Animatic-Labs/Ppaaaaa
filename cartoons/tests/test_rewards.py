@@ -97,7 +97,9 @@ class RewardsTests(TestCase):
 
         UserPreference.objects.update_or_create(
             user=self.reader,
-            defaults={"fan_until": timezone.now() + timedelta(days=1)},
+            defaults={
+                "fan_manual_until": timezone.localdate() + timedelta(days=1),
+            },
         )
         self.client.force_login(self.reader)
         url = reverse("give_medal", args=[self.item.pk])

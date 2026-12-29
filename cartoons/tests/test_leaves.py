@@ -1,6 +1,5 @@
 import os
 import uuid
-from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -8,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from cartoons import leaves
-from cartoons.models import FanLink, LeafOrder, UserPreference
+from cartoons.models import LeafOrder
 
 
 class LeavesTests(TestCase):
@@ -127,48 +126,3 @@ class LeavesTests(TestCase):
         leaves.check_order(order)
         leaves.check_order(order)
         self.assertEqual(leaves.balance(self.artist), 1001)
-
-    @patch.dict(os.environ, LEAF_GUILD="1", LEAF_BOT="x", LEAF_ROLES="2,3")
-    @patch("cartoons.leaves.requests.get")
-    @patch("cartoons.leaves.timezone.localdate")
-    def test_fan(self, today, get):
-        link = FanLink.objects.create(owner=self.artist, discord="99")
-        get.return_value.json.return_value = {"roles": ["2"]}
-        for day in (date(2026, 1, 31), date(2026, 2, 27),
-                    date(2026, 2, 28), date(2026, 3, 30)):
-            today.return_value = day
-            leaves.check_fan(link)
-            leaves.check_fan(link)
-        self.assertEqual(leaves.balance(self.artist), 2000)
-        pref = UserPreference.objects.get(user=self.artist)
-        pref.profile_badge = "fan"
-        pref.save()
-        self.assertTrue(pref.has_fan_badge)
-        self.assertContains(self.client.get("/leaves/"), "class=\"fan-user\"")
-        get.return_value.json.return_value = {"roles": []}
-        leaves.check_fan(link)
-        pref.refresh_from_db()
-        self.assertFalse(pref.has_fan_badge)
-        self.assertEqual(leaves.balance(self.artist), 2000)
-
-    @patch.dict(os.environ, LEAF_CLIENT="a", LEAF_CLIENT_SECRET="b",
-                LEAF_CALLBACK="https://example.org/leaves/callback/",
-                LEAF_GUILD="1", LEAF_BOT="x", LEAF_ROLES="2")
-    @patch("cartoons.leaves.requests.post")
-    @patch("cartoons.leaves.requests.get")
-    def test_oauth(self, get, post):
-        path = "/leaves/callback/"
-        self.assertEqual(self.client.get(path).status_code, 403)
-        post.assert_not_called()
-        post.return_value.json.return_value = {"access_token": "temporary"}
-        get.return_value.json.return_value = {"id": "42", "roles": ["2"]}
-        for user in (self.artist, User.objects.create_user("other")):
-            self.client.force_login(user)
-            self.client.post("/leaves/connect/")
-            state = self.client.session["leaf_state"][0]
-            args = {"state": state, "code": "code"}
-            self.assertEqual(self.client.get(path, args).status_code, 302)
-            self.assertEqual(self.client.get(path, args).status_code, 403)
-        self.assertEqual(FanLink.objects.count(), 1)
-        self.assertEqual(leaves.balance(self.artist), 1000)
-        self.assertEqual(leaves.balance(user), 0)

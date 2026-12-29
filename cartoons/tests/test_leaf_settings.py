@@ -9,22 +9,13 @@ from cartoons import leaves
 
 
 class LeafSettingsTests(TestCase):
-    @override_settings(
-        LEAF_CLIENT="123", LEAF_CLIENT_SECRET="secret",
-        LEAF_BOT_TOKEN="token", LEAF_GUILD="456", LEAF_ROLES="789",
-        LEAF_CALLBACK="https://ppaaaaa.ru/leaves/callback/",
-    )
-    @patch.dict(os.environ, {}, clear=True)
-    def test_wallet_connect(self):
+    def test_manual_fan(self):
         self.client.force_login(User.objects.create_user("fan"))
         page = self.client.get(reverse("wallet"))
-        self.assertContains(page, "Привязать Discord")
-        self.assertContains(page, "Привязывать Discord необязательно")
         self.assertContains(page, "администратору на Бусти")
-        response = self.client.post(reverse("leaf_connect"))
-        self.assertIn("client_id=123", response.url)
-        with self.settings(LEAF_BOT_TOKEN=""):
-            self.assertFalse(leaves.discord_ready())
+        self.assertNotContains(page, "Discord")
+        self.assertEqual(self.client.post("/leaves/connect/").status_code, 404)
+        self.assertEqual(self.client.get("/leaves/callback/").status_code, 404)
 
     @override_settings(
         LEAF_PROVIDER="robokassa", LEAF_PAY="test",
