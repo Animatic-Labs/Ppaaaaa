@@ -22,7 +22,11 @@ from django.test import SimpleTestCase, override_settings
 from cartoons.management.commands import runlocal
 
 
-@override_settings(DEBUG=True, STATIC_URL="/static/")
+@override_settings(
+    DEBUG=True,
+    STATIC_URL="/static/",
+    ALLOWED_HOSTS=["127.0.0.1", "testserver"],
+)
 class RunLocalTests(SimpleTestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
