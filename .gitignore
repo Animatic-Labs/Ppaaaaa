@@ -45,3 +45,11 @@ data/contests/*.html
 /profile-results/
 /docs/*-profile.csv
 /docs/*-profile-*.csv
+
+# Фаззинг (fuzz/README.md): корпуса и артефакты не коммитим
+/fuzz/corpus-*/
+/fuzz/crash-*
+/fuzz/timeout-*
+/fuzz/oom-*
+/fuzz/leak-*
+/fuzz/slow-unit-*

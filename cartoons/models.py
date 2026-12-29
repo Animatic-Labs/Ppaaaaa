@@ -760,6 +760,7 @@ class FanLink(models.Model):
 
 
 class TrumpBid(models.Model):
+    single = models.BooleanField(default=False, editable=False)
     buyer = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     cartoon = models.ForeignKey(
         Cartoon, null=True, on_delete=models.SET_NULL,
@@ -780,7 +781,7 @@ class TrumpBid(models.Model):
 
 
 class TrumpSlot(models.Model):
-    """The singleton row serializes all changes to the promotion slot."""
+    """One row per promotion slot, 1 for all and 2 for single frames."""
 
     current = models.ForeignKey(
         TrumpBid, null=True, on_delete=models.PROTECT,

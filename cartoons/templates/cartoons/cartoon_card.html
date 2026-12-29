@@ -1,6 +1,6 @@
 {% load static cartoon_tags %}
 {% if compact %}
-<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump %} compact-trump{% endif %}">
+<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump or cartoon.regular_trump %} compact-trump{% endif %}">
 {% include "cartoons/_medal_stack.html" %}
     {% if cartoon.preview %}
     <img src="{{ cartoon.preview.url }}" class="compact-card-img flex-shrink-0" alt="{{ cartoon.title }}">
@@ -23,12 +23,12 @@
             <span class="mx-1">·</span>
             <span title="{{ cartoon.created_at|date:'d.m.Y H:i' }}">{{ cartoon.created_at|time_ago }}</span>
         </div>
-        {% if cartoon.is_trump %}<div class="compact-trump-label">Козырное место</div>{% endif %}
+        {% if cartoon.is_trump or cartoon.regular_trump %}<div class="compact-trump-label">Козырное место</div>{% endif %}
     </div>
 </a>
 {% else %}
 <div class="col">
-    <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
+    <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_trump or cartoon.regular_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
         {% if show_pin %}
         <div class="cartoon-preview-wrap">
             <button type="button"
@@ -76,8 +76,8 @@
                 </div>
             </div>
         </a>
-        {% if cartoon.is_trump %}
-        <a class="trump-card-link" href="{% url 'trump_place' %}">Козырное место</a>
+        {% if cartoon.is_trump or cartoon.regular_trump %}
+        <a class="trump-card-link" href="{% url 'trump_place' %}{% if cartoon.single_trump %}?slot=1{% endif %}">Козырное место{% if cartoon.single_trump %} 1{% endif %}</a>
         {% endif %}
     </div>
 </div>

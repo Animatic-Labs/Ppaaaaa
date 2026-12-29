@@ -347,6 +347,16 @@ def index(request):
     })
 
 
+SUPER_TAGS = {
+    "sound": "Со звуком",
+    "one": "1",
+}
+SUPER_FILTERS = {
+    "sound": Q(sound__clips__0__isnull=False),
+    "one": Q(frame_count=1),
+}
+
+
 def _tag_contains_q(tag):
     """Q-условие "мульт содержит именно такой тег". JSONField
     lookup'ы contains/contained_by у Django не поддерживаются ни на
@@ -390,6 +400,9 @@ def search(request):
     tags_in = [t for t in tags_in if t]
     tags_out = [t.strip() for t in request.GET.getlist('extag')][:20]
     tags_out = [t for t in tags_out if t]
+    included = SUPER_TAGS.keys() & request.GET.getlist("super")
+    excluded = SUPER_TAGS.keys() & request.GET.getlist("exsuper")
+    searching = bool(query or tags_in or tags_out or included or excluded)
     mode = _search_tag_mode(request)
 
     if request.user.is_authenticated and request.GET.get('mode') in (
@@ -399,7 +412,7 @@ def search(request):
             pref.search_tag_mode = mode
             pref.save(update_fields=['search_tag_mode'])
 
-    if query or tags_in or tags_out:
+    if searching:
         cartoon_list = Cartoon.objects.visible()
         if query:
             cartoon_list = cartoon_list.filter(
@@ -411,15 +424,17 @@ def search(request):
                 | Q(comments__is_deleted=False,
                     comments__text__icontains=query)
             )
-        if tags_in:
-            if mode == 'or':
-                tag_q = Q()
-                for t in tags_in:
-                    tag_q |= _tag_contains_q(t)
-                cartoon_list = cartoon_list.filter(tag_q)
-            else:
-                for t in tags_in:
-                    cartoon_list = cartoon_list.filter(_tag_contains_q(t))
+        filters = [_tag_contains_q(t) for t in tags_in]
+        filters.extend(SUPER_FILTERS[key] for key in included)
+        if mode == "or":
+            tag_q = Q()
+            for condition in filters:
+                tag_q |= condition
+            cartoon_list = cartoon_list.filter(tag_q)
+        else:
+            cartoon_list = cartoon_list.filter(*filters)
+        for key in excluded:
+            cartoon_list = cartoon_list.exclude(SUPER_FILTERS[key])
         for t in tags_out:
             cartoon_list = cartoon_list.exclude(_tag_contains_q(t))
 
@@ -438,7 +453,7 @@ def search(request):
         cartoon_list = Cartoon.objects.none()
 
     tag_cloud = []
-    if query or tags_in or tags_out:
+    if searching:
         tag_counter = Counter()
         for taglist in cartoon_list.values_list('tags', flat=True):
             if isinstance(taglist, list):
@@ -448,8 +463,10 @@ def search(request):
                         tag_counter[t] += 1
         tag_cloud = [t for t, _ in tag_counter.most_common(40)]
 
-    if query or tags_in or tags_out:
-        cartoon_list = trump.prioritize(cartoon_list, trump.active())
+    if searching:
+        cartoon_list = trump.prioritize(
+            cartoon_list, trump.active(), single="one" in included,
+        )
     paginator = Paginator(cartoon_list.select_related('daily_entry'), 16)
     cartoons = paginator.get_page(request.GET.get('page'))
 
@@ -460,6 +477,8 @@ def search(request):
         search_qd.appendlist('tag', t)
     for t in tags_out:
         search_qd.appendlist('extag', t)
+    search_qd.setlist("super", sorted(included))
+    search_qd.setlist("exsuper", sorted(excluded))
     search_qd['mode'] = mode
 
     context = {
@@ -467,6 +486,12 @@ def search(request):
         'query': query,
         'tags_in': tags_in,
         'tags_out': tags_out,
+        "searching": searching,
+        "super_tags": [
+            key for key, name in SUPER_TAGS.items()
+            if key not in included | excluded
+            and query.casefold() in name.casefold()
+        ],
         'tag_cloud': tag_cloud,
         'search_tag_mode': mode,
         'search_qs': search_qd.urlencode(),
@@ -631,8 +656,10 @@ def detail(request, pk):
     return _render_cartoon(request, cartoon)
 
 
-def _feed_url(sort, pk=None):
+def _feed_url(sort, pk=None, *, tag=None):
     url = reverse("feed") + f"?sort={sort}"
+    if tag:
+        url += f"&super={tag}"
     return f"{url}&cartoon={pk}" if pk else url
 
 
@@ -646,6 +673,14 @@ def feed(request):
     if sort not in SORT_LABELS:
         sort = default_sort
 
+    tag = request.GET.get("super")
+    if tag not in SUPER_TAGS:
+        tag = None
+    single = tag == "one"
+
+    def feed_url(pk=None):
+        return _feed_url(sort, pk, tag=tag)
+
     # Only previously visited feed items can be opened via cartoon=.
     # Changing sort begins a new sequence, without forgetting views.
     state = request.session.get("feed_history", {})
@@ -653,9 +688,13 @@ def feed(request):
     history = (
         state.get("ids", [])
         if state.get("sort") == sort and state.get("viewer") == viewer
+        and state.get("super") == tag
         else []
     )
     eligible = _detail_queryset().visible().filter(author__isnull=False)
+    if tag:
+        eligible = eligible.filter(SUPER_FILTERS[tag])
+    bid = trump.active()
     existing = set(eligible.filter(pk__in=history).values_list(
         "pk", flat=True))
     history = [pk for pk in history if pk in existing]
@@ -664,30 +703,34 @@ def feed(request):
         cartoon = eligible.get(pk=current)
     else:
         candidates = _sort_cartoons(_unseen(request, eligible), sort)
-        cartoon = trump.prioritize(candidates, trump.active()).first()
+        cartoon = trump.prioritize(
+            candidates, bid, single=single,
+        ).first()
         if cartoon and cartoon.pk not in history:
             history = [*history, cartoon.pk][-100:]
         request.session["feed_history"] = {
-            "sort": sort, "viewer": viewer, "ids": history,
+            "sort": sort, "viewer": viewer, "ids": history, "super": tag,
         }
         if cartoon:
-            return redirect(_feed_url(sort, cartoon.pk))
+            return redirect(feed_url(cartoon.pk))
 
     context = {
         "feed_mode": True, "feed_sort": sort, "sort_labels": SORT_LABELS,
-        "feed_previous": None, "feed_next": _feed_url(sort),
+        "feed_previous": None, "feed_next": feed_url(),
+        "feed_tag": tag,
     }
     if not cartoon:
         if history:
-            context["feed_previous"] = _feed_url(sort, history[-1])
+            context["feed_previous"] = feed_url(history[-1])
         return render(request, "cartoons/detail.html", context)
 
     position = history.index(cartoon.pk)
     if position:
-        context["feed_previous"] = _feed_url(sort, history[position - 1])
+        context["feed_previous"] = feed_url(history[position - 1])
     if position + 1 < len(history):
-        context["feed_next"] = _feed_url(sort, history[position + 1])
-    bid = trump.active()
+        context["feed_next"] = feed_url(history[position + 1])
+    special = trump.active(single=True) if single else None
+    context["feed_single"] = special and special.cartoon_id == cartoon.pk
     context["feed_trump"] = bool(bid and bid.cartoon_id == cartoon.pk)
     if cartoon.frame_count:
         following = history[position + 1:position + 4]
@@ -695,7 +738,9 @@ def feed(request):
         upcoming = [saved[pk] for pk in following if pk in saved]
         if len(upcoming) < 3:
             unseen = _unseen(request, eligible).exclude(pk__in=history)
-            ranked = trump.prioritize(_sort_cartoons(unseen, sort), bid)
+            ranked = trump.prioritize(
+                _sort_cartoons(unseen, sort), bid, single=single,
+            )
             upcoming.extend(ranked[:3 - len(upcoming)])
         context["feed_queue"] = {
             "previous": [
@@ -833,6 +878,11 @@ def _render_cartoon(request, cartoon, feed_context=None):
                 )
             )
         )
+    context["super_tags"] = []
+    if cartoon.sound and cartoon.sound.get("clips"):
+        context["super_tags"].append("sound")
+    if cartoon.frame_count == 1:
+        context["super_tags"].append("one")
     if isinstance(cartoon.tags, list) and cartoon.tags:
         context['sorted_tags'] = sorted(
             t for t in cartoon.tags if isinstance(t, str))

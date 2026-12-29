@@ -62,6 +62,10 @@ class BidForm(forms.Form):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def place(request):
+    single = request.GET.get("slot") == "1"
+    eligible = Cartoon.objects.visible()
+    if single:
+        eligible = eligible.filter(frame_count=1)
     if request.method == "POST":
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path())
@@ -71,21 +75,22 @@ def place(request):
                 trump.purchase(
                     request.user, form.cleaned_data["cartoon"],
                     form.cleaned_data["amount"], form.cleaned_data["key"],
+                    single=single,
                 )
             except trump.BidError as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Козырное место приобретено.")
-                return redirect("trump_place")
+                return _redirect_slot(single)
     now = timezone.now()
-    current = trump.active(now)
+    current = trump.active(now, single=single)
     price = trump.minimum(current)
     selected = None
     if request.method == "GET":
         raw = request.GET.get("cartoon", "")
         if (re.fullmatch(r"[0-9]{1,19}", raw)
                 and 0 < int(raw) <= 2**63 - 1):
-            selected = Cartoon.objects.visible().filter(pk=int(raw)).only(
+            selected = eligible.filter(pk=int(raw)).only(
                 "pk", "title",
             ).first()
         form = BidForm(host=request.get_host(), initial={
@@ -94,7 +99,7 @@ def place(request):
             if selected else "",
         })
     form.fields["amount"].widget.attrs["min"] = price
-    history = TrumpBid.objects.order_by("-pk")
+    history = TrumpBid.objects.filter(single=single).order_by("-pk")
     if request.user.is_staff:
         history = history.select_related("buyer", "removed_by")
     else:
@@ -104,19 +109,19 @@ def place(request):
             "buyer", "removed_by", "payment", "request_key",
         )
     page = Paginator(history, 20).get_page(request.GET.get("page"))
-    show_current = current and Cartoon.objects.visible().filter(
+    show_current = current and eligible.filter(
         pk=current.cartoon_id,
     ).exists()
     own = Cartoon.objects.none()
     balance = 0
     if request.user.is_authenticated:
-        own = Cartoon.objects.visible().filter(author=request.user).only(
+        own = eligible.filter(author=request.user).only(
             "pk", "title",
         ).order_by("-created_at", "-pk")
         balance = leaves.balance(request.user)
     own_page = Paginator(own, 12).get_page(request.GET.get("own_page"))
     return render(request, "cartoons/trump_place.html", {
-        "show_current": show_current,
+        "single": single, "show_current": show_current,
         "form": form, "current": current, "minimum": price,
         "maximum": trump.MAX_BID, "balance": balance,
         "page": page, "own_page": own_page, "selected": selected,
@@ -128,12 +133,17 @@ def place(request):
 @login_required
 @require_POST
 def remove(request, pk):
+    single = request.GET.get("slot") == "1"
     if not request.user.is_staff:
         return HttpResponseForbidden()
     try:
-        trump.remove(request.user, pk)
+        trump.remove(request.user, pk, single=single)
     except trump.BidError as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, "Мульт снят с козырного места.")
-    return redirect("trump_place")
+    return _redirect_slot(single)
+
+
+def _redirect_slot(single):
+    return redirect(reverse("trump_place") + ("?slot=1" if single else ""))

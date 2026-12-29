@@ -76,6 +76,12 @@ class TrumpBrowserTests(StaticLiveServerTestCase):
                 self.assertEqual(card.evaluate(
                     "el => getComputedStyle(el).outlineColor",
                 ), "rgb(214, 165, 43)")
+                self.assertEqual(
+                    link.evaluate("el => getComputedStyle(el).color"),
+                    card.evaluate(
+                        "el => getComputedStyle(el).backgroundColor",
+                    ),
+                )
                 box = card.bounding_box()
                 stats = card.locator(".card-stats").bounding_box()
                 label = link.bounding_box()

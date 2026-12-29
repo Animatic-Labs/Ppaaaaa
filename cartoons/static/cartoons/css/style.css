@@ -1476,7 +1476,7 @@ a.btn-outline-dark:focus {
     transform: translateX(-50%);
     padding: 1px 6px;
     border-radius: 3px;
-    color: #201600;
+    color: var(--bs-card-bg, var(--bs-body-bg)) !important;
     background: #f2cb68;
     font-size: .7rem;
     line-height: 1;
@@ -1487,7 +1487,7 @@ a.btn-outline-dark:focus {
 .cartoon-card .trump-card-link:hover,
 .cartoon-card .trump-card-link:focus-visible {
     background: #ffe3a0;
-    color: #201600;
+    color: var(--bs-card-bg, var(--bs-body-bg)) !important;
 }
 
 .feed-layout {
@@ -1536,7 +1536,11 @@ a.btn-outline-dark:focus {
 }
 .feed-trump-label, .compact-trump-label {
     font-size: .8rem;
-    color: #d6a52b !important;
+    background: #f2cb68;
+    color: var(--bs-card-bg, var(--bs-body-bg)) !important;
+    padding: 1px 6px;
+    width: fit-content;
+    border-radius: 3px;
 }
 @media (max-width: 991.98px) {
     .feed-layout {
@@ -1573,3 +1577,38 @@ a.btn-outline-dark:focus {
     border: 0;
 }
 .medal-icon:hover, .medal-icon:focus-visible { transform: translateY(-2px); }
+
+.super-sound { --tint: #c6abff; --sketch: url("../sound.svg"); }
+.super-one { --tint: #89d9ff; --sketch: url("../one.svg"); }
+.super-pill {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    background: var(--tint) !important;
+    border-radius: .5rem;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.super-pill, .super-pill :is(a, button, span) { color: #19152c !important; }
+.super-pill a.tag-pill-label:hover { background: rgba(255, 255, 255, .32); }
+a.super-pill { padding: .25rem .6rem; font-size: .875rem; }
+.super-pill[aria-pressed="true"] { outline: 2px solid currentColor; box-shadow: 0 0 0 4px var(--tint); }
+.super-pill.search-chip-exclude { text-decoration: line-through; }
+a.super-pill::before, .super-pill :is(.tag-pill-label, .search-chip-label)::before {
+    content: "";
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -.24em;
+    margin-right: .25em;
+    background: var(--sketch) center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+    a.super-pill:hover::before, .super-pill:hover :is(.tag-pill-label, .search-chip-label)::before {
+        animation: sketch-rock .45s ease-in-out;
+    }
+}
+@keyframes sketch-rock {
+    30% { transform: rotate(-14deg); }
+    70% { transform: rotate(12deg); }
+}

@@ -129,3 +129,27 @@ class FeedBrowserTests(StaticLiveServerTestCase):
         older.refresh_from_db()
         self.assertEqual(newer.views_count, 2)
         self.assertEqual(older.views_count, 1)
+
+    def test_super_tags(self):
+        author = User.objects.create_user("super-author")
+        Cartoon.objects.create(
+            author=author, title="Лист", frames_data=[PNG_FRAME], tags=["1"],
+        )
+        with sync_playwright() as pw, launch(pw) as browser:
+            page = browser.new_page(viewport={"width": 360, "height": 740})
+            page.goto(self.live_server_url + reverse("search"))
+            labels = page.locator(".tag-pill-label")
+            expect(labels).to_have_text(["Со звуком", "1"])
+            labels.last.click()
+            expect(page.locator(".cartoon-card")).to_have_count(1)
+            page.locator(".navbar-toggler").click()
+            expect(page.locator(".search-chip.super-one")).to_be_visible()
+            page.locator(".tag-pill-label[data-tag]").click()
+            expect(page.locator(".search-chip")).to_have_count(2)
+            page.locator(".super-one .search-chip-remove").click()
+            expect(page.locator(".search-chip")).to_have_count(1)
+            page.goto(self.live_server_url + reverse("feed"))
+            page.locator("a.super-one").click()
+            expect(page.locator("a.super-one")).to_have_attribute(
+                "aria-pressed", "true",
+            )
