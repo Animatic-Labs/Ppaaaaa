@@ -1025,6 +1025,19 @@ a.tag-pill-x:hover {
 #search-tag-cloud-row {
     line-height: 2.1;
 }
+#latest-comments {
+    container-type: inline-size;
+}
+@container (max-width: 290px) {
+    #latest-comments .card-body {
+        padding: 0.5rem;
+    }
+    #latest-comments .user-avatar-sm {
+        width: 32px;
+        height: 32px;
+    }
+}
+
 .comment-item {
     position: relative;
     margin-bottom: 6px;

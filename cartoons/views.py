@@ -10,10 +10,11 @@ from .models import (
     BACKGROUND_BLACK, BACKGROUND_WHITE, normalize_frame_backgrounds,
     normalize_background,
 )
+from pathlib import Path
 import gzip
 import struct
-from django.db.models import BinaryField
-from django.db.models.functions import Substr
+from django.db.models import BinaryField, CharField
+from django.db.models.functions import Cast, Concat, Substr
 import json
 import zlib
 import logging
@@ -94,7 +95,7 @@ def _str_field(body, name):
     return value.strip() if isinstance(value, str) else ''
 
 
-def _get_user_avatar_url(user):
+def _get_user_avatar_url(user, default=None):
     """Возвращает URL GIF-аватара пользователя, с откатом на
     общесайтовый аватар по умолчанию (SiteSettings, задаётся
     суперпользователем в админке), а в конце - на статичную
@@ -106,6 +107,8 @@ def _get_user_avatar_url(user):
                 return pref.avatar_gif.url
             except Exception:
                 pass
+    if default is not None:
+        return default
     site_settings = SiteSettings.objects.filter(pk=1).first()
     if site_settings and site_settings.default_avatar_gif:
         try:
@@ -336,6 +339,7 @@ def index(request):
 
     return render(request, 'cartoons/index.html', {
         'cartoons': cartoons,
+        "latest_comments": _latest_comments(request.user),
         'news_content': news_content,
         'announcement_content': announcement_content,
         'current_sort': sort,
@@ -1465,7 +1469,15 @@ def _create_comment(request, cartoon=None, page=''):
 # вне git (в .gitignore, образец - data/contests/halloween.html.example) и
 # правится вручную на сервере. Файл рендерится как шаблон Django, поэтому
 # в нём работает {% cartoons 12 34 %} - сетка карточек выбранных мультов.
-# Ссылок на страницы с сайта нет - их дают в новостях.
+# Ссылки на конкурсы есть в новостях и последних комментариях.
+
+def page_focus_comment(request, topic):
+    focus = request.GET.get("comment", "")
+    if re.fullmatch("[0-9]{1,18}", focus):
+        return Comment.objects.filter(
+            cartoon=None, page=topic, pk=int(focus),
+        ).values_list("pk", flat=True).first()
+
 
 def _contest_file_or_404(slug):
     # slug из <slug:...> в urls.py - только буквы, цифры, "-" и "_",
@@ -1488,6 +1500,7 @@ def contest(request, slug):
     h1 = re.search(r'<h1[^>]*>(.*?)</h1>', source, re.S | re.I)
     title = strip_tags(h1.group(1)).strip() if h1 else ''
     return render(request, 'cartoons/contest.html', {
+        "focus_comment": page_focus_comment(request, slug),
         'contest_slug': slug,
         'page_theme': theme,
         'contest_title': title or 'Конкурс',
@@ -2294,16 +2307,74 @@ def toggle_favorite(request, pk):
     return JsonResponse({'favorited': favorited})
 
 
-def _comment_place(comment):
+def _latest_comments(user):
+    from wiki.models import Page
+
+    directory = Path(settings.BASE_DIR) / "data" / "contests"
+    contests = [
+        path.stem for path in directory.glob("*.html")
+        if re.fullmatch(r"[a-zA-Z0-9_-]+", path.stem) and path.is_file()
+    ]
+    pages = Page.objects.filter(deleted=False, live__isnull=False)
+    topics = pages.annotate(
+        key=Concat(Value("wiki:"), Cast("pk", CharField())),
+    ).values("key")
+    comments = list(
+        Comment.objects.filter(is_deleted=False)
+        .filter(
+            Q(cartoon__isnull=False) | Q(page__in=contests)
+            | Q(page__in=topics)
+        )
+        .exclude(cartoon__author_id__in=Mute.active().values("user_id"))
+        .select_related("author", "author__preference", "cartoon")
+        .order_by("-created_at", "-pk")[:10]
+    )
+    if not comments:
+        return []
+    wiki_ids = [
+        int(c.page[5:]) for c in comments
+        if not c.cartoon_id and c.page.startswith("wiki:")
+    ]
+    wiki_pages = pages.in_bulk(wiki_ids)
+    items = []
+    default = _get_user_avatar_url(None)
+    for c in comments:
+        place = _comment_place(c, wiki_pages)
+        items.append({
+            "id": c.pk,
+            "author": c.display_author(),
+            "badge": _profile_badge(c.author),
+            "profile": _profile_url(c.author) if c.author else None,
+            "avatar": _get_user_avatar_url(c.author, default),
+            "avatar_link": _avatar_link_url(c.author),
+            "date": c.created_at.strftime("%d.%m.%Y %H:%M"),
+            "title": place["cartoon_title"],
+            "url": f"{place['cartoon_url']}?comment={c.pk}",
+            "text": c.text,
+            "likes": c.likes_count,
+        })
+
+    if user.is_authenticated and items:
+        liked = set(CommentLike.objects.filter(
+            user=user, comment_id__in=[item["id"] for item in items],
+        ).values_list("comment_id", flat=True))
+        for item in items:
+            item["liked"] = item["id"] in liked
+    return items
+
+
+def _comment_place(comment, wiki_pages=None):
     """Где оставлен комментарий - для списка в профиле: мульт или
     страница конкурса (ключи прежние, cartoon_*, их читает JS профиля)."""
     if comment.cartoon_id is None:
         if comment.page.startswith("wiki:"):
             from wiki.models import Page
 
-            page = Page.objects.filter(
-                pk=int(comment.page[5:]), deleted=False
-            ).first()
+            pk = int(comment.page[5:])
+            if wiki_pages is None:
+                page = Page.objects.filter(pk=pk, deleted=False).first()
+            else:
+                page = wiki_pages.get(pk)
             return {
                 "cartoon_title": page.title if page else "Вики",
                 "cartoon_url": page.url() if page else reverse("wiki:index"),

@@ -265,6 +265,7 @@ def article(request, title="", action="", number="", other=""):
                 ).update(seen=live)
             ctx["pref"] = pref
         ctx.update(
+            focus_comment=site.page_focus_comment(request, page.topic),
             comment_sort=site._get_comment_sort(request),
             my_profile_url=(
                 profile_url(user) if user.is_authenticated else ""

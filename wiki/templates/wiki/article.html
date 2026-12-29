@@ -55,6 +55,7 @@
 <script src="{% static_v 'cartoons/js/comments.js' %}"></script>
 <script>
 initComments({
+        focusComment: {{ focus_comment|default:"null" }},
 commentsUrl: "{% url 'wiki:comments' page.pk %}",
 addCommentUrl: "{% url 'wiki:add' page.pk %}",
 setSortUrl: "{% url 'set_comment_sort' %}",

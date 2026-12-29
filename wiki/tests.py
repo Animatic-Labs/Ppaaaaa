@@ -181,6 +181,19 @@ class WikiTests(TestCase):
         self.assertContains(res, "{% debug %}")
         self.assertIn("<del>мяч</del>", compare("Мой мяч", "Мой дом")[0])
 
+    def test_latest_comment(self):
+        self.create()
+        page = Page.objects.get()
+        row = Comment.objects.create(
+            page=page.topic, author=self.user, text="Привет",
+        )
+        url = self.client.get("/").context["latest_comments"][0]["url"]
+        self.assertEqual(url, f"{page.url()}?comment={row.pk}")
+        self.assertContains(self.client.get(url), f"focusComment: {row.pk},")
+        page.deleted = True
+        page.save()
+        self.assertFalse(self.client.get("/").context["latest_comments"])
+
     def test_social(self):
         self.create()
         for a in ["favorite", "watch"]:
