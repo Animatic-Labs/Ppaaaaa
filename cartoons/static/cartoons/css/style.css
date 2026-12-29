@@ -1404,6 +1404,10 @@ a.btn-outline-dark:focus {
 .compact-card.daily-theme-card { border-radius: .5rem; padding: .25rem; }
 .daily-theme-panel { border-color: #46b9ee !important; }
 
+.file-registration:not([open]) { display: none; }
+.file-registration { max-width: min(440px, 90vw); }
+.file-registration::backdrop { background: rgba(0, 0, 0, .55); }
+
 /* Paid promotion: no change to the card's dimensions or content flow. */
 .cartoon-card.trump-card {
     position: relative;

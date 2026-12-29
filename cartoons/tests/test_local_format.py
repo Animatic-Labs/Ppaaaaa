@@ -251,16 +251,58 @@ class LocalFormatTests(TestCase):
             reverse('download_cartoon', args=[self.cartoon.pk]))
         self.assertEqual(response.status_code, 404)
 
-    def test_only_superusers_can_download_anonymous_cartoon(self):
+    def test_registered_users_can_download_anonymous_cartoon(self):
         self.cartoon.author = None
-        self.cartoon.save(update_fields=['author'])
-        endpoint = reverse('download_cartoon', args=[self.cartoon.pk])
-        self.assertEqual(self.client.post(endpoint).status_code, 403)
-        self.client.force_login(self.owner)
-        self.assertEqual(self.client.post(endpoint).status_code, 404)
-        admin = User.objects.create_superuser('anonymous_admin', password='x')
+        self.cartoon.save(update_fields=["author"])
+        url = reverse("detail", args=[self.cartoon.pk])
+        endpoint = reverse("download_cartoon", args=[self.cartoon.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'id="download-cartoon"')
+        self.assertContains(page, 'id="download-registration"')
+        self.assertContains(
+            page, reverse("register") + f"?download={self.cartoon.pk}"
+        )
+        self.assertNotContains(
+            self.client.get(url), "Другие зрители не видят эту кнопку"
+        )
+        with (
+            patch("cartoons.views.write_cartoon_archive") as archive,
+            patch("cartoons.views.write_cartoon_gif") as gif,
+        ):
+            for extension in DOWNLOAD_EXTENSIONS:
+                self.assertEqual(
+                    self.client.post(endpoint, {
+                        "extension": extension,
+                    }).status_code, 403
+                )
+            archive.assert_not_called()
+            gif.assert_not_called()
+        self.client.force_login(self.other)
+        page = self.client.get(url)
+        self.assertContains(page, 'id="download-cartoon"')
+        self.assertNotContains(page, 'id="download-registration"')
+        self._assert_download(self.client.post(endpoint), ".ppaaaaa")
+        self._assert_gif(self.client.post(endpoint, {"extension": ".gif"}))
+        admin = User.objects.create_superuser("anonymous_admin", password="x")
         self.client.force_login(admin)
-        self._assert_download(self.client.post(endpoint), '.ppaaaaa')
+        self._assert_download(self.client.post(endpoint), ".ppaaaaa")
+
+    def test_anonymous_cartoon_download_has_csrf_and_account_limit(self):
+        self.cartoon.author = None
+        self.cartoon.save(update_fields=["author"])
+        endpoint = reverse("download_cartoon", args=[self.cartoon.pk])
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.other)
+        self.assertEqual(client.post(endpoint).status_code, 403)
+        self.client.force_login(self.other)
+        with self.settings(RATE_LIMIT_ENABLED=True):
+            for _ in range(10):
+                response = self.client.post(endpoint)
+                self.assertEqual(response.status_code, 200)
+                response.close()
+            with patch("cartoons.views.write_cartoon_archive") as writer:
+                self.assertEqual(self.client.post(endpoint).status_code, 429)
+                writer.assert_not_called()
 
     def test_download_requires_post_and_csrf(self):
         client = Client(enforce_csrf_checks=True)

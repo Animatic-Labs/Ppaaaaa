@@ -12,7 +12,7 @@ from django.contrib.auth.models import User
 from django.core.wsgi import get_wsgi_application
 from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
 from scripts.manage_components import check_api
@@ -38,6 +38,51 @@ class Quiet(WSGIRequestHandler):
     STATIC_URL="/static/",
 )
 class PXBrowser(TransactionTestCase):
+    def test_guest_download_registration(self):
+        media = self.enterContext(TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=media))
+        cartoon = Cartoon.objects.create(
+            title="Guest download", fps=10, frames_data=[PNG_FRAME],
+            frame_backgrounds=["#ffffff"],
+        )
+        web = Path(settings.BASE_DIR).parent / "Panetix/web"
+        app = LocalHandler(get_wsgi_application(), {}, "DEV | LOCAL")
+        server = self.enterContext(make_server(
+            "127.0.0.1", 0, app, server_class=BrowserServer,
+            handler_class=Quiet,
+        ))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+        url = base + reverse("detail", args=[cartoon.pk])
+        register = reverse("register") + f"?download={cartoon.pk}"
+        with sync_playwright() as pw, launch(pw) as browser:
+            page = browser.new_page()
+            for roots in ({}, {"panetix": web}):
+                app.roots = roots
+                page.goto(url)
+                if page.locator("#cookieBannerOk").is_visible():
+                    page.locator("#cookieBannerOk").click()
+                button = page.locator("#download-cartoon")
+                dialog = page.locator("#download-registration")
+                expect(dialog).not_to_be_visible()
+                button.click()
+                expect(dialog).to_be_visible()
+                expect(dialog).to_contain_text(
+                    "Для публикации работ на сайте регистрация не нужна"
+                )
+                expect(dialog.get_by_role("link")).to_have_attribute(
+                    "href", register
+                )
+                dialog.get_by_role("button", name="Отмена").click()
+                expect(dialog).not_to_be_visible()
+                self.assertEqual(page.url, url)
+                button.click()
+                dialog.get_by_role("link").click()
+                page.wait_for_url(base + register)
+
     def test_px(self):
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)

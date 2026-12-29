@@ -24,6 +24,24 @@
         {% include "cartoons/_editor_information.html" %}
         <p id="publication-status" role="alert"></p>
     </div>
+    {% if not user.is_authenticated %}
+    <dialog id="afx-registration" class="card p-3 file-registration"
+            aria-labelledby="afx-registration-title">
+        <h5 id="afx-registration-title">Требуется регистрация</h5>
+        <p>Для открытия и скачивания файлов нужно зарегистрироваться.
+            Для публикации работ на сайте регистрация не нужна.</p>
+        <p>Черновик сохранится в этом браузере. Подтверди электронную
+            почту в этом же браузере, чтобы вернуться к своему мульту.</p>
+        <p id="afx-registration-status" role="status"></p>
+        <div class="d-flex flex-wrap gap-2">
+            <a id="afx-register-link" class="btn btn-primary"
+               href="{% url 'register' %}?editor=1">Зарегистрироваться</a>
+            <form method="dialog">
+                <button class="btn btn-secondary">Отмена</button>
+            </form>
+        </div>
+    </dialog>
+    {% endif %}
     <p role="status" id="afx-loading">Загрузка редактора…</p>
 </div>
 {% else %}

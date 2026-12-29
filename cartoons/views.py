@@ -702,9 +702,13 @@ def detail(request, pk):
         context["frame_count"] = _frames_count(cartoon)
         context["file_extensions"] = DOWNLOAD_EXTENSIONS
         context["frame_version"] = cartoon.updated_at.isoformat()
-        context['can_download_cartoon'] = (
-            request.user.is_authenticated and
-            (request.user.is_superuser or cartoon.author_id == request.user.pk)
+        context['show_download_cartoon'] = (
+            cartoon.author_id is None or (
+                request.user.is_authenticated and (
+                    request.user.is_superuser
+                    or cartoon.author_id == request.user.pk
+                )
+            )
         )
     if isinstance(cartoon.tags, list) and cartoon.tags:
         context['sorted_tags'] = sorted(
@@ -716,15 +720,16 @@ def detail(request, pk):
 @require_POST
 @csrf_protect
 def download_cartoon(request, pk):
-    """Only authors and superusers may download the project or GIF."""
+    """Downloads require login; authored cartoons require author or admin."""
     user = request.user
     if not user.is_authenticated:
-        return HttpResponseForbidden('Требуется вход в аккаунт.')
-    # Never trust a role/author passed by the client, nor the visible button.
+        return HttpResponseForbidden("Требуется вход в аккаунт.")
     # Filter before loading a potentially large JSON frame field.
     allowed = Cartoon.objects.all()
     if not user.is_superuser:
-        allowed = allowed.filter(author_id=user.pk)
+        allowed = allowed.filter(
+            Q(author_id=user.pk) | Q(author_id__isnull=True)
+        )
     get_object_or_404(allowed.only('pk'), pk=pk)
     extension = request.POST.get("extension", EXTENSIONS[0])
     if extension not in DOWNLOAD_EXTENSIONS:
@@ -1901,6 +1906,14 @@ def _render_editor(
             } if cartoon else {},
             "hasLayers": bool(origin and origin.layers),
         }
+        recovery = request.session.get("editor_draft_recovery", {})
+        if (
+            request.user.is_authenticated and not cartoon
+            and request.GET.get("recover") == "1"
+            and recovery.get("user") == request.user.pk
+            and recovery.get("parent") == parent
+        ):
+            context["afx_config"]["recover"] = recovery["draft"]
     else:
         # The pinned editor still consumes the original inline arrays.
         if origin and origin.frame_count:
@@ -1931,6 +1944,23 @@ class RateLimitedPasswordResetView(PasswordResetView):
         return super().form_valid(form)
 
 
+def _registration_editor_return(request):
+    if request.GET.get("editor") != "1":
+        return None
+    parent = request.GET.get("continue", "0")
+    if not re.fullmatch(r"[0-9]{1,18}", parent):
+        return None
+    draft_id = request.GET.get("draft", "")
+    version = request.GET.get("version", "")
+    draft = None
+    if (
+        0 < len(draft_id) <= 512
+        and 0 < len(version) <= 512
+    ):
+        draft = {"owner": "guest", "id": draft_id, "version": version}
+    return {"parent": int(parent), "draft": draft}
+
+
 def register(request):
     if request.method == 'POST':
         form = CustomUserCreationForm(request.POST, request=request)
@@ -1942,8 +1972,24 @@ def register(request):
                     user.save()
                     UserPreference.objects.create(user=user)
                     send_verification_email(user)
-                request.session['pending_user_id'] = user.id
-                return redirect('verification_sent')
+                request.session["pending_user_id"] = user.id
+                editor_return = _registration_editor_return(request)
+                if editor_return:
+                    request.session["pending_editor_return"] = {
+                        **editor_return, "user": user.pk,
+                    }
+                else:
+                    request.session.pop("pending_editor_return", None)
+                cartoon_id = request.GET.get("download", "")
+                if not editor_return and re.fullmatch(
+                    r"[0-9]{1,18}", cartoon_id
+                ):
+                    request.session["pending_cartoon_return"] = {
+                        "cartoon": int(cartoon_id), "user": user.pk,
+                    }
+                else:
+                    request.session.pop("pending_cartoon_return", None)
+                return redirect("verification_sent")
             except Exception:
                 form.add_error(
                     None,
@@ -2417,7 +2463,27 @@ def verify_email(request, token):
     token_obj.delete()
 
     # Автоматически входим пользователя (опционально)
-    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    editor_return = request.session.get("pending_editor_return", {})
+    cartoon_return = request.session.get("pending_cartoon_return", {})
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if editor_return.get("user") == user.pk:
+        request.session.pop("pending_editor_return", None)
+        params = QueryDict(mutable=True)
+        if editor_return["parent"]:
+            params["continue"] = str(editor_return["parent"])
+        if editor_return["draft"]:
+            request.session["editor_draft_recovery"] = editor_return
+            params["recover"] = "1"
+        target = reverse("editor_create")
+        if params:
+            target += "?" + params.urlencode()
+        return redirect(target)
+
+    if cartoon_return.get("user") == user.pk:
+        request.session.pop("pending_cartoon_return", None)
+        cartoon_id = cartoon_return["cartoon"]
+        if Cartoon.objects.filter(pk=cartoon_id).exists():
+            return redirect("detail", pk=cartoon_id)
 
     return render(
         request,

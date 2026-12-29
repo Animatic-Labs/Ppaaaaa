@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static cartoon_tags %}
+{% load static cartoon_tags l10n %}
 
 {% block title %}{{ cartoon.title }}{% endblock %}
 
@@ -25,6 +25,22 @@
 {% endblock %}
 
 {% block content %}
+{% if show_download_cartoon and not user.is_authenticated %}
+<dialog id="download-registration" class="card p-3 file-registration"
+        aria-labelledby="download-registration-title">
+    <h5 id="download-registration-title">Требуется регистрация</h5>
+    <p>Для скачивания мультов нужно зарегистрироваться.
+        Для публикации работ на сайте регистрация не нужна.</p>
+    <p>После подтверждения электронной почты в этом же браузере
+        ты вернёшься на страницу мульта и сможешь его скачать.</p>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{% url 'register' %}?download={{ cartoon.pk|unlocalize }}">Зарегистрироваться</a>
+        <form method="dialog">
+            <button class="btn btn-secondary">Отмена</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
 <div class="modal fade" id="copyright" tabindex="-1" aria-labelledby="copyright-title">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -229,6 +245,14 @@
 {% block extra_scripts %}
 {% if frame_count %}
 {% include "cartoons/_px_scripts.html" %}
+{% endif %}
+{% if show_download_cartoon and not user.is_authenticated %}
+<script>
+    document.getElementById("download-cartoon").addEventListener("click", event => {
+        event.preventDefault();
+        document.getElementById("download-registration").showModal();
+    });
+</script>
 {% endif %}
 <script src="{% static_v 'cartoons/js/social.js' %}"></script>
 <script src="{% static_v 'cartoons/js/comments.js' %}"></script>

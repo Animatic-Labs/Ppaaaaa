@@ -1,15 +1,17 @@
 """Opt-in integration test. Run manage.py test cartoons.tests.browser_afx."""
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 from tempfile import TemporaryDirectory
 from wsgiref.simple_server import make_server, WSGIRequestHandler, WSGIServer
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.wsgi import get_wsgi_application
 from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
-from playwright.sync_api import TimeoutError, sync_playwright
+from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 from cartoons.management.commands.runlocal import LocalHandler
 from scripts.manage_components import check_api
@@ -32,6 +34,101 @@ class Quiet(WSGIRequestHandler):
     STATIC_URL="/static/",
 )
 class AFXBrowser(TransactionTestCase):
+    def test_guest_registration(self):
+        root = Path(settings.BASE_DIR).parent
+        app = LocalHandler(
+            get_wsgi_application(), {"animatefx": root / "AnimateFX" / "web"},
+            "DEV | LOCAL",
+        )
+        with make_server(
+            "127.0.0.1", 0, app, server_class=BrowserServer,
+            handler_class=Quiet,
+        ) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                self.exercise_guest(
+                    f"http://127.0.0.1:{server.server_port}"
+                )
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def exercise_guest(self, base):
+        with sync_playwright() as pw, launch(pw) as browser:
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("dialog", lambda dialog: dialog.dismiss())
+            new = base + reverse("editor_create")
+            page.goto(new)
+            expect(page.locator("#import-file")).to_be_visible()
+            page.locator("#import-file").click()
+            prompt = page.locator("#afx-registration")
+            expect(prompt).to_be_visible()
+            expect(prompt).to_contain_text(
+                "Для публикации работ на сайте регистрация не нужна"
+            )
+            prompt.get_by_role("button", name="Отмена").click()
+            expect(prompt).not_to_be_visible()
+            draw_stroke(page)
+            canvas = page.locator("#draw-canvas")
+            drawn = canvas.evaluate("c => c.toDataURL()")
+            page.locator("#add-frame").click()
+            draw_stroke(page)
+            page.locator("#save-btn").click()
+            # A storage failure must leave the editor and its work intact.
+            page.evaluate("""() => {
+                window.originalPut = IDBObjectStore.prototype.put;
+                IDBObjectStore.prototype.put = function (...args) {
+                    if (this.name === "projects")
+                        throw new DOMException("Full", "QuotaExceededError");
+                    return window.originalPut.apply(this, args);
+                };
+            }""")
+            page.locator("#modal-title").fill("Guest draft")
+            expect(page.locator("#confirm-save")).to_be_visible()
+            page.locator("#export-file").click()
+            expect(prompt).to_be_visible()
+            link = prompt.get_by_role("link", name="Зарегистрироваться")
+            link.click()
+            expect(page.locator("#afx-registration-status")).to_contain_text(
+                "Не удалось сохранить черновик"
+            )
+            self.assertEqual(page.url, new)
+            page.evaluate("""() => {
+                IDBObjectStore.prototype.put = window.originalPut;
+            }""")
+            link.click()
+            page.wait_for_url("**/register/?**")
+            page.locator("#id_username").fill("guestreg")
+            page.locator("#id_email").fill("guestreg@example.com")
+            page.locator("#id_password1").fill("SuperStrongPass123")
+            page.locator("#id_password2").fill("SuperStrongPass123")
+            page.locator("#id_agree_to_terms").check()
+            page.get_by_role("button", name="Зарегистрироваться").click()
+            page.wait_for_url("**/verification-sent/**")
+            link = next(
+                line.strip() for line in mail.outbox[-1].body.splitlines()
+                if "/verify/" in line
+            )
+            page.goto(base + urlsplit(link).path)
+            page.wait_for_url(new)
+            editor = page.locator("animate-fx")
+            expect(editor).to_have_js_property("frameCount", 2)
+            page.locator(".frame-thumb").first.click()
+            expect(editor).to_have_js_property("currentFrame", 0)
+            page.wait_for_function(
+                "(drawn) => document.querySelector('animate-fx').shadowRoot"
+                ".getElementById('draw-canvas').toDataURL() === drawn",
+                arg=drawn,
+            )
+            page.locator("#save-btn").click()
+            expect(page.locator("#modal-title")).to_have_value("Guest draft")
+            with page.expect_download() as download:
+                page.locator("#export-file").click()
+            self.assertTrue(
+                download.value.suggested_filename.endswith(".ppaaaaa")
+            )
+
     def test_afx(self):
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)
@@ -197,6 +294,6 @@ class AFXBrowser(TransactionTestCase):
             guest = browser.new_page()
             opened(guest, new)
             self.assertEqual(guest.locator("#editor-theme").count(), 0)
-            self.assertFalse(guest.locator("#import-file").is_visible())
+            self.assertTrue(guest.locator("#import-file").is_visible())
             self.assertFalse(errors)
             browser.close()

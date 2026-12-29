@@ -198,8 +198,49 @@
         return;
     }
     editor.appearance = {theme:"dark"};
-    editor.features = {importFile:config.owner !== "guest", exportFile:config.owner !== "guest" && !config.continuation};
-    editor.draftContext = {owner:config.owner, project:config.project};
+    const guest = config.owner === "guest";
+    const handoff = Number(editor.apiVersion.split(".")[1]) >= 11;
+    editor.features = {
+        importFile:!guest, exportFile:!guest && !config.continuation,
+        ...(handoff ? {requestImport:guest, requestExport:guest && !config.continuation} : {})
+    };
+    editor.draftContext = {
+        owner:config.owner, project:config.project,
+        ...(handoff && config.recover ? {recover:config.recover} : {})
+    };
+    if (handoff && guest) {
+        const dialog = document.getElementById("afx-registration");
+        const link = document.getElementById("afx-register-link");
+        const notice = document.getElementById("afx-registration-status");
+        let saving = false;
+        editor.addEventListener("afx-file-request", () => {
+            notice.textContent = "";
+            if (!dialog.open) dialog.showModal();
+        });
+        link.addEventListener("click", async event => {
+            event.preventDefault();
+            if (saving) return;
+            saving = true;
+            notice.textContent = "Сохраняем черновик…";
+            try {
+                const draft = await editor.saveDraft();
+                const url = sameSite(link.href);
+                url.searchParams.set("draft", draft.id);
+                url.searchParams.set("version", draft.version);
+                if (config.continuation) url.searchParams.set("continue", config.continuation);
+                if (dialog.open) location.assign(url);
+            } catch {
+                notice.textContent = "Не удалось сохранить черновик. Не закрывай редактор и попробуй ещё раз.";
+            } finally {
+                saving = false;
+            }
+        });
+    }
+    editor.addEventListener("afx-draft-recovered", () => {
+        const url = new URL(location.href);
+        url.searchParams.delete("recover");
+        history.replaceState(history.state, "", url);
+    });
     editor.transport = transport;
     applyTheme(document.documentElement.dataset.siteTheme);
     if (config.source !== null) {
