@@ -1436,3 +1436,66 @@ a.btn-outline-dark:focus {
     background: #ffe3a0;
     color: #201600;
 }
+
+.feed-layout {
+    max-width: 860px;
+    margin-inline: auto;
+}
+.feed-navigation {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 1020;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.feed-navigation .feed-arrow {
+    width: 54px;
+    height: 54px;
+    padding: 8px;
+    border: 2px solid var(--bs-border-color);
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    display: grid;
+    place-items: center;
+}
+.feed-arrow:hover,
+.feed-arrow:focus-visible {
+    border-color: var(--bs-body-color);
+}
+.feed-arrow svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.feed-navigation .feed-arrow:disabled {
+    opacity: .5;
+}
+.feed-trump, .compact-trump {
+    outline: 2px solid #d6a52b;
+    outline-offset: -2px;
+}
+.feed-trump-label, .compact-trump-label {
+    font-size: .8rem;
+    color: #d6a52b !important;
+}
+@media (max-width: 991.98px) {
+    .feed-layout {
+        margin-left: 52px;
+        margin-right: 0;
+    }
+    .feed-navigation {
+        left: max(6px, env(safe-area-inset-left));
+    }
+    .feed-navigation .feed-arrow {
+        width: 44px;
+        height: 44px;
+        padding: 6px;
+    }
+}

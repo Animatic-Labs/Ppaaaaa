@@ -1,11 +1,15 @@
 from datetime import timedelta
+import uuid
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from cartoons.models import Cartoon, CartoonLike, CartoonView
+from cartoons import leaves, trump
+from cartoons.models import (
+    Cartoon, CartoonLike, CartoonView, UserPreference,
+)
 
 
 class IndexSortTests(TestCase):
@@ -47,7 +51,9 @@ class IndexSortTests(TestCase):
 
     def test_repository_link_points_to_organization(self):
         response = self.client.get(reverse('index'))
-        self.assertContains(response, 'href="https://github.com/Animatic-Labs/Ppaaaaa"')
+        self.assertContains(
+            response, 'href="https://github.com/Animatic-Labs/Ppaaaaa"',
+        )
 
     def test_unique_views_count_is_correct(self):
         resp = self.client.get(reverse('index'), {'sort': 'popular'})
@@ -157,3 +163,124 @@ class RecommendationsTests(TestCase):
             self.assertEqual(
                 combined.count(f'title="{t}"'), 1,
                 f'{t!r} should appear exactly once across both pages')
+
+    def test_default_excludes_anonymous_and_all_is_explicit(self):
+        Cartoon.objects.create(title="anonymous work")
+        url = reverse("get_recommendations", args=[self.current.pk])
+        self.client.force_login(self.liker)
+        self.assertNotIn("anonymous work", self.client.get(url).json()["html"])
+        response = self.client.get(url, {"filter": "all"})
+        self.assertIn("anonymous work", response.json()["html"])
+        self.assertEqual(UserPreference.objects.get(
+            user=self.liker,
+        ).rec_filter, "all")
+        detail = self.client.get(reverse("detail", args=[self.current.pk]))
+        self.assertEqual(detail.context["rec_filter"], "all")
+
+    def test_unseen_trump_first_but_not_after_view(self):
+        leaves.transfer(self.liker, 100, "award", "Test")
+        trump.purchase(self.liker, self.plain.pk, 10, uuid.uuid4())
+        url = reverse("get_recommendations", args=[self.current.pk])
+        guest = Client()
+        html = guest.get(url, {"sort": "popular"}).json()["html"]
+        self.assertLess(html.index("plain one"), html.index("popular one"))
+        self.assertIn("compact-trump", html)
+        guest.get(reverse("detail", args=[self.plain.pk]))
+        html = guest.get(url, {"sort": "popular"}).json()["html"]
+        self.assertGreater(html.index("plain one"), html.index("popular one"))
+        self.assertNotIn("compact-trump", html)
+
+    def test_seen_recommendations_remain_after_unseen_for_both_viewers(self):
+        url = reverse("get_recommendations", args=[self.current.pk])
+        for client in (Client(), self.client):
+            if client is self.client:
+                client.force_login(self.liker)
+            client.get(reverse("detail", args=[self.popular.pk]))
+            html = client.get(url, {"sort": "popular"}).json()["html"]
+            self.assertLess(html.index("plain one"),
+                            html.index("popular one"))
+            client.get(reverse("detail", args=[self.plain.pk]))
+            html = client.get(url, {"sort": "popular"}).json()["html"]
+            self.assertIn("plain one", html)
+            self.assertIn("popular one", html)
+
+
+class SequentialFeedTests(TestCase):
+    def setUp(self):
+        self.author = User.objects.create_user("sequence-author")
+        self.viewer = User.objects.create_user("sequence-viewer")
+        self.old = Cartoon.objects.create(
+            title="Old liked", author=self.author,
+        )
+        self.new = Cartoon.objects.create(
+            title="New work", author=self.author,
+        )
+        self.anonymous = Cartoon.objects.create(title="Anonymous work")
+        CartoonLike.objects.create(cartoon=self.old, user=self.author)
+        self.url = reverse("feed")
+
+    def open_feed(self, client=None, **params):
+        return (client or self.client).get(self.url, params, follow=True)
+
+    def test_authenticated_defaults_and_detail_views(self):
+        self.client.force_login(self.viewer)
+        first = self.open_feed()
+        self.assertEqual(first.context["feed_sort"], "trending_24h")
+        self.assertEqual(first.context["cartoon"], self.old)
+        self.assertContains(first, 'id="cartoon-like-btn"')
+        self.assertNotContains(first, 'id="rec-container"')
+        self.assertNotContains(first, 'src="/static/cartoons/js/comments.js')
+        self.assertContains(first, "Перейти на страницу мульта")
+        self.old.refresh_from_db()
+        self.assertEqual(self.old.views_count, 1)
+        self.assertTrue(CartoonView.objects.filter(
+            cartoon=self.old, user=self.viewer,
+        ).exists())
+        self.client.get(reverse("detail", args=[self.new.pk]))
+        exhausted = self.open_feed()
+        self.assertIsNone(exhausted.context.get("cartoon"))
+        self.assertContains(exhausted, "Новых мультов пока нет")
+
+    def test_guest_history_navigation_and_sort_change(self):
+        first = self.open_feed()
+        self.assertEqual(first.context["feed_sort"], "new")
+        self.assertEqual(first.context["cartoon"], self.new)
+        self.assertIsNone(first.context["feed_previous"])
+        second = self.client.get(first.context["feed_next"], follow=True)
+        self.assertEqual(second.context["cartoon"], self.old)
+        back = self.client.get(second.context["feed_previous"])
+        self.assertEqual(back.context["cartoon"], self.new)
+        forward = self.client.get(back.context["feed_next"])
+        self.assertEqual(forward.context["cartoon"], self.old)
+        self.assertIsNone(self.open_feed(sort="popular").context.get(
+            "cartoon",
+        ))
+        published = Cartoon.objects.create(
+            title="Just published", author=self.author,
+        )
+        self.assertEqual(self.open_feed().context["cartoon"], published)
+        self.assertEqual(CartoonView.objects.count(), 0)
+        self.new.refresh_from_db()
+        self.assertEqual(self.new.views_count, 2)
+        self.assertEqual(
+            self.open_feed(Client()).context["cartoon"], published,
+        )
+
+    def test_trump_priority_and_anonymous_exclusion(self):
+        leaves.transfer(self.viewer, 100, "award", "Test")
+        trump.purchase(self.viewer, self.old.pk, 10, uuid.uuid4())
+        response = self.open_feed(sort="new")
+        self.assertEqual(response.context["cartoon"], self.old)
+        self.assertTrue(response.context["feed_trump"])
+        self.assertEqual(self.open_feed().context["cartoon"], self.new)
+        trump.purchase(self.viewer, self.anonymous.pk, 11, uuid.uuid4())
+        guest = Client()
+        self.assertEqual(self.open_feed(guest).context["cartoon"], self.new)
+
+    def test_cannot_open_anonymous_or_arbitrary_seen_cartoon(self):
+        self.client.force_login(self.viewer)
+        self.client.get(reverse("detail", args=[self.old.pk]))
+        response = self.open_feed(cartoon=self.anonymous.pk)
+        self.assertEqual(response.context["cartoon"], self.new)
+        response = self.open_feed(cartoon=self.old.pk)
+        self.assertIsNone(response.context.get("cartoon"))

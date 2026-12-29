@@ -48,7 +48,7 @@ from .ppaaaaa_export import (
     write_cartoon_archive, write_cartoon_gif,
 )
 from django.db.models import (
-    Count, Q, F, Case, When, Value, IntegerField, OuterRef, Subquery,
+    Count, Q, F, Case, When, Value, IntegerField, OuterRef, Subquery, Exists,
 )
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
@@ -221,6 +221,66 @@ SORT_LABELS = {
     'trending_24h': 'Тренды 24ч',
 }
 
+REC_FILTERS = ("no_anonymous", "all", "author")
+
+
+def _sort_cartoons(qs, sort):
+    if sort == "new":
+        return qs.order_by("-created_at", "-pk")
+    likes_filter = Q()
+    if sort == "trending":
+        likes_filter = Q(
+            created_at__gte=timezone.now() - timedelta(days=7))
+    elif sort == "trending_24h":
+        likes_filter = Q(
+            created_at__gte=timezone.now() - timedelta(hours=24))
+    likes = (
+        CartoonLike.objects.filter(likes_filter, cartoon=OuterRef("pk"))
+        .order_by().values("cartoon").annotate(c=Count("id")).values("c")
+    )
+    return qs.annotate(recent_likes=Coalesce(
+        Subquery(likes, output_field=IntegerField()), 0,
+    )).order_by("-recent_likes", "-created_at", "-pk")
+
+
+def _with_unique_views(qs):
+    views = (
+        CartoonView.objects.filter(cartoon=OuterRef("pk"))
+        .order_by().values("cartoon").annotate(c=Count("id")).values("c")
+    )
+    return qs.annotate(unique_views_count=Coalesce(
+        Subquery(views, output_field=IntegerField()), 0,
+    ))
+
+
+def _unseen(request, qs):
+    if request.user.is_authenticated:
+        return qs.filter(~Exists(CartoonView.objects.filter(
+            cartoon=OuterRef("pk"), user=request.user,
+        )))
+    return qs.exclude(pk__in=request.session.get("guest_seen_cartoons", []))
+
+
+def _record_view(request, cartoon):
+    Cartoon.objects.filter(pk=cartoon.pk).update(
+        views_count=F("views_count") + 1)
+    cartoon.refresh_from_db(fields=["views_count"])
+    if request.user.is_authenticated:
+        CartoonView.objects.get_or_create(cartoon=cartoon, user=request.user)
+    else:
+        seen = request.session.get("guest_seen_cartoons", [])
+        if cartoon.pk not in seen:
+            request.session["guest_seen_cartoons"] = [*seen, cartoon.pk]
+
+
+def _unseen_trump(request):
+    bid = trump.active()
+    if bid and _unseen(
+        request, Cartoon.objects.filter(pk=bid.cartoon_id),
+    ).exists():
+        return bid
+    return None
+
 
 def index(request):
     if request.user.is_authenticated:
@@ -239,42 +299,9 @@ def index(request):
         if sort not in SORT_LABELS:
             sort = 'popular'
 
-    # Через подзапросы, а не annotate(Count(...)) на нескольких связях
-    # сразу - см. подробный комментарий в get_recommendations() про
-    # декартово произведение строк при нескольких Count() с join к
-    # разным related-таблицам в одном запросе.
-    views_subquery = (
-        CartoonView.objects.filter(cartoon=OuterRef('pk'))
-        .order_by().values('cartoon')
-        .annotate(c=Count('id')).values('c')
+    cartoon_list = _with_unique_views(
+        _sort_cartoons(Cartoon.objects.all(), sort),
     )
-    unique_views_annotation = Coalesce(
-        Subquery(views_subquery, output_field=IntegerField()), 0)
-
-    if sort in ('popular', 'trending', 'trending_24h'):
-        likes_time_filter = Q()
-        if sort == 'trending':
-            likes_time_filter = Q(
-                created_at__gte=timezone.now() - timedelta(days=7))
-        elif sort == 'trending_24h':
-            likes_time_filter = Q(
-                created_at__gte=timezone.now() - timedelta(hours=24))
-        likes_subquery = (
-            CartoonLike.objects.filter(
-                likes_time_filter, cartoon=OuterRef('pk'))
-            .order_by().values('cartoon')
-            .annotate(c=Count('id')).values('c')
-        )
-        cartoon_list = Cartoon.objects.annotate(
-            recent_likes=Coalesce(
-                Subquery(likes_subquery, output_field=IntegerField()), 0),
-            unique_views_count=unique_views_annotation,
-        ).order_by('-recent_likes', '-created_at')
-    else:
-        cartoon_list = Cartoon.objects.annotate(
-            unique_views_count=unique_views_annotation,
-        ).order_by('-created_at')
-
     cartoon_list = cartoon_list.select_related(
         'author', 'author__preference', 'daily_entry',
     )
@@ -582,27 +609,86 @@ def _frame_source(cartoon):
     }
 
 
+def _detail_queryset():
+    return Cartoon.objects.select_related(
+        "author", "author__preference", "daily_entry__theme",
+        "continuation_of", "continuation_of__author",
+        "continuation_of__author__preference",
+    )
+
+
 @vary_on_headers("User-Agent")
 def detail(request, pk):
-    cartoon = get_object_or_404(
-        Cartoon.objects.select_related(
-            'author', 'author__preference',
-            'daily_entry__theme',
-            'continuation_of', 'continuation_of__author',
-            'continuation_of__author__preference'),
-        pk=pk)
-    Cartoon.objects.filter(pk=pk).update(views_count=F('views_count') + 1)
-    cartoon.refresh_from_db(fields=['views_count'])
+    cartoon = get_object_or_404(_detail_queryset(), pk=pk)
+    return _render_cartoon(request, cartoon)
 
-    if request.user.is_authenticated:
-        CartoonView.objects.get_or_create(cartoon=cartoon, user=request.user)
-        # "author_last_seen_comments" НЕ обновляем здесь: comments/replies
-        # подгружаются отдельными AJAX-запросами уже после рендера этой
-        # страницы, и им нужен старый (ещё не сброшенный) cutoff, чтобы
-        # посчитать "новых ответов" зелёным бейджем. Сброс происходит
-        # через mark_comments_seen(), который фронтенд дёргает при уходе
-        # со страницы (см. detail.html).
 
+def _feed_url(sort, pk=None):
+    url = reverse("feed") + f"?sort={sort}"
+    return f"{url}&cartoon={pk}" if pk else url
+
+
+@never_cache
+@require_GET
+def feed(request):
+    default_sort = (
+        "trending_24h" if request.user.is_authenticated else "new"
+    )
+    sort = request.GET.get("sort", default_sort)
+    if sort not in SORT_LABELS:
+        sort = default_sort
+
+    # Only previously visited feed items can be opened via cartoon=.
+    # Changing sort begins a new sequence, without forgetting views.
+    state = request.session.get("feed_history", {})
+    viewer = request.user.pk if request.user.is_authenticated else None
+    history = (
+        state.get("ids", [])
+        if state.get("sort") == sort and state.get("viewer") == viewer
+        else []
+    )
+    eligible = _detail_queryset().filter(author__isnull=False)
+    existing = set(eligible.filter(pk__in=history).values_list(
+        "pk", flat=True))
+    history = [pk for pk in history if pk in existing]
+    current = _int_param(request, "cartoon", 0, maximum=2 ** 63 - 1)
+    if current in history:
+        cartoon = eligible.get(pk=current)
+    else:
+        candidates = _sort_cartoons(_unseen(request, eligible), sort)
+        cartoon = trump.prioritize(candidates, trump.active()).first()
+        if cartoon and cartoon.pk not in history:
+            history = [*history, cartoon.pk][-100:]
+        request.session["feed_history"] = {
+            "sort": sort, "viewer": viewer, "ids": history,
+        }
+        if cartoon:
+            return redirect(_feed_url(sort, cartoon.pk))
+
+    context = {
+        "feed_mode": True, "feed_sort": sort, "sort_labels": SORT_LABELS,
+        "feed_previous": None, "feed_next": _feed_url(sort),
+    }
+    if not cartoon:
+        if history:
+            context["feed_previous"] = _feed_url(sort, history[-1])
+        return render(request, "cartoons/detail.html", context)
+
+    position = history.index(cartoon.pk)
+    if position:
+        context["feed_previous"] = _feed_url(sort, history[position - 1])
+    if position + 1 < len(history):
+        context["feed_next"] = _feed_url(sort, history[position + 1])
+    bid = trump.active()
+    context["feed_trump"] = bool(bid and bid.cartoon_id == cartoon.pk)
+    return _render_cartoon(request, cartoon, context)
+
+
+def _render_cartoon(request, cartoon, feed_context=None):
+    pk = cartoon.pk
+    _record_view(request, cartoon)
+    # Comment read state is updated on leaving the normal detail page,
+    # not here or on leaving the feed (which has no comments).
     likes_count = cartoon.likes.count()
     unique_views = cartoon.unique_views.count()
     if request.user.is_authenticated:
@@ -631,13 +717,18 @@ def detail(request, pk):
         try:
             _pref = request.user.preference
             rec_sort = _pref.rec_sort or 'trending'
-            rec_author_filter = _pref.rec_author_filter
+            rec_filter = _pref.rec_filter
         except UserPreference.DoesNotExist:
             rec_sort = 'trending'
-            rec_author_filter = False
+            rec_filter = "no_anonymous"
     else:
         rec_sort = 'trending'
-        rec_author_filter = False
+        rec_filter = "no_anonymous"
+
+    if rec_filter not in REC_FILTERS or (
+        rec_filter == "author" and not cartoon.author_id
+    ):
+        rec_filter = "no_anonymous"
 
     # Продолжения показываются, кроме анонимных - для них нет ни
     # автора, ни ссылки на профиль, показывать особо нечего. Сам
@@ -676,7 +767,7 @@ def detail(request, pk):
         'can_set_as_avatar': can_set_as_avatar,
         'is_used_as_avatar': is_used_as_avatar,
         'rec_sort': rec_sort,
-        'rec_author_filter': rec_author_filter,
+        'rec_filter': rec_filter,
         'can_delete_cartoon': (request.user.is_authenticated
                                and request.user.is_staff),
         'can_moderate_comments': (
@@ -713,6 +804,8 @@ def detail(request, pk):
     if isinstance(cartoon.tags, list) and cartoon.tags:
         context['sorted_tags'] = sorted(
             t for t in cartoon.tags if isinstance(t, str))
+    if feed_context:
+        context.update(feed_context)
     return render(request, 'cartoons/detail.html', context)
 
 
@@ -774,82 +867,49 @@ def delete_own_cartoon(request, pk):
 @require_GET
 def get_recommendations(request, pk):
     cartoon = get_object_or_404(Cartoon, pk=pk)
-    author_filter = request.GET.get('filter', 'all')
-    sort = request.GET.get('sort', 'trending')
-    if sort not in ('trending', 'trending_24h', 'new', 'popular'):
-        sort = 'trending'
-    try:
-        page = _int_param(request, 'page', 1, minimum=1)
-    except (TypeError, ValueError):
-        page = 1
+    author_filter = request.GET.get("filter", "no_anonymous")
+    if author_filter not in REC_FILTERS or (
+        author_filter == "author" and not cartoon.author_id
+    ):
+        author_filter = "no_anonymous"
+    sort = request.GET.get("sort", "trending")
+    if sort not in SORT_LABELS:
+        sort = "trending"
+    page = _int_param(request, "page", 1, minimum=1)
     per_page = 10
 
     if request.user.is_authenticated:
         pref, _ = UserPreference.objects.get_or_create(user=request.user)
         pref.rec_sort = sort
-        pref.rec_author_filter = (author_filter == 'author')
-        pref.save(update_fields=['rec_sort', 'rec_author_filter'])
+        pref.rec_filter = author_filter
+        pref.save(update_fields=["rec_sort", "rec_filter"])
 
-    qs = Cartoon.objects.all()
-    if author_filter == 'author' and cartoon.author:
+    qs = Cartoon.objects.exclude(pk=pk)
+    if author_filter == "author":
         qs = qs.filter(author=cartoon.author)
-    qs = qs.exclude(pk=pk)
+    elif author_filter == "no_anonymous":
+        qs = qs.filter(author__isnull=False)
 
-    # Считаем лайки/просмотры через коррелированные подзапросы, а не
-    # через annotate(Count(...)) на нескольких связях сразу: несколько
-    # Count() c join к разным related-таблицам в одном запросе дают
-    # декартово произведение строк до GROUP BY (лайки × просмотры на
-    # каждый мульт), и запрос резко замедляется по мере роста лайков
-    # и просмотров. Подзапросы этого не делают - каждый считается
-    # отдельно на свою таблицу.
-    now = timezone.now()
-    likes_time_filter = Q()
-    if sort == 'trending':
-        likes_time_filter = Q(created_at__gte=now - timedelta(days=7))
-    elif sort == 'trending_24h':
-        likes_time_filter = Q(created_at__gte=now - timedelta(hours=24))
-
-    if sort == 'new':
-        order = ['-created_at']
-    else:  # trending, trending_24h, popular
-        likes_subquery = (
-            CartoonLike.objects.filter(
-                likes_time_filter, cartoon=OuterRef('pk'))
-            .order_by().values('cartoon')
-            .annotate(c=Count('id')).values('c')
-        )
-        qs = qs.annotate(sort_val=Coalesce(
-            Subquery(likes_subquery, output_field=IntegerField()), 0))
-        order = ['-sort_val', '-created_at']
-
-    views_subquery = (
-        CartoonView.objects.filter(cartoon=OuterRef('pk'))
-        .order_by().values('cartoon')
-        .annotate(c=Count('id')).values('c')
-    )
-    qs = qs.annotate(unique_views_count=Coalesce(
-        Subquery(views_subquery, output_field=IntegerField()), 0))
-
+    qs = _with_unique_views(_sort_cartoons(qs, sort))
     if request.user.is_authenticated:
-        viewed_ids = list(
-            CartoonView.objects.filter(
-                user=request.user).values_list(
-                'cartoon_id', flat=True)
-        )
-        qs = qs.annotate(
-            is_viewed=Case(
-                When(pk__in=viewed_ids, then=Value(1)),
-                default=Value(0),
-                output_field=IntegerField(),
-            )
-        )
-        order = ['is_viewed'] + order
+        qs = qs.annotate(is_viewed=Exists(CartoonView.objects.filter(
+            cartoon=OuterRef("pk"), user=request.user,
+        )))
+    else:
+        qs = qs.annotate(is_viewed=Case(
+            When(
+                pk__in=request.session.get("guest_seen_cartoons", []),
+                then=Value(1),
+            ),
+            default=Value(0), output_field=IntegerField(),
+        ))
+    qs = qs.order_by("is_viewed", *qs.query.order_by)
 
     qs = qs.select_related(
-        'author',
-        'author__preference',
-        'daily_entry',
-        'author__preference__avatar').order_by(*order)
+        "author", "author__preference", "daily_entry",
+        "author__preference__avatar",
+    )
+    qs = trump.prioritize(qs, _unseen_trump(request))
 
     start = (page - 1) * per_page
     end = start + per_page

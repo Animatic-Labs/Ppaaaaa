@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% load static cartoon_tags l10n %}
 
-{% block title %}{{ cartoon.title }}{% endblock %}
+{% block title %}{% if feed_mode %}Лента{% else %}{{ cartoon.title }}{% endif %}{% endblock %}
 
 {% block extra_head %}
 {% if not px_component %}<link rel="stylesheet" href="{% static_v 'panetix/player.css' %}">{% endif %}
+{% if feed_mode %}<meta name="robots" content="noindex">{% else %}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ппааааа">
 <meta property="og:title" content="{{ cartoon.title }}">
@@ -22,9 +23,35 @@
 {% if twitter_image %}
 <meta name="twitter:image" content="{{ twitter_image }}">
 {% endif %}
+{% endif %}
 {% endblock %}
 
 {% block content %}
+{% if feed_mode %}
+<div class="feed-layout">
+    <form method="get" action="{% url 'feed' %}" class="mb-3 d-flex flex-wrap align-items-center gap-2">
+        <label for="feed-sort" class="form-label mb-0">Сортировка</label>
+        <select id="feed-sort" name="sort" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            {% for value, label in sort_labels.items %}
+            <option value="{{ value }}"{% if feed_sort == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <noscript><button class="btn btn-sm btn-outline-secondary">Применить</button></noscript>
+    </form>
+    <nav class="feed-navigation" aria-label="Навигация по ленте">
+        {% if feed_previous %}
+        <a class="btn feed-arrow" href="{{ feed_previous }}" aria-label="Предыдущий мульт" title="Предыдущий мульт">
+        {% else %}
+        <button class="btn feed-arrow" disabled aria-label="Предыдущий мульт">
+        {% endif %}
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 29 Q17 19 18 7 M7 18 Q12 13 18 7 Q24 13 29 18"/></svg>
+        {% if feed_previous %}</a>{% else %}</button>{% endif %}
+        <a class="btn feed-arrow" href="{{ feed_next }}" aria-label="Следующий мульт" title="Следующий мульт">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 7 Q19 17 18 29 M7 18 Q12 23 18 29 Q24 23 29 18"/></svg>
+        </a>
+    </nav>
+{% endif %}
+{% if cartoon %}
 {% if show_download_cartoon and not user.is_authenticated %}
 <dialog id="download-registration" class="card p-3 file-registration"
         aria-labelledby="download-registration-title">
@@ -53,8 +80,8 @@
         </div>
     </div>
 </div>
-<div class="row">
-    <div class="col-md-8">
+{% if not feed_mode %}<div class="row">
+    <div class="col-md-8">{% endif %}
 
         {% if frame_count %}
         {% include "cartoons/_px.html" %}
@@ -64,8 +91,9 @@
         {% endif %}
         {% endif %}
 
-        <div class="card mb-3{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
+        <div class="card mb-3{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if feed_trump %} feed-trump{% endif %}">
             <div class="card-body">
+                {% if feed_trump %}<a class="feed-trump-label" href="{% url 'trump_place' %}">Козырное место</a>{% endif %}
                 <h1 class="h4 mb-3 title-clamp" title="{{ cartoon.title }}">{{ cartoon.title }}</h1>
                 {% include "cartoons/_daily_messages.html" %}
                 {% if cartoon.daily_entry and not cartoon.daily_entry.excluded %}
@@ -181,6 +209,9 @@
             </div>
         </div>
 
+        {% if feed_mode %}
+        <a class="btn btn-outline-secondary w-100 mb-3" href="{% url 'detail' cartoon.pk %}">Перейти на страницу мульта</a>
+        {% else %}
         {% include 'cartoons/_comments_block.html' %}
     </div>
 
@@ -217,9 +248,10 @@
         </div>
         <div class="d-flex gap-2 mb-3">
             <select id="rec-filter-select" class="form-select form-select-sm">
-                <option value="all" {% if not rec_author_filter %}selected{% endif %}>Все мульты</option>
+                <option value="no_anonymous" {% if rec_filter == 'no_anonymous' %}selected{% endif %}>Кроме анонимных</option>
+                <option value="all" {% if rec_filter == 'all' %}selected{% endif %}>Все мульты</option>
                 {% if cartoon.author %}
-                <option value="author" {% if rec_author_filter %}selected{% endif %}>Автор: {{ cartoon.author|display_name }}</option>
+                <option value="author" {% if rec_filter == 'author' %}selected{% endif %}>Автор: {{ cartoon.author|display_name }}</option>
                 {% endif %}
             </select>
             <select id="rec-sort-select" class="form-select form-select-sm">
@@ -239,10 +271,15 @@
         </div>
     </div>
 </div>
-
+{% endif %}
+{% elif feed_mode %}
+<div class="card p-4 text-center" role="status">Новых мультов пока нет</div>
+{% endif %}
+{% if feed_mode %}</div>{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
+{% if cartoon %}
 {% if frame_count %}
 {% include "cartoons/_px_scripts.html" %}
 {% endif %}
@@ -255,7 +292,7 @@
 </script>
 {% endif %}
 <script src="{% static_v 'cartoons/js/social.js' %}"></script>
-<script src="{% static_v 'cartoons/js/comments.js' %}"></script>
+{% if not feed_mode %}<script src="{% static_v 'cartoons/js/comments.js' %}"></script>{% endif %}
 
 <script>
 (function () {
@@ -285,7 +322,7 @@
     // иначе зелёные бейджи "новых ответов" обнулятся ещё до того, как
     // автор мульта успеет их увидеть). sendBeacon надёжно срабатывает
     // даже при закрытии вкладки, в отличие от обычного fetch.
-    if (IS_OWN_CARTOON && navigator.sendBeacon) {
+    if ({% if feed_mode %}false{% else %}IS_OWN_CARTOON{% endif %} && navigator.sendBeacon) {
         window.addEventListener('pagehide', function() {
             const formData = new FormData();
             formData.append('csrfmiddlewaretoken', getCsrf());
@@ -393,6 +430,7 @@
     }
 
     // ── Блок с продолжениями мульта ──────────────────────────────────────────
+    {% if not feed_mode %}
     const continuationsContainer = document.getElementById('continuations-container');
     if (continuationsContainer) {
         const continuationsLoading           = document.getElementById('continuations-loading');
@@ -473,6 +511,8 @@
     recLoadMoreBtn.addEventListener('click', function() { loadRecommendations(false); });
     loadRecommendations(true);
 
+    {% endif %}
+
     // ── Теги / описание ──────────────────────────────────────────────────────
     function initClamp(textEl, toggleBtn) {
         if (!textEl || !toggleBtn) return;
@@ -487,6 +527,7 @@
     initClamp(document.getElementById('tags-text'), document.getElementById('tags-toggle'));
     initClamp(document.getElementById('desc-text'), document.getElementById('desc-toggle'));
 
+    {% if not feed_mode %}
     // ── Комментарии (общий блок, js/comments.js) ─────────────────────────────
     initComments({
         commentsUrl: "{% url 'get_comments' cartoon.pk %}",
@@ -499,7 +540,9 @@
         initialSort: '{{ comment_sort }}',
         getMyAvatarSrc: () => myCurrentAvatarSrc,
     });
+    {% endif %}
 
 }());
 </script>
+{% endif %}
 {% endblock %}

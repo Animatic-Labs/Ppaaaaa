@@ -1,6 +1,6 @@
 {% load static cartoon_tags %}
 {% if compact %}
-<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
+<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump %} compact-trump{% endif %}">
     {% if cartoon.preview %}
     <img src="{{ cartoon.preview.url }}" class="compact-card-img flex-shrink-0" alt="{{ cartoon.title }}">
     {% else %}
@@ -22,6 +22,7 @@
             <span class="mx-1">·</span>
             <span title="{{ cartoon.created_at|date:'d.m.Y H:i' }}">{{ cartoon.created_at|time_ago }}</span>
         </div>
+        {% if cartoon.is_trump %}<div class="compact-trump-label">Козырное место</div>{% endif %}
     </div>
 </a>
 {% else %}

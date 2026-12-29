@@ -13,6 +13,7 @@ urlpatterns = [
     ),
     path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
+    path("feed/", views.feed, name="feed"),
     path('search/', views.search, name='search'),
     path("trump/", trump_views.place, name="trump_place"),
     path("trump/<int:pk>/remove/", trump_views.remove, name="trump_remove"),

@@ -389,7 +389,14 @@ class UserPreference(models.Model):
     )
     avatar_gif = models.ImageField(upload_to='avatars/', null=True, blank=True)
     rec_sort = models.CharField(max_length=20, default='trending')
-    rec_author_filter = models.BooleanField(default=False)
+    rec_filter = models.CharField(
+        max_length=20, default="no_anonymous",
+        choices=[
+            ("no_anonymous", "Кроме анонимных"),
+            ("all", "Все мульты"),
+            ("author", "Автор"),
+        ],
+    )
     index_sort = models.CharField(max_length=20, default='trending')
     # Отображаемое имя - показывается вместо C-key (User.username)
     # везде, где виден пользователь (комментарии, страница профиля и

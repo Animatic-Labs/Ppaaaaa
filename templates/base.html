@@ -43,6 +43,9 @@
                     </div>
                 </form>
                 <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="btn btn-lg btn-outline-secondary me-2" href="{% url 'feed' %}"{% if feed_mode %} aria-current="page"{% endif %}>Лента</a>
+                    </li>
                     <!-- Кнопка создания мульта для всех -->
                     <li class="nav-item">
                         <a class="btn btn-lg btn-red me-2" href="{% url 'editor_create' %}">
