@@ -51,7 +51,7 @@
                     </li>
 
                     {% if user.is_authenticated %}
-                        <li class="nav-item order-lg-last"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
+                        <li class="nav-item"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 {% decorated_name user %}

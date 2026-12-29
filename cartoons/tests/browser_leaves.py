@@ -26,6 +26,11 @@ class LeafBrowser(StaticLiveServerTestCase):
             page.goto(self.live_server_url + "/leaves/")
             self.assertTrue(page.locator(
                 'img[alt="Листики"]').evaluate("img => img.naturalWidth > 0"))
+            wallet = page.locator('.navbar a[href="/leaves/"]')
+            account = page.locator("#userDropdown")
+            self.assertLess(
+                wallet.bounding_box()["x"], account.bounding_box()["x"],
+            )
             page.get_by_role("link", name="Казна").click()
             page.locator('[name="amount"]').fill("7500")
             page.locator('[name="reason"]').fill("Начальный выпуск")
