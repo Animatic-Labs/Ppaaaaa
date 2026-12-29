@@ -1,6 +1,7 @@
 from django.views.decorators.vary import vary_on_headers
 from .social import build_previews, paths, social_context
 from django.shortcuts import render, get_object_or_404, redirect
+from .rewards import remember_sender, share_url
 from .models import (
     Cartoon, CartoonFrame, CartoonLike, Comment, CommentLike, UserPreference,
     UserNote,
@@ -797,6 +798,10 @@ def _render_cartoon(request, cartoon, feed_context=None):
             _profile_url(request.user)
             if request.user.is_authenticated else None),
         "og_url": settings.SITE_URL.rstrip("/") + reverse("detail", args=[pk]),
+        "share_url": share_url(
+            request.user, pk,
+            settings.SITE_URL.rstrip("/") + reverse("detail", args=[pk]),
+        ),
         **social_context(cartoon, request),
         "og_description": (
             f"{_display_name(cartoon.author) or 'Аноним'} · "
@@ -827,7 +832,8 @@ def _render_cartoon(request, cartoon, feed_context=None):
     context.update(medal_context(request.user, cartoon, _get_user_avatar_url))
     if feed_context:
         context.update(feed_context)
-    return render(request, 'cartoons/detail.html', context)
+    response = render(request, "cartoons/detail.html", context)
+    return remember_sender(request, response)
 
 
 @never_cache

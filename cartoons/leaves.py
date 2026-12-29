@@ -29,7 +29,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
-from . import ratelimit
+from . import ratelimit, rewards
 from .models import FanLink, LeafEntry, LeafOrder, UserPreference
 
 PAY = "https://api.yookassa.ru/v3/payments"
@@ -109,11 +109,13 @@ def treasury(request):
     issued = entries.filter(kind="issue").aggregate(n=Sum("amount"))["n"] or 0
     held = entries.filter(owner__isnull=False).aggregate(
         n=Sum("amount"))["n"] or 0
-    entries = entries.select_related(
-        "owner__preference", "actor_user", "cartoon",
+    entries = entries.exclude(
+        kind__in=["gift_in", "gift_out"],
+    ).select_related(
+        "owner__preference", "actor_user", "cartoon__author",
     ).only(
         "kind", "created", "amount", "actor", "recipient", "reason",
-        "actor_user__username",
+        "actor_user__username", "cartoon__author__username",
         "owner__username", "owner__preference", "cartoon__title",
     )
     from .daily_themes import reserved
@@ -163,15 +165,20 @@ def discord_ready():
 def wallet(request):
     if request.method == "GET" and "order" in request.GET:
         return payment_return(request)
+    query = request.GET.get("find", "").replace("\x00", "").strip()[:150]
+    matches = rewards.candidates(request.user).filter(
+        username__icontains=query,
+    ).order_by("username")[:10] if query else []
     entries = LeafEntry.objects.filter(owner=request.user).select_related(
-        "cartoon", "owner", "actor_user",
+        "cartoon__author", "owner", "actor_user",
     ).only(
         "kind", "created", "amount", "actor", "recipient", "reason",
-        "actor_user__username",
+        "actor_user__username", "cartoon__author__username",
         "owner__username", "cartoon__title",
     )
     return render(request, "leaves.html", {
         "page": history(request, entries),
+        "find": query, "matches": matches,
         "robo": provider() == "robokassa",
         "payments": payments() and (
             config("LEAF_PAY") == "live" or request.user.is_superuser),
@@ -516,6 +523,8 @@ urlpatterns = [
     public_page("offer", "Публичная оферта"),
     public_page("refunds", "Отказ и возврат"),
     public_page("contacts", "Контакты и реквизиты"),
+    path("gift/", rewards.gift, name="leaf_gift"),
+    path("share/<int:pk>/", rewards.confirm_share, name="leaf_share"),
     path("", wallet, name="wallet"),
     path("treasury/", treasury, name="treasury"),
     path("buy/", buy, name="leaf_buy"),

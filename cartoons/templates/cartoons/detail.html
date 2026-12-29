@@ -142,15 +142,25 @@
                             ★ Избранное
                         </button>
                         {% endif %}
-                        <div class="dropdown" id="share" data-url="{{ og_url }}" data-stickers="{% url 'stickers' %}">
+                        <div class="dropdown" id="share" data-url="{{ share_url|default:og_url }}" data-stickers="{% url 'stickers' %}">
                             <button class="btn btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-share"></i> Поделиться</button>
                             <div class="dropdown-menu dropdown-menu-end">
                                 <button class="dropdown-item" id="copy-link">Скопировать ссылку</button>
-                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url={{ og_url|urlencode:'' }}">Telegram</a>
-                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://vk.com/share.php?url={{ og_url|urlencode:'' }}">ВКонтакте</a>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url={{ share_url|default:og_url|urlencode:'' }}">Telegram</a>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://vk.com/share.php?url={{ share_url|default:og_url|urlencode:'' }}">ВКонтакте</a>
                                 <button class="dropdown-item" id="native-share" hidden>Ещё...</button>
+                                {% if user.is_authenticated %}
+                                    <div class="dropdown-divider"></div>
+                                    <a class="dropdown-item text-wrap small" href="{% url 'wallet' %}#rewards">Как получить 100 листиков за репост</a>
+                                {% endif %}
                             </div>
                             <small role="status" class="d-block"></small>
+                            {% if request.GET.share %}
+                                <form hidden id="confirm-share" method="post" action="{% url 'leaf_share' cartoon.pk %}">
+                                    {% csrf_token %}
+                                    <input name="token" value="{{ request.GET.share }}">
+                                </form>
+                            {% endif %}
                         </div>
                         <div class="dropdown" id="cartoon-actions">
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Действия с мультом">⋯</button>

@@ -6,5 +6,6 @@ class CartoonsConfig(AppConfig):
     name = 'cartoons'
 
     def ready(self):
+        import cartoons.weekly  # noqa
         import cartoons.signals # noqa
         import cartoons.sqlite_unicode # noqa

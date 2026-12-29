@@ -1,6 +1,20 @@
 (() => {
     "use strict";
     const share = document.getElementById("share");
+    const confirmation = document.getElementById("confirm-share");
+    function confirmVisit() {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", confirmVisit);
+        fetch(confirmation.action, {
+            method: "POST",
+            mode: "same-origin",
+            body: new FormData(confirmation),
+        }).catch(() => {});
+    }
+    if (confirmation) {
+        document.addEventListener("visibilitychange", confirmVisit);
+        confirmVisit();
+    }
     const {url, stickers} = share.dataset;
     const origin = new URL(url).origin;
     const status = share.querySelector("[role=status]");

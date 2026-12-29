@@ -59,8 +59,10 @@ def give(request, pk):
         messages.error(request, "Вы уже наградили этот мульт.")
     elif request.POST.get("price") != str(cost):
         messages.error(request, "Цена изменилась. Подтвердите её заново.")
-    elif cost and not leaves.transfer(
+    elif not leaves.transfer(
         user, -cost, "medal", "Медаль за " + cartoon.title, cartoon=cartoon,
+        actor_user=cartoon.author,
+        actor=cartoon.author.username if cartoon.author else "",
     ):
         messages.error(request, "Недостаточно листиков для медали.")
     else:
@@ -84,7 +86,8 @@ def redeem(request, pk, medal_id):
     medal.delete()
     leaves.transfer(
         request.user, PRICE, "medal_reward", "За медаль: " + cartoon.title,
-        cartoon=cartoon,
+        cartoon=cartoon, actor_user=medal.giver,
+        actor=medal.giver.username if medal.giver else "",
     )
     messages.success(request, f"За медаль начислено {PRICE} листиков.")
     return redirect("detail", pk=pk)

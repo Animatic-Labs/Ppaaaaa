@@ -680,6 +680,15 @@ class LeafEntry(models.Model):
     key = models.CharField(max_length=100, unique=True, default=uuid.uuid4)
 
     @property
+    def reward_title(self):
+        if self.kind not in ("medal", "medal_reward"):
+            return self.reason
+        for prefix in ("Медаль за ", "За медаль: "):
+            if self.reason.startswith(prefix):
+                return self.reason[len(prefix):]
+        return self.reason
+
+    @property
     def sound_title(self):
         prefix = {"sound": "Озвучка ", "refund": "Возврат за "}.get(self.kind)
         if prefix and self.reason.startswith(prefix):
@@ -692,9 +701,15 @@ class LeafEntry(models.Model):
 
     @property
     def treasury_reason(self):
+        if self.kind == "medal" and self.amount == 0:
+            return "Бесплатная выдача медали"
         if self.kind in ("issue", "award"):
             return self.reason
         return {
+            "medal": "Выдача медали",
+            "medal_reward": "Обмен медали на листики",
+            "weekly": "Сутки в десятке недельных трендов",
+            "share": "Награда за репост",
             "sound": "Оплата озвучки",
             "trump": "Оплата козырного места",
             "refund": "Возврат за озвучку",
@@ -762,3 +777,17 @@ class Medal(models.Model):
                 fields=["cartoon", "giver"], name="unique_cartoon_medal",
             ),
         ]
+
+
+class WeeklyClock(models.Model):
+    checked = models.DateTimeField(default=timezone.now)
+    starts = models.JSONField(default=dict)
+
+
+class RemovedRankItem(models.Model):
+    author_id = models.BigIntegerField(null=True)
+    title = models.CharField(max_length=100, blank=True)
+    cartoon_id = models.BigIntegerField()
+    is_like = models.BooleanField()
+    created = models.DateTimeField()
+    removed = models.DateTimeField(default=timezone.now)
