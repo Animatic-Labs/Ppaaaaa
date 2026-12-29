@@ -40,7 +40,7 @@
             link.textContent = "Открыть в другой вкладке";
             publication.append(link);
         }
-        throw Object.assign(new Error(message), {code});
+        throw Object.assign(new Error(message), {code, publicMessage:message});
     }
 
     async function post(url, data, signal) {
@@ -54,15 +54,26 @@
             });
             const result = await response.json();
             if (response.ok) return result;
-            publication.textContent = result.error || "Сайт не подтвердил сохранение.";
+            publication.textContent = typeof result?.error === "string" && result.error.trim()
+                ? result.error.trim().slice(0, 240) : httpError(response.status);
         } catch {
             signal.throwIfAborted();
-            publication.textContent = "Нет подтверждения от сайта. Перед повторной публикацией проверьте профиль.";
+            publication.textContent = timeout.aborted ? "Время ожидания ответа сайта истекло."
+                : response ? httpError(response.status) : "Нет ответа от сайта. Проверьте соединение.";
         }
         const error = new Error(publication.textContent);
+        error.publicMessage = error.message;
         error.status = response?.status;
         error.retryable = !response || [408,500,502,503,504].includes(response.status);
         throw error;
+    }
+
+    function httpError(status) {
+        return ({
+            403:"Сайт отклонил запрос. Проверьте вход в аккаунт в другой вкладке.",
+            413:"Мульт слишком большой для сервера. Попробуйте уменьшить число кадров.",
+            429:"Слишком много запросов. Попробуйте позже."
+        }[status] || "Сайт не подтвердил сохранение (HTTP " + status + ").");
     }
 
     // The server can validate PCM duration even for live WebM without a duration tag.
@@ -72,7 +83,7 @@
         const ctx=new OfflineAudioContext(2,1,44100);
         const pcm=await ctx.decodeAudioData(await file.arrayBuffer());
         const channels=pcm.numberOfChannels, size=pcm.length*channels*2;
-        if (size>64*1024*1024) throw Error("Запись превышает лимит WAV");
+        if (size>64*1024*1024) throw audioLimit();
         const data=new DataView(new ArrayBuffer(44+size));
         const word=(i,n)=>data.setUint16(i,n,true);
         const int=(i,n)=>data.setUint32(i,n,true);
@@ -97,11 +108,16 @@
         return new Blob([data],{type:"audio/wav"});
     }
 
+    function audioLimit() {
+        const message = "Размер озвучки превышает 64 МиБ. Сократите запись.";
+        return Object.assign(new Error(message), {publicMessage:message});
+    }
+
     let publishedSound = config.publishedSound === true;
     let soundError = "";
     const transport = {
         async begin({signal}) {
-            if (blocked) throw new Error(blocked);
+            if (blocked) throw Object.assign(new Error(blocked), {publicMessage:blocked});
             publication.textContent = "";
             destination = null;
             const data = new FormData();
@@ -118,7 +134,7 @@
             return post(mount.dataset.uploadUrl, data, signal);
         },
         async finish({batch,frames,metadata,signal,baseRevision}) {
-            if (blocked) throw new Error(blocked);
+            if (blocked) throw Object.assign(new Error(blocked), {publicMessage:blocked});
             if ((baseRevision && baseRevision !== revision) ||
                 (!revision && frames.some(index => index >= 0)))
                 recovery("Исходная версия не совпадает. Запись остановлена.", revision && endpoint);
@@ -148,8 +164,13 @@
                 let total=0;
                 for (const file of sound?.files ?? []) {
                     signal.throwIfAborted();
-                    const upload=await publicationAudio(file);
-                    if ((total+=upload.size)>64*1024*1024) throw Error("Превышен лимит звука при публикации");
+                    const upload = await publicationAudio(file).catch(error => {
+                        signal.throwIfAborted();
+                        if (error.publicMessage) throw error;
+                        const message = "Не удалось прочитать озвучку. Проверьте запись.";
+                        throw Object.assign(new Error(message), {publicMessage:message});
+                    });
+                    if ((total+=upload.size)>64*1024*1024) throw audioLimit();
                     data.append("audio",upload,"audio.bin");
                 }
             }
@@ -180,13 +201,10 @@
                 return result;
             } catch (error) {
                 if (error.status === 409)
-                    recovery("Мульт изменился. Сравните изменения с актуальной версией.", endpoint, "SOURCE_CHANGED");
-                if (error.status === 402) {
-                    error.publicMessage = error.message;
-                    throw error;
-                }
-                if ([400,413,429].includes(error.status)) throw error;
-                recovery("Сайт не подтвердил публикацию. Повторная отправка остановлена. Проверьте профиль.",
+                    recovery(error.publicMessage || "Мульт изменился. Сравните изменения с актуальной версией.", endpoint, "SOURCE_CHANGED");
+                if ([400,402,413,429].includes(error.status)) throw error;
+                const reason = error.publicMessage || "Сайт не подтвердил публикацию всех кадров.";
+                recovery(reason.slice(0, 170) + " Повторная отправка остановлена. Проверьте профиль.",
                     revision ? endpoint : destination?.href);
             }
         }

@@ -1718,7 +1718,7 @@ def editor(request, pk=None):
         limited = ratelimit.hit(request, 'cartoon_save')
         if limited:
             return _editor_error(request, cartoon, limited, status=429)
-        title = request.POST.get('title', '')[:100]
+        title = request.POST.get("title", "").strip()[:100]
         fps_str = request.POST.get('fps', '10')
         frames_json = request.POST.get('frames')
         upload = request.FILES.get("frames_file")
@@ -1764,13 +1764,17 @@ def editor(request, pk=None):
         except json.JSONDecodeError:
             raw_backgrounds = None
 
+        errors = []
+        if not title:
+            errors.append("Введите название мульта")
         try:
             fps = int(fps_str)
             if fps < 1 or fps > 30:
                 raise ValueError
         except (ValueError, TypeError):
-            return _editor_error(
-                request, cartoon, 'FPS должен быть целым числом от 1 до 30')
+            errors.append("FPS должен быть целым числом от 1 до 30")
+        if errors:
+            return _editor_error(request, cartoon, "\n".join(errors))
 
         # Преобразуем теги из JSON и валидируем содержимое
         try:
@@ -1780,8 +1784,6 @@ def editor(request, pk=None):
         tags = _clean_tags(tags)
 
         batch = None
-        if not title:
-            return _editor_error(request, cartoon, "Не хватает данных")
         if "frame_plan" in request.POST:
             if cartoon and (
                 request.POST.get("revision") != cartoon.updated_at.isoformat()
@@ -1800,7 +1802,7 @@ def editor(request, pk=None):
                 return _editor_error(request, cartoon, str(exc))
         else:
             if not frames_json:
-                return _editor_error(request, cartoon, "Не хватает данных")
+                return _editor_error(request, cartoon, "Не получены кадры")
             size = len(frames_json)
             try:
                 frames_data = json.loads(frames_json)

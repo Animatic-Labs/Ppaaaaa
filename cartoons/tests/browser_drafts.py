@@ -128,9 +128,7 @@ class DraftBrowserTests(TransactionTestCase):
             )
             page.locator("#confirm-save").click()
             expect(page.locator("#save-error")).to_contain_text(
-                "Не удалось опубликовать"
-                if page.locator("animate-fx").count()
-                else "не подтвердил"
+                "не подтвердил"
             )
             page.reload()
             page.get_by_role("button", name="Test 15", exact=False).click(
@@ -232,6 +230,46 @@ class DraftBrowserTests(TransactionTestCase):
 class WorkingDraftBrowserTests(DraftBrowserTests):
     working = True
 
+    def test_publication_errors(self):
+        with sync_playwright() as pw, launch(pw) as browser:
+            page = browser.new_page()
+            url = self.live_server_url + reverse("editor_create")
+            page.goto(url)
+            self.ready(page)
+            draw_stroke(page)
+            page.locator("#save-btn").click()
+            title = page.locator("#modal-title")
+            tags = page.locator("#modal-tags")
+            error = page.locator("#save-error")
+            publish = page.locator("#confirm-save")
+            title.fill("   ")
+            tags.fill("x" * 31 + ",a" * 20)
+            publish.click()
+            expect(title).to_be_focused()
+            for control in (title, tags):
+                expect(control).to_have_attribute("aria-invalid", "true")
+                expect(control).to_have_css(
+                    "outline-color", "rgb(255, 100, 100)"
+                )
+            expect(error).to_contain_text("Введите название мульта")
+            expect(error).to_contain_text("20 тегов")
+            expect(error).to_contain_text("30 символов")
+            title.fill("Тест")
+            expect(title).not_to_have_attribute("aria-invalid", "true")
+            publish.click()
+            expect(tags).to_be_focused()
+            tags.fill("тест")
+            expect(error).to_be_hidden()
+            message = "Неверные данные звука"
+            page.route(
+                url,
+                lambda route: route.fulfill(
+                    status=400, json={"error": message}
+                ),
+            )
+            publish.click()
+            expect(error).to_have_text(message, timeout=15000)
+
     def test_publish_again_after_edit_during_finish(self):
         artist = User.objects.create_user("publishing")
         self.client.force_login(artist)
@@ -303,6 +341,8 @@ class WorkingDraftBrowserTests(DraftBrowserTests):
             expect(page.locator("#draft-status")).to_have_text(
                 "Сохранено в браузере"
             )
+            # Keep multipart data available to Playwright across navigation.
+            page.route(edit, lambda route: route.continue_(), times=1)
             page.locator("#save-btn").click()
             page.locator("#confirm-save").click()
             page.wait_for_url(detail, timeout=45000)
