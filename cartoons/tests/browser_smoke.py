@@ -166,7 +166,7 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.9" if working else "1.8",
+                "1.10" if working else "1.8",
             )
             editor.locator("#bg-toggle").click()
             if working:
@@ -184,6 +184,8 @@ def run_smoke(channel, working=False, offline=False):
         extensions = [".ppaaaaa", ".2p5a"]
         if modern:
             extensions = [".ppaaaaa", ".gif"]
+            if working:
+                extensions.append(".webm")
         if modern:
             toggle = editor.locator("#advanced-toggle")
             if toggle.count():
@@ -217,6 +219,8 @@ def run_smoke(channel, working=False, offline=False):
                     gif.load()
                     gif.seek(1)
                     gif.load()
+            elif ext == ".webm":
+                assert target.read_bytes()[:4] == b"\x1a\x45\xdf\xa3"
             else:
                 check_archive(target, modern, working)
             files.append(target)
@@ -269,7 +273,7 @@ def run_smoke(channel, working=False, offline=False):
         player.goto(player_url)
         if modern:
             expect(player.locator("panetix-player")).to_have_js_property(
-                "apiVersion", "1.3"
+                "apiVersion", "1.5" if working else "1.3"
             )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:
@@ -291,7 +295,7 @@ def run_smoke(channel, working=False, offline=False):
             expect(player.locator("#frame-counter")).to_have_text("1 / 2")
             expect(player.locator("#frame-display")).to_have_css(
                 "background-color",
-                "rgb(255, 255, 255)" if file.suffix == ".gif"
+                "rgb(255, 255, 255)" if file.suffix in (".gif", ".webm")
                 else "rgb(0, 0, 0)"
             )
             player.locator("#frame-slider").press("End")
