@@ -10,7 +10,7 @@
     <link href="{% static 'cartoons/css/bootstrap-icons.min.css' %}" rel="stylesheet">
     <link href="{% static 'cartoons/css/fonts.css' %}" rel="stylesheet">
     <link href="{% static_v 'cartoons/css/style.css' %}" rel="stylesheet">
-    {% if page_theme != 'scary' or editor_theme %}
+    {% if page_theme != 'scary' %}
     <link id="winter-style" href="{% static_v 'cartoons/css/winter.css' %}" rel="stylesheet" {% if page_theme == 'scary' %}media="not all"{% endif %}>
     {% endif %}
     <style>.fan-user::before {content:""; display:inline-block; width:1.8em; height:1.6em; vertical-align:-0.4em; margin-right:0.18em; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
@@ -24,10 +24,10 @@
     <nav class="navbar navbar-expand-lg pb-0">
         <div class="container pb-2">
             <a class="navbar-brand" href="{% url 'index' %}">
-                {% if page_theme == 'scary' or editor_theme %}
+                {% if page_theme == 'scary' %}
                 <img class="scary-logo" src="{% static 'cartoons/images/Logo-halloween.png' %}" alt="Logo" height="70">
                 {% endif %}
-                {% if page_theme != 'scary' or editor_theme %}
+                {% if page_theme != 'scary' %}
                 <span class="winter-logo"><img src="{% static 'cartoons/images/Logo.png' %}" alt="Logo" height="70"><span class="winter-logo-hat" aria-hidden="true"></span></span>
                 {% endif %}
             </a>
@@ -386,10 +386,10 @@
         })();
     </script>
     <script src="{% static_v 'cartoons/js/search_bar.js' %}" data-search-url="{% url 'search' %}" data-set-mode-url="{% url 'set_search_tag_mode' %}" data-authenticated="{{ user.is_authenticated|yesno:'1,0' }}"></script>
-    {% if page_theme == 'scary' or editor_theme %}
+    {% if page_theme == 'scary' %}
     <script src="{% static_v 'cartoons/js/halloween_boo.js' %}"></script>
     {% endif %}
-    {% if page_theme != 'scary' or editor_theme %}
+    {% if page_theme != 'scary' %}
     <script src="{% static_v 'cartoons/js/winter_magic.js' %}"></script>
     {% endif %}
     {% block hw_sparks %}

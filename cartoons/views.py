@@ -6,6 +6,7 @@ from .models import (
     UserNote,
     Favorite, CartoonView, UserBlock, SiteSettings, ContestAppearance,
     BACKGROUND_BLACK, BACKGROUND_WHITE, normalize_frame_backgrounds,
+    normalize_background,
 )
 import gzip
 import struct
@@ -530,7 +531,6 @@ def cartoon_frame(request, pk):
         or not cartoon.png.startswith(b"\x89PNG\r\n\x1a\n")
     ):
         raise Http404
-    black = cartoon.color == BACKGROUND_BLACK
     webp = None
     if params.get("lossless") == "1":
         from .ppaaaaa_export import lossless_frame
@@ -540,9 +540,7 @@ def cartoon_frame(request, pk):
         webp or cartoon.png,
         content_type="image/webp" if webp else "image/png",
     )
-    response["X-Frame-Background"] = (
-        BACKGROUND_BLACK if black else BACKGROUND_WHITE
-    )
+    response["X-Frame-Background"] = normalize_background(cartoon.color)
     response["X-Frame-Version"] = version
     response["X-Content-Type-Options"] = "nosniff"
     return response
@@ -1561,31 +1559,13 @@ def _is_background_save(request):
     return request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
 
-@login_required
-@require_POST
-def update_editor_theme(request):
-    choice = request.POST.get("theme")
-    if choice not in ("site", "default", "scary"):
-        return JsonResponse({"error": "Неизвестная тема"}, status=400)
-    allowed = UserPreference.objects.filter(
-        user=request.user, scary_theme_allowed=True,
-    )
-    if not allowed.update(editor_theme=choice):
-        return JsonResponse({"error": "Тема недоступна"}, status=403)
-    pref = UserPreference.objects.get(user=request.user)
-    return JsonResponse({"theme": pref.effective_editor_theme})
-
-
 def _editor_context(request):
     pref = getattr(request.user, "preference", None)
     local = request.META.get("runlocal")
     component = settings.BASE_DIR / "components/AnimateFX/web/animate-fx.js"
     return {
         "daily_theme": daily_themes.current(),
-        "page_theme": pref.effective_editor_theme if pref else "default",
-        "editor_theme": (
-            pref.editor_theme if pref and pref.scary_theme_allowed else None
-        ),
+        "page_theme": pref.effective_theme if pref else "default",
         "afx_component": (
             bool(isinstance(local, dict) and local.get("local_afx"))
             or component.is_file()
@@ -2632,7 +2612,6 @@ def manage_appearance(request, username):
         changes["fan_manual_until"] = expiry
     if theme == '0':
         changes['profile_theme'] = 'default'
-        changes['editor_theme'] = 'site'
     if badge == '0' and not UserPreference.objects.filter(
             user=target, profile_badge="fan").exists():
         changes['profile_badge'] = 'none'

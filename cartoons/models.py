@@ -1,6 +1,7 @@
 from django.db import models, router, transaction
 import base64
 import binascii
+import re
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator
 from django.core.serializers.json import DjangoJSONEncoder
@@ -22,7 +23,12 @@ class UnicodeJSONEncoder(DjangoJSONEncoder):
 
 BACKGROUND_WHITE = '#ffffff'
 BACKGROUND_BLACK = '#000000'
-BACKGROUND_COLORS = (BACKGROUND_WHITE, BACKGROUND_BLACK)
+
+
+def normalize_background(value):
+    if isinstance(value, str) and re.fullmatch(r"#[0-9a-f]{6}", value):
+        return value
+    return BACKGROUND_WHITE
 
 
 def normalize_frame_backgrounds(raw, frames_count):
@@ -30,7 +36,7 @@ def normalize_frame_backgrounds(raw, frames_count):
     и недостающие хвостовые кадры - белые (так рисовались все мульты до
     появления фонов), лишние значения отбрасываются."""
     raw = raw if isinstance(raw, list) else []
-    result = [c if c in BACKGROUND_COLORS else BACKGROUND_WHITE
+    result = [normalize_background(c)
               for c in raw[:frames_count]]
     result += [BACKGROUND_WHITE] * (frames_count - len(result))
     return result
@@ -62,7 +68,7 @@ class Cartoon(models.Model):
     continuation_of = models.ForeignKey(
         'self', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='continuations', verbose_name="Оригинал")
-    # Фон каждого кадра (#ffffff / #000000), параллельно frames_data.
+    # Фон каждого кадра (#rrggbb), параллельно frames_data.
     # Кадры прозрачные - фон подкладывается под них при сборке GIF, в
     # плеере и в редакторе. Пустой список у старых мультов = все белые;
     # читать через frame_backgrounds_full().
@@ -325,9 +331,6 @@ class UserPreference(models.Model):
                                 related_name='preference')
     scary_theme_allowed = models.BooleanField(default=False)
     pumpkin_badge_allowed = models.BooleanField(default=False)
-    editor_theme = models.CharField(max_length=10, default="site", choices=[
-        ("site", "Как на сайте"), ("default", "Стандартная"),
-        ("scary", "Страшная")])
 
     profile_theme = models.CharField(
         max_length=10, default='default',
@@ -354,12 +357,6 @@ class UserPreference(models.Model):
                  ('fan', 'Фанат')])
 
     @property
-    def effective_editor_theme(self):
-        if self.scary_theme_allowed and self.editor_theme != "site":
-            return self.editor_theme
-        return self.effective_theme
-
-    @property
     def effective_theme(self):
         return ('scary' if self.scary_theme_allowed
                 and self.profile_theme == 'scary' else 'default')
@@ -374,11 +371,6 @@ class UserPreference(models.Model):
                 condition=models.Q(profile_theme='default') | models.Q(
                     profile_theme='scary', scary_theme_allowed=True),
                 name='allowed_profile_theme'),
-            models.CheckConstraint(
-                condition=models.Q(editor_theme="site") | models.Q(
-                    editor_theme__in=["default", "scary"],
-                    scary_theme_allowed=True),
-                name="allowed_editor_theme"),
             models.CheckConstraint(
                 condition=models.Q(
                     profile_badge__in=["none", "fan"]) | models.Q(

@@ -62,11 +62,12 @@ def serve(folder):
             thread.join()
 
 
-def check_archive(path, modern):
+def check_archive(path, modern, working):
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         meta = json.loads(archive.read("metadata.json"))
-        assert meta["format_version"] == ("1.2" if modern else "1.0")
+        version = "1.3" if working else "1.2" if modern else "1.0"
+        assert meta["format_version"] == version
         assert meta["title"] == "Browser smoke"
         assert meta["fps"] == 10
         assert meta["frame_count"] == 2
@@ -165,13 +166,19 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.8",
+                "1.9" if working else "1.8",
             )
             editor.locator("#bg-toggle").click()
+            if working:
+                editor.locator("#bg-palette [data-color='#000000']").click()
+                editor.locator("#bg-apply").click()
         draw_stroke(editor)
         editor.locator("#add-frame").click()
         expect_frames(editor, 2)
         editor.locator("#bg-toggle").click()
+        if working:
+            editor.locator("#bg-palette [data-color='#ffffff']").click()
+            editor.locator("#bg-apply").click()
         draw_stroke(editor)
         files = []
         extensions = [".ppaaaaa", ".2p5a"]
@@ -211,7 +218,7 @@ def run_smoke(channel, working=False, offline=False):
                     gif.seek(1)
                     gif.load()
             else:
-                check_archive(target, modern)
+                check_archive(target, modern, working)
             files.append(target)
             expect(editor.locator("#saveModal")).to_be_hidden()
         print("PASS: real canvas drawing and download extensions", flush=True)

@@ -6,7 +6,7 @@
 - [AnimateFX](https://github.com/Animatic-Labs/AnimateFX) - редактор.
 - [Panetix](https://github.com/Animatic-Labs/Panetix) - проигрыватель.
 
-Формат .ppaaaaa 1.2 и чтение 1.0 и 1.1 описаны в FORMAT.md репозитория AnimateFX.
+Формат .ppaaaaa 1.3 и чтение 1.0–1.2 описаны в FORMAT.md репозитория AnimateFX.
 В закреплённых AFX API 1.8 и PX API 1.3 меню файлов и проверка имени допускают только `.ppaaaaa` и `.gif`. Для прежних архивов достаточно сменить расширение на `.ppaaaaa`. Общий кодек ZIP/PNG и GIF синхронизируется из AnimateFX. При импорте GIF задержки передаются повторами кадров. Публикация мульта не зависит от формата скачивания.
 
 На странице мульта автор и суперпользователь выбирают проект `.ppaaaaa` (по умолчанию) или анимацию `.gif`. Оба варианта используют прежний POST с проверкой доступа, CSRF и частоты запросов. Остальные расширения возвращают HTTP 400. Сервер формирует GIF из всех кадров с фонами и исходным FPS через Pillow, без сокращения до превью. GIF ограничен 600 миллионами пикселей суммарно и 256 МиБ на файл. Проверка - `python manage.py test cartoons.tests.test_local_format cartoons.tests.format_matrix cartoons.tests.browser_layout`.
@@ -104,7 +104,7 @@ data-upload-url и data-revision. Общий кодек синхронизиро
 
 ### AnimateFX и AFX API 1.8
 
-После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, frames.js, project.js, frame-loader.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает frames.js, project.js и frame-loader.js перед editor.js. Внутренние ID кадров и кодирование PNG остаются в AFX. Адаптер получает Blob для передачи через part. AFX v1.2.0 пишет Blob в `cartoon-drafts-v2`. Для переноса он читает `cartoon-drafts` версии 1, не меняя исходные записи. Старый AFX v1.0.2 видит только первую базу. Перед откатом прочитайте [инструкцию по черновикам](OPERATIONS.md#локальные-черновики). Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information тему дня (в рабочих исходниках), настройки темы оформления и подсказки. Тема дня относится к Ppaaaaa и не меняет AFX API или закрепление. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
+После `python manage.py migrate` запустите `python manage.py runlocal --afx`. Для соседнего AnimateFX нужны также template.js, frames.js, project.js, frame-loader.js, animate-fx.js и стили Bootstrap и Bootstrap Icons из vendor. В рабочей версии шаблон загружает frames.js, project.js и frame-loader.js перед editor.js. Внутренние ID кадров и кодирование PNG остаются в AFX. Адаптер получает Blob для передачи через part. AFX v1.2.0 пишет Blob в `cartoon-drafts-v2`. Для переноса он читает `cartoon-drafts` версии 1, не меняя исходные записи. Старый AFX v1.0.2 видит только первую базу. Перед откатом прочитайте [инструкцию по черновикам](OPERATIONS.md#локальные-черновики). Адаптер проверяет AFX API при запуске. Интерфейс загружается из компонента, а сайт добавляет в слот information тему дня (в рабочих исходниках), подсказки; тема страницы всегда берётся из профиля. Тема дня относится к Ppaaaaa и не меняет AFX API или закрепление. Проверка в Chrome с Playwright - `python manage.py test cartoons.tests.browser_afx`.
 
 Обычный запуск использует закреплённый AFX v1.2.0 через Web Component.
 Тег Django legacy_afx извлекает интерфейс из components/AnimateFX/web/index.html
@@ -368,7 +368,7 @@ python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px carto
 
 ## Совместимость с Web Components
 
-Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). Закреплены AFX v1.2.0 с API 1.8 и PX v1.2.0 с API 1.3. У соседних рабочих компонентов AFX API 1.8 и PX API 1.3. Минимальное требование сайта к AFX остаётся 1.2. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
+Справочники в исходных репозиториях - AnimateFX/INTEGRATION.md (AFX API) и Panetix/INTEGRATION.md (PX API). Закреплены AFX v1.2.0 с API 1.8 и PX v1.2.0 с API 1.3. У соседних рабочих компонентов AFX API 1.9 и PX API 1.4. Минимальное требование сайта к AFX остаётся 1.2. Для обоих компонентов проверка при подключении реализована. Требования сайта заданы в API в scripts/manage_components.py. Команды pin, update, sync, verify и runlocal проверяют однострочный геттер `get apiVersion() { return "A.B"; }` в animate-fx.js и panetix-player.js без запуска JavaScript. Изменение способа объявления геттера нужно согласовать со скриптом. Исключения legacy разрешены только для AFX v1.0.2 и PX v1.0.4 при полном совпадении тега, коммита и контрольной суммы с LEGACY. К рабочим копиям исключения не применяются.
 
 Для проверки выполните `python manage.py test cartoons.tests.test_component_management cartoons.tests.test_runlocal`. С обоими соседними репозиториями, Chrome и Playwright выполните `python manage.py test cartoons.tests.browser_afx cartoons.tests.browser_px`. Последняя команда сверяет версию из исходника со свойством элемента в браузере.
 
@@ -416,6 +416,8 @@ getSound(signal) загружает файлы с адреса кадров с a
 
 ## Слои
 
+В рабочих исходниках обоих компонентов 1.3.0 поддерживаются произвольные RGB-фоны кадров, AFX API 1.9 и PX API 1.4. Проверяйте пару через `python manage.py runlocal --afx --px`. До развёртывания цветных фонов необходимо закрепить оба новых выпуска: старые компоненты 1.2.0 не читают такие кадры. Минимальные требования API для старых мультов не изменены.
+
 В рабочих исходниках AnimateFX после v1.2.0 дополнительные инструменты (слои, FPS, звук, WebM) скрыты при открытии редактора. Они раскрываются кнопкой с ползунками рядом с цветами; шкалы кадров и звука в обычном режиме остаются видимыми. Для проверки используйте `python manage.py runlocal --afx`. В закреплённом AFX v1.2.0 эти инструменты ещё видны сразу. API и настройки интеграции не меняются.
 
 Примените python manage.py migrate и запустите python manage.py runlocal
@@ -426,8 +428,8 @@ getSound(signal) загружает файлы с адреса кадров с a
 При правке и продолжении getLayers(signal) запрашивает исходные слои
 отдельно через URL кадра с layers=1, index=0, purpose и version.
 Устаревшая версия даёт HTTP 409. В режиме view слои не запрашиваются.
-В скачиваемом архиве со слоями сервер указывает формат 1.2 и версию
-писателя Ppaaaaa 1.2.0. Скрытые рисунки также доступны получателю.
+В скачиваемом архиве со слоями без цветных фонов сервер указывает формат 1.2 и версию
+писателя Ppaaaaa 1.2.0. При цветных фонах (в том числе со слоями и звуком) сервер пишет формат 1.3, Ppaaaaa 1.3.0. Скрытые рисунки также доступны получателю.
 Проверьте python manage.py test cartoons.tests.test_layers и повторное
 открытие опубликованного мульта через редактор.
 

@@ -6,7 +6,7 @@ const path = require("node:path");
 const js = ["animation-source.js","panetix-adapter.js"].map(file =>
     fs.readFileSync(path.join(__dirname, "../static/cartoons/js", file), "utf8")).join("\n");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
-const headers = {"Content-Type":"image/png","X-Frame-Background":"#000000","X-Frame-Version":"v+1"};
+const headers = {"Content-Type":"image/png","X-Frame-Background":"#123456","X-Frame-Version":"v+1"};
 
 function mount(fetch, url = "/frames/", apiVersion = "1.0") {
     const player = {
@@ -40,7 +40,7 @@ test("revision and cancellation reach the frame endpoint", async () => {
     });
     const result = await src.getFrame(1, controller.signal);
     assert.equal(result.image.type,"image/png");
-    assert.equal(result.background,"#000000");
+    assert.equal(result.background,"#123456");
     await assert.rejects(src.getFrame(3, controller.signal), {name:"RangeError"});
     controller.abort();
     await assert.rejects(src.getFrame(0, controller.signal), {name:"AbortError"});

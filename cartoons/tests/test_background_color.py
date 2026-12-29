@@ -1,6 +1,7 @@
 import base64
 import json
 from io import BytesIO
+from zipfile import ZipFile
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -8,6 +9,7 @@ from django.urls import reverse
 from PIL import Image
 
 from cartoons.models import Cartoon, normalize_frame_backgrounds
+from cartoons.ppaaaaa_export import write_cartoon_archive
 from cartoons.utils import create_gif_from_frames
 
 BLACK = '#000000'
@@ -43,7 +45,7 @@ class NormalizeFrameBackgroundsTests(TestCase):
 
     def test_replaces_unknown_and_trims(self):
         self.assertEqual(
-            normalize_frame_backgrounds(['#123456', BLACK, BLACK], 2),
+            normalize_frame_backgrounds(['red', BLACK, BLACK], 2),
             [WHITE, BLACK])
 
     def test_non_list_means_all_white(self):
@@ -86,11 +88,21 @@ class EditorBackgroundSaveTests(TestCase):
 
     def test_saves_per_frame_backgrounds_and_gif(self):
         self._post(reverse('editor_create'), frames=2,
-                   frame_backgrounds=json.dumps([BLACK, WHITE]))
+                   frame_backgrounds=json.dumps(['#123456', WHITE]))
         cartoon = Cartoon.objects.get(title='bg cartoon')
-        self.assertEqual(cartoon.frame_backgrounds, [BLACK, WHITE])
+        self.assertEqual(cartoon.frame_backgrounds, ['#123456', WHITE])
         self.assertEqual(
-            _gif_pixels(cartoon.preview), [(0, 0, 0), (255, 255, 255)])
+            _gif_pixels(cartoon.preview), [(18, 52, 86), (255, 255, 255)])
+
+    def test_colored_background_archive(self):
+        self._post(reverse("editor_create"),
+                   frame_backgrounds=json.dumps(["#123456"]))
+        cartoon = Cartoon.objects.get(title="bg cartoon")
+        with write_cartoon_archive(cartoon) as stream, ZipFile(stream) as z:
+            metadata = json.loads(z.read("metadata.json"))
+            self.assertEqual(metadata["format_version"], "1.3")
+            self.assertEqual(metadata["editor"]["version"], "1.3.0")
+            self.assertEqual(metadata["frame_backgrounds"], ["#123456"])
 
     def test_missing_backgrounds_fall_back_to_white(self):
         self._post(reverse('editor_create'), frames=2)
@@ -167,8 +179,8 @@ class PlayerBackgroundTests(TestCase):
     def test_player_gets_frame_backgrounds(self):
         cartoon = Cartoon.objects.create(
             title='mixed', frames_data=[FRAME, FRAME],
-            frame_backgrounds=[BLACK, WHITE])
-        for i, color in enumerate([BLACK, WHITE]):
+            frame_backgrounds=['#123456', WHITE])
+        for i, color in enumerate(['#123456', WHITE]):
             resp = self.client.get(
                 reverse("cartoon_frame", args=[cartoon.pk]),
                 {"version": cartoon.updated_at.isoformat(), "index": i})

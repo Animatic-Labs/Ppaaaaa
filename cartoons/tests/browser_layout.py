@@ -59,9 +59,7 @@ class EmbeddedLayout(TransactionTestCase):
             afx = page.locator("animate-fx")
             expect(afx).to_have_js_property("editable", True)
             expect(afx.locator("header")).to_be_hidden()
-            expect(page.locator("#editor-theme option:checked")).to_have_text(
-                "Как в профиле"
-            )
+            expect(page.locator("#editor-theme")).to_have_count(0)
             page.keyboard.press("e")
             expect(afx.locator("#eraser-tool.active")).to_be_visible()
             page.keyboard.press("b")
@@ -98,7 +96,15 @@ class EmbeddedLayout(TransactionTestCase):
             panel = afx.locator(".info-panel")
             color = "el => getComputedStyle(el).backgroundColor"
             before = panel.evaluate(color)
-            page.select_option("#editor-theme", "scary")
+            csrf = page.locator("#afx-mount [name=csrfmiddlewaretoken]")
+            response = page.request.post(
+                base + reverse("update_appearance"),
+                form={"theme": "scary", "badge": "none",
+                      "csrfmiddlewaretoken": csrf.input_value()},
+                headers={"Referer": page.url},
+            )
+            self.assertTrue(response.ok)
+            page.reload()
             page.wait_for_selector("html[data-site-theme=scary]")
             self.assertNotEqual(before, panel.evaluate(color))
             page.goto(base + reverse("detail", args=[item.pk]))

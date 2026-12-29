@@ -2,7 +2,6 @@
 (() => {
     "use strict";
     const mount = document.getElementById("afx-mount");
-    const selector = document.getElementById("editor-theme");
     const csrf = document.querySelector("#afx-mount [name=csrfmiddlewaretoken], #editor-form [name=csrfmiddlewaretoken]").value;
     const themes = {
         scary: {background:"#000000", tint:"#7fff00", palette:["#ff7518","#6b2d8c","#7fff00","#8a0303"]},
@@ -19,52 +18,9 @@
 
     function applyTheme(name) {
         const theme = themes[name];
-        document.documentElement.dataset.siteTheme = name;
-        const winter = document.getElementById("winter-style");
-        if (winter) winter.media = name === "scary" ? "not all" : "all";
-        if (editor) {
-            editor.defaultBackground = theme.background;
-            editor.palette = theme.palette;
-            editor.onionTint = theme.tint;
-        } else if (!mount) {
-            // Frozen 1.0.2 has a fixed palette and no component API.
-            const buttons = document.querySelectorAll(".color-btn:not(.ink-color):not(.red)");
-            buttons.forEach((button, i) => {
-                button.dataset.color = button.style.background = button.title = theme.palette[i];
-            });
-            document.getElementById("confirm-save").textContent =
-                name === "scary" ? "Выпустить в ночь" : "Подарить миру";
-            if (typeof framesData === "undefined" && !formChanged && !drawing && frames.length === 1) {
-                frameBgs[0] = theme.background;
-                drawOnionSkin();
-                updateFramesUI();
-            }
-            selectColor(inkBtn.dataset.color);
-        }
-    }
-
-    if (selector) {
-        const status = document.getElementById("theme-status");
-        let saved = selector.value;
-        selector.addEventListener("change", async () => {
-            selector.disabled = true;
-            status.textContent = "Сохраняем тему…";
-            try {
-                const result = await fetch(sameSite(selector.dataset.url), {
-                    method:"POST", mode:"same-origin", redirect:"error",
-                    headers:{"X-CSRFToken":csrf}, body:new URLSearchParams({theme:selector.value})
-                });
-                if (!result.ok) throw new Error();
-                const {theme} = await result.json();
-                if (!Object.hasOwn(themes, theme)) throw new Error();
-                applyTheme(theme);
-                saved = selector.value;
-                status.textContent = "Тема сохранена";
-            } catch {
-                selector.value = saved;
-                status.textContent = "Не удалось изменить тему. Проверьте соединение и доступ.";
-            } finally { selector.disabled = false; }
-        });
+        editor.defaultBackground = theme.background;
+        editor.palette = theme.palette;
+        editor.onionTint = theme.tint;
     }
 
     if (!mount) return;
@@ -174,11 +130,11 @@
             data.set("description",metadata.description);
             data.set("tags",JSON.stringify(metadata.tags));
             data.set("fps",String(metadata.fps));
-            if (editor.formatVersion === "1.2") {
+            if (["1.2","1.3"].includes(editor.formatVersion)) {
                 data.set("layers",new Blob([JSON.stringify(metadata.layers ?? null)],
                     {type:"application/json"}),"layers.json");
             }
-            if (["1.1","1.2"].includes(editor.formatVersion)) {
+            if (["1.1","1.2","1.3"].includes(editor.formatVersion)) {
                 const sound=metadata.sound;
                 if (sound && !publishedSound) {
                     const message = soundError || (!window.confirm("Списать 5000 листиков за озвучку и опубликовать мульт?")
@@ -252,7 +208,7 @@
             const source = {...PpaaaaaAnimationSource(config.source, purpose)};
             if (purpose === "edit" && source.revision !== config.revision) throw new Error();
             if (config.hasLayers) {
-                if (editor.formatVersion !== "1.2") throw new Error();
+                if (!["1.2","1.3"].includes(editor.formatVersion)) throw new Error();
                 source.getLayers = async signal => {
                     const url = sameSite(config.source.url);
                     url.searchParams.set("purpose",purpose);
@@ -293,12 +249,7 @@
                 : "Не удалось открыть исходный мульт. Обновите страницу.";
         }
     });
-    editor.addEventListener("afx-publish-start", () => { if (selector) selector.disabled = true; });
-    editor.addEventListener("afx-error", event => {
-        if (selector && event.detail.operation === "publish") selector.disabled = false;
-    });
     editor.addEventListener("afx-publish-complete", event => {
-        if (selector) selector.disabled = false;
         if (event.detail.dirty || editor.dirty) {
             publication.textContent = "Мульт опубликован. В редакторе остались более свежие изменения.";
             if (blocked) {

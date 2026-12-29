@@ -1,4 +1,4 @@
-"""Server-side writer for the Animate FX .ppaaaaa formats 1.0 through 1.2.
+"""Server-side writer for the Animate FX .ppaaaaa formats 1.0 through 1.3.
 
 The browser codec remains the reference importer. This adapter exists so
 published-cartoon downloads can be authorized and served by Django.
@@ -17,7 +17,7 @@ from PIL import GifImagePlugin, Image, UnidentifiedImageError
 
 from .utils import FRAME_PREFIX, MAX_FRAME_SIZE
 
-SUPPORTED_FORMATS = ("1.0", "1.1", "1.2")
+SUPPORTED_FORMATS = ("1.0", "1.1", "1.2", "1.3")
 EXTENSIONS = (".ppaaaaa",)
 DOWNLOAD_EXTENSIONS = (*EXTENSIONS, ".gif")
 MAX_ARCHIVE = 256 * 1024 * 1024
@@ -192,6 +192,10 @@ def write_cartoon_archive(cartoon):
     if layers:
         writer = "Ppaaaaa"
         editor_version = "1.2.0"
+    backgrounds = cartoon.frame_backgrounds_full()
+    if any(c not in ("#000000", "#ffffff") for c in backgrounds):
+        writer = "Ppaaaaa"
+        editor_version = "1.3.0"
     frames, size = _validated_frames(cartoon)
     tags = cartoon.tags if isinstance(cartoon.tags, list) else []
     title = _limited_string(cartoon.title, 100)
@@ -206,7 +210,7 @@ def write_cartoon_archive(cartoon):
         'fps': cartoon.fps,
         'width': size[0], 'height': size[1],
         'frame_count': len(frames),
-        'frame_backgrounds': cartoon.frame_backgrounds_full(),
+        'frame_backgrounds': backgrounds,
     }
     data = json.dumps(metadata, ensure_ascii=False).encode('utf-8')
     # Avoid keeping a large ZIP in memory or exposing an incomplete archive.

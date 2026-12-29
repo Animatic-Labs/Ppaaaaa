@@ -39,6 +39,18 @@ class FormatMatrix(TestCase):
                         b"".join(response.streaming_content)).decode()
                 finally:
                     response.close()
+            item.frame_backgrounds = ["#123456", "#ffffff"]
+            item.save(update_fields=["frame_backgrounds"])
+            response = self.client.post(
+                reverse("download_cartoon", args=[item.pk]),
+                {"extension": ".ppaaaaa"},
+            )
+            try:
+                self.assertEqual(response.status_code, 200)
+                archives["colored"] = base64.b64encode(
+                    b"".join(response.streaming_content)).decode()
+            finally:
+                response.close()
             result = subprocess.run(
                 ["node", "-e", MATRIX, *map(str, paths)],
                 input=json.dumps(archives), text=True,
@@ -53,25 +65,42 @@ const files = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 const bytes = async frames => Promise.all(
     frames.map(async f => Buffer.from(await f.arrayBuffer())));
 (async () => {
-    const site = Object.values(files).map(
-        b => new Blob([Buffer.from(b, "base64")]));
+    const colored = new Blob([Buffer.from(files.colored, "base64")]);
+    const site = [new Blob([Buffer.from(files[".ppaaaaa"], "base64")])];
     const {metadata,frames} = await codecs[0].importFile(site[0]);
     const original = await bytes(frames);
     for (const editor of [codecs[0], codecs[2]]) {
         for (const ext of editor.EXTENSIONS) {
             assert(editor.downloadName("matrix", ext).endsWith(ext));
-            site.push(await editor.exportFile(
-                metadata, frames, metadata.editor));
+            site.push(await editor.exportFile(metadata, frames, {
+                ...metadata.editor, version: editor.FORMAT_VERSION + ".0"
+            }));
         }
     }
     for (const reader of codecs) {
         for (const file of site) {
+            if (reader.FORMAT_VERSION === "1.2" && file === site[2]) {
+                await assert.rejects(reader.importFile(file));
+                continue;
+            }
             const result = await reader.importFile(file);
-            assert.equal(result.metadata.format_version, "1.2");
+            assert.equal(result.metadata.format_version,
+                file === site[2] ? "1.3" : "1.2");
             assert.equal(result.metadata.title, "<b>matrix</b>");
             assert.equal(result.metadata.fps, 12);
             assert.deepEqual(
                 result.metadata.frame_backgrounds, ["#000000", "#ffffff"]);
+            assert.deepEqual(await bytes(result.frames), original);
+        }
+    }
+    for (const reader of codecs) {
+        if (reader.FORMAT_VERSION === "1.2") {
+            await assert.rejects(reader.importFile(colored));
+        } else {
+            const result = await reader.importFile(colored);
+            assert.equal(result.metadata.format_version, "1.3");
+            assert.deepEqual(result.metadata.frame_backgrounds,
+                ["#123456", "#ffffff"]);
             assert.deepEqual(await bytes(result.frames), original);
         }
     }

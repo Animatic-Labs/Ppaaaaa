@@ -109,7 +109,7 @@ const PpaaaaaAnimationSource = (() => {
                     const type=response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
                     const webp=allowWebp && type==="image/webp";
                     if (response.status !== 200 || (!webp && type !== "image/png") ||
-                        !["#000000","#ffffff"].includes(background) || !response.body) {
+                        background?.length !== 7 || !/^#[0-9a-f]{6}$/.test(background) || !response.body) {
                         await response.body?.cancel();
                         throw failure("FRAME_LOAD_FAILED");
                     }

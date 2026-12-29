@@ -1,14 +1,5 @@
 {% include "cartoons/_daily_editor.html" %}
 <p><strong>Публикация мульта с озвучкой стоит 5000 листиков.</strong> Публикация мульта без озвучки бесплатна. Замена озвучки бесплатна.</p>
-{% if editor_theme %}
-<label for="editor-theme" class="form-label">Тема редактора</label>
-<select id="editor-theme" class="form-select mb-2" data-url="{% url 'editor_theme' %}">
-    <option value="site" {% if editor_theme == "site" %}selected{% endif %}>Как в профиле</option>
-    <option value="default" {% if editor_theme == "default" %}selected{% endif %}>Стандартная</option>
-    <option value="scary" {% if editor_theme == "scary" %}selected{% endif %}>Страшная</option>
-</select>
-<p id="theme-status" class="small" role="status"></p>
-{% endif %}
 {% if continuation_of_title %}
 <p>Вы рисуете продолжение мульта "{{ continuation_of_title }}". В своей версии вы можете менять любые кадры. Оригинал останется без изменений.</p>
 {% if user.is_authenticated %}<p>Скачать продолжение можно после публикации.</p>{% endif %}
