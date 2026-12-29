@@ -281,6 +281,10 @@
 {% block extra_scripts %}
 {% if cartoon %}
 {% if frame_count %}
+{% if feed_queue and px_component %}
+{{ feed_queue|json_script:"feed-queue" }}
+<script src="{% static_v 'cartoons/js/feed-cache.js' %}"></script>
+{% endif %}
 {% include "cartoons/_px_scripts.html" %}
 {% endif %}
 {% if show_download_cartoon and not user.is_authenticated %}

@@ -24,7 +24,9 @@
         try {
             const data={...player.dataset};
             if (data.audio) data.sound=JSON.parse(document.getElementById(data.audio).textContent);
-            player.loadSource(PpaaaaaAnimationSource(data)).catch(error => {
+            const source = PpaaaaaAnimationSource(data);
+            const feed = globalThis.createFeedCache?.(data, source);
+            player.loadSource(feed?.source ?? source).then(() => feed?.start()).catch(error => {
                 if (error.name !== "AbortError") unavailable();
             });
         } catch {

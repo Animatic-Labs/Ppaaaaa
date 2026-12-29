@@ -681,6 +681,25 @@ def feed(request):
         context["feed_next"] = _feed_url(sort, history[position + 1])
     bid = trump.active()
     context["feed_trump"] = bool(bid and bid.cartoon_id == cartoon.pk)
+    if cartoon.frame_count:
+        following = history[position + 1:position + 4]
+        saved = Cartoon.objects.in_bulk(following)
+        upcoming = [saved[pk] for pk in following if pk in saved]
+        if len(upcoming) < 3:
+            unseen = _unseen(request, Cartoon.objects.filter(
+                author__isnull=False,
+            )).exclude(pk__in=history)
+            ranked = trump.prioritize(_sort_cartoons(unseen, sort), bid)
+            upcoming.extend(ranked[:3 - len(upcoming)])
+        context["feed_queue"] = {
+            "previous": [
+                reverse("cartoon_frame", args=[pk])
+                for pk in history[max(0, position - 2):position]
+            ],
+            "next": [
+                _frame_source(item) for item in upcoming if item.frame_count
+            ],
+        }
     return _render_cartoon(request, cartoon, context)
 
 
