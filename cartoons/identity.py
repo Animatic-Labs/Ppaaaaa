@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -151,7 +152,24 @@ def appearance(request, pk):
     check(value in ("0", "1"))
     studio = get_object_or_404(Studio.objects.select_for_update(), pk=pk)
     studio.scary_allowed = value == "1"
-    studio.save(update_fields=["scary_allowed", "scary"])
+    if "pumpkin_badge_allowed" in request.POST:
+        pumpkin = request.POST["pumpkin_badge_allowed"]
+        check(pumpkin in ("0", "1"))
+        studio.pumpkin_badge_allowed = pumpkin == "1"
+        if pumpkin == "0" and studio.profile_badge == "pumpkin":
+            studio.profile_badge = "none"
+    if "fan_manual_until" in request.POST:
+        raw = request.POST["fan_manual_until"]
+        try:
+            studio.fan_manual_until = (
+                date.fromisoformat(raw) if raw else None
+            )
+        except ValueError:
+            raise PermissionDenied
+    studio.save(update_fields=[
+        "scary_allowed", "scary", "pumpkin_badge_allowed",
+        "profile_badge", "fan_manual_until",
+    ])
     logging.getLogger(__name__).info(
         "Studio appearance access updated by user %s for studio %s: %s",
         user.pk, pk, studio.scary_allowed,

@@ -18,7 +18,7 @@
         <div class="compact-card-title" title="{{ cartoon.title }}">{% if cartoon|is_halloween_event %}<span class="hw-event-mark" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span> {% endif %}{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</div>
         {% if show_author %}
         <div class="compact-card-author text-muted">
-            {% if cartoon.studio_id %}{{ cartoon.studio.name }}{% elif cartoon.author %}{% decorated_name cartoon.author %}{% else %}Аноним{% endif %}
+            {% if cartoon.studio_id %}{% decorated_name cartoon.studio %}{% elif cartoon.author %}{% decorated_name cartoon.author %}{% else %}Аноним{% endif %}
         </div>
         {% endif %}
         <div class="compact-card-stats text-muted">
@@ -66,7 +66,7 @@
                 {% if show_author %}
                 <p class="card-text small mb-1">
                     {% if cartoon.studio_id %}
-                    <a class="username-link" href="{{ cartoon.studio.profile_url }}">{{ cartoon.studio.name }}</a>
+                    <a class="username-link" href="{{ cartoon.studio.profile_url }}">{% decorated_name cartoon.studio %}</a>
                     {% elif cartoon.author %}
                     <a href="{{ cartoon.author|profile_url }}" class="username-link">{% decorated_name cartoon.author %}</a>
                     {% else %}

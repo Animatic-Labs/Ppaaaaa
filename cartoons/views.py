@@ -1285,8 +1285,10 @@ def _serialize_comment(comment, request, current_level=0,
     return {
         'id': comment.id,
         'author': '' if comment.is_deleted else comment.display_author(),
-        'author_badge': (not comment.is_deleted and not comment.studio_id
-                         and _profile_badge(comment.author)),
+        'author_badge': (not comment.is_deleted and (
+            comment.studio.badge_value if comment.studio_id
+            else _profile_badge(comment.author)
+        )),
         "staff_actor": (
             comment.author.username
             if request.user.is_staff and comment.studio_id and comment.author
@@ -2587,7 +2589,8 @@ def _latest_comments(user):
         items.append({
             "id": c.pk,
             "author": c.display_author(),
-            "badge": not c.studio_id and _profile_badge(c.author),
+            "badge": (c.studio.badge_value if c.studio_id
+                      else _profile_badge(c.author)),
             "profile": (c.studio.profile_url if c.studio_id else
                         _profile_url(c.author) if c.author else None),
             "avatar": (c.studio.avatar_url if c.studio_id else
@@ -2706,7 +2709,10 @@ def get_user_profile_comments(request, username):
         data.append({
             'id': c.id,
             'author': c.display_author(),
-            'author_badge': not c.studio_id and _profile_badge(c.author),
+            'author_badge': (
+                c.studio.badge_value if c.studio_id
+                else _profile_badge(c.author)
+            ),
             'author_url': author_url,
             'avatar_url': avatar_url,
             'avatar_link_url': avatar_link_url,
@@ -3041,6 +3047,7 @@ def blocklist_add(request):
         studio.subscriptions.remove(request.user)
         return JsonResponse({
             "username": studio.handle, "display_name": studio.name,
+            "author_badge": studio.badge_value,
             "profile_url": studio.profile_url,
             "block_url": reverse("studio_unblock", args=[studio.pk]),
         })

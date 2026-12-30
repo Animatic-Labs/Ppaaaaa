@@ -451,6 +451,7 @@ def describe(op, args):
         "tags": "Интересы",
         "avatar_id": "Аватарка",
         "scary": "Страшная тема",
+        "profile_badge": "Значок",
         "single": "Один кадр",
         "amount": "Листики",
         "silent": "Запрет общения",
@@ -461,6 +462,9 @@ def describe(op, args):
             field = Rules.base_fields[k]
             options = dict(getattr(field, "choices", []))
             details.append(f"{field.label} - {options.get(v, v)}")
+        elif k == "profile_badge":
+            names = dict(Studio._meta.get_field("profile_badge").choices)
+            details.append("Значок - " + names[v])
         elif k == "person":
             details.append("@" + User.objects.get(pk=v).username)
         elif k == "roles":
@@ -476,6 +480,14 @@ def describe(op, args):
                 v = "да" if v else "нет"
             details.append(f"{labels[k]} - {v or 'нет'}")
     return " · ".join([titles[op], *details])
+
+
+def check_badge(s, badge):
+    check(
+        badge == "none"
+        or (badge == "pumpkin" and s.pumpkin_badge_allowed)
+        or (badge == "fan" and s.fan_allowed)
+    )
 
 
 def apply(s, u, op, d):
@@ -542,6 +554,9 @@ def apply(s, u, op, d):
             if User.objects.filter(username__iexact=d["handle"]).exists():
                 raise ValueError("Этот логин занят пользователем.")
             s.handle = d["handle"]
+        if "profile_badge" in d:
+            check_badge(s, d["profile_badge"])
+            s.profile_badge = d["profile_badge"]
         if d["scary"]:
             check(s.scary_allowed)
         if d["avatar_id"]:
@@ -1080,6 +1095,9 @@ def action(request, s, prefs):
                 ),
                 scary="scary" in d,
             )
+            if "badge" in d:
+                check_badge(s, d["badge"])
+                args["profile_badge"] = d["badge"]
             check(len(args["tags"].split(",")) <= 3)
             if d.get("handle"):
                 import re

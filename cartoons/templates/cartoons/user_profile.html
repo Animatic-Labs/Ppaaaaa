@@ -57,17 +57,7 @@
             <form method="post" action="{% url 'manage_appearance' profile_user.username %}" class="card-body">
                 {% csrf_token %}
                 {% include "cartoons/_scary_access.html" with allowed=profile_preference.scary_theme_allowed %}
-                <label for="pumpkin-access" class="form-label">Значок тыквы</label>
-                <select id="pumpkin-access" name="pumpkin_badge_allowed" class="form-select form-select-sm mb-3">
-                    <option value="0" {% if not profile_preference.pumpkin_badge_allowed %}selected{% endif %}>Нет доступа</option>
-                    <option value="1" {% if profile_preference.pumpkin_badge_allowed %}selected{% endif %}>Доступен</option>
-                </select>
-                <label for="fan-access" class="form-label">Значок “Фанат” до даты включительно</label>
-                <input type="date" id="fan-access" name="fan_manual_until" class="form-control form-control-sm"
-                       value="{{ profile_preference.fan_manual_until|date:'Y-m-d' }}">
-                {% if profile_preference.fan_manual_until.year == 9999 %}
-                <p class="form-text">Доступ без срока. Чтобы ограничить его, замените дату 31.12.9999.</p>
-                {% endif %}
+                {% include "cartoons/_badge_access.html" %}
                 <p class="form-text">Очистите дату для отмены ручного доступа.
                 Листики выдаются отдельно через <a href="{% url 'treasury' %}">казну</a>.</p>
                 <button class="btn btn-success btn-sm" type="submit">Сохранить доступ</button>

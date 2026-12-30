@@ -104,7 +104,7 @@
                         <li class="nav-item"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                {% if request.studio %}{{ request.studio.name }}{% else %}{% decorated_name user %}{% endif %}
+                                {% if request.studio %}{% decorated_name request.studio %}{% else %}{% decorated_name user %}{% endif %}
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
                                 {% publishing_studios user as identities %}
@@ -114,7 +114,7 @@
                                     <div class="dropdown-header">Переключить аккаунт</div>
                                     <button name="studio" value="" class="dropdown-item {% if not request.studio %}active{% endif %}">{% decorated_name user %}</button>
                                     {% for identity in identities %}
-                                    <button name="studio" data-sticker-studio value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{{ identity.name }}</button>
+                                    <button name="studio" data-sticker-studio value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{% decorated_name identity %}</button>
                                     {% endfor %}
                                 </form></li>
                                 {% if request.studio %}<li><a class="dropdown-item" href="{{ request.studio.profile_url }}">Страница студии</a></li>

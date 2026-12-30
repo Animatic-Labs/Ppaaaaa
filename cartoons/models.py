@@ -372,27 +372,9 @@ class CommentLike(models.Model):
         ]
 
 
-class UserPreference(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE,
-                                related_name='preference')
-    scary_theme_allowed = models.BooleanField(default=False)
+class ProfileBadge(models.Model):
     pumpkin_badge_allowed = models.BooleanField(default=False)
-
-    profile_theme = models.CharField(
-        max_length=10, default='default',
-        choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
-    free_medal_day = models.DateField(null=True, blank=True)
     fan_manual_until = models.DateField(null=True, blank=True)
-    donation_dismissed_at = models.DateTimeField(null=True, editable=False)
-
-    @property
-    def donation_hidden(self):
-        if self.fan_allowed:
-            return True
-        dismissed = self.donation_dismissed_at
-        return dismissed is not None and timezone.now() < (
-            dismissed + timedelta(days=30)
-        )
 
     @property
     def fan_allowed(self):
@@ -411,13 +393,41 @@ class UserPreference(models.Model):
                  ('fan', 'Фанат')])
 
     @property
+    def has_pumpkin_badge(self):
+        return self.pumpkin_badge_allowed and self.profile_badge == 'pumpkin'
+
+    @property
+    def badge_value(self):
+        return "fan" if self.has_fan_badge else self.has_pumpkin_badge
+
+    class Meta:
+        abstract = True
+
+
+class UserPreference(ProfileBadge):
+    user = models.OneToOneField(User, on_delete=models.CASCADE,
+                                related_name='preference')
+    scary_theme_allowed = models.BooleanField(default=False)
+
+    profile_theme = models.CharField(
+        max_length=10, default='default',
+        choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
+    free_medal_day = models.DateField(null=True, blank=True)
+    donation_dismissed_at = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def donation_hidden(self):
+        if self.fan_allowed:
+            return True
+        dismissed = self.donation_dismissed_at
+        return dismissed is not None and timezone.now() < (
+            dismissed + timedelta(days=30)
+        )
+
+    @property
     def effective_theme(self):
         return ('scary' if self.scary_theme_allowed
                 and self.profile_theme == 'scary' else 'default')
-
-    @property
-    def has_pumpkin_badge(self):
-        return self.pumpkin_badge_allowed and self.profile_badge == 'pumpkin'
 
     class Meta:
         constraints = [
@@ -1014,7 +1024,7 @@ class MailTyping(models.Model):
     until = models.DateTimeField()
 
 
-class Studio(models.Model):
+class Studio(ProfileBadge):
     ignored = models.ManyToManyField(User, related_name="+", blank=True)
     ignored_by = models.ManyToManyField(User, related_name="+", blank=True)
     scary_allowed = models.BooleanField(default=False)

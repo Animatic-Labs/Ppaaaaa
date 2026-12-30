@@ -205,8 +205,13 @@ def display_name(user):
 
 @register.simple_tag
 def decorated_name(user):
-    name = display_name(user)
-    pref = getattr(user, 'preference', None)
+    from ..models import Studio
+
+    if isinstance(user, Studio):
+        name, pref = user.name, user
+    else:
+        name = display_name(user)
+        pref = getattr(user, 'preference', None)
     if pref and pref.has_fan_badge:
         return format_html('<span class="fan-user">{}</span>', name)
     if pref and pref.has_pumpkin_badge:

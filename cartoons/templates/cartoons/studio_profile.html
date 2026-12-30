@@ -9,7 +9,7 @@
                 {% if s.avatar_id and s.avatar.in_album %}<a href="{% url 'detail' s.avatar_id %}">{% endif %}
                 <img class="user-avatar mb-2" src="{{ s.avatar_url }}" alt="{{ s.name }}">
                 {% if s.avatar_id and s.avatar.in_album %}</a>{% endif %}
-                <h1 class="h4 mt-2 mb-0">{{ s.name }}</h1>
+                <h1 class="h4 mt-2 mb-0">{% decorated_name s %}</h1>
                 <p class="text-muted small mb-1">Студия · @{{ s.handle }}</p>
                 <p class="text-muted small mb-1">Основана {{ s.created|date:"d.m.Y" }}</p>
                 <p class="mb-0">Мультов: {{ total }}</p>
@@ -50,6 +50,8 @@
             <form method="post" action="{% url 'studio_appearance' s.pk %}" class="card-body">
                 {% csrf_token %}
                 {% include "cartoons/_scary_access.html" with allowed=s.scary_allowed %}
+                {% include "cartoons/_badge_access.html" with profile_preference=s %}
+                <p class="form-text">Очистите дату, чтобы отозвать доступ к значку “Фанат”.</p>
                 <p class="form-text">При отзыве доступа студия сразу вернётся к обычной теме.</p>
                 <button class="btn btn-primary btn-sm">Сохранить</button>
             </form>
@@ -64,7 +66,7 @@
             {% endfor %}
         </ul>
         <div class="row g-3">
-        {% for group in groups %}<div class="col-sm-6"><a href="{{ group.profile_url }}"><img class="user-avatar-sm" src="{{ group.avatar_url }}" alt=""> {{ group.name }}</a></div>{% endfor %}
+        {% for group in groups %}<div class="col-sm-6"><a href="{{ group.profile_url }}"><img class="user-avatar-sm" src="{{ group.avatar_url }}" alt=""> {% decorated_name group %}</a></div>{% endfor %}
         {% for item in items %}
             {% if tab == 'album' or tab == 'all' or tab == 'favorites' %}
                 <div class="col-sm-6 col-lg-4">{% include "cartoons/cartoon_card.html" with cartoon=item show_author=True %}</div>

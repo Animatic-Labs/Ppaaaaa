@@ -361,7 +361,8 @@ def users(request):
         else:
             items = items.filter(handle__in=request.GET.getlist("id")[:60])
         groups = [
-            dict(id=s.handle, name=s.name, url=s.profile_url, badge=False)
+            dict(id=s.handle, name=s.name, url=s.profile_url,
+                 badge=s.badge_value)
             for s in items
         ]
     return JsonResponse(

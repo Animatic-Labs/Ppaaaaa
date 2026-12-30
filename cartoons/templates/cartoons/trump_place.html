@@ -28,7 +28,7 @@
                     {% endif %}
                     <strong>{{ current.cartoon.title }}</strong>
                 </a>
-                <p class="small text-muted mb-2">{% if current.cartoon.studio_id %}<a href="{{ current.cartoon.studio.profile_url }}">{{ current.cartoon.studio.name }}</a>{% elif current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
+                <p class="small text-muted mb-2">{% if current.cartoon.studio_id %}<a href="{{ current.cartoon.studio.profile_url }}">{% decorated_name current.cartoon.studio %}</a>{% elif current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
                 {% endif %}
                 <p class="mb-1">Текущая ставка: <strong>{{ current.amount }}</strong> листиков</p>
                 <p class="mb-1">Занято до {{ current.expires_at|date:"d.m.Y H:i" }}</p>

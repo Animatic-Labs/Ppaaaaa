@@ -12,7 +12,7 @@
 {% if prefs %}
 <div class="row g-3 mb-3">
 <div class="col-md-6"><h2 class="h5">Мои студии и приглашения</h2>
-{% for i in mine %}<p><a href="{{ i.studio.profile_url }}"><img class="user-avatar-sm" src="{{ i.studio.avatar_url }}" alt=""> {{ i.studio.name }}</a> {% if i.state == 'invite' %}Приглашение{% elif i.state == 'apply' %}Заявка{% endif %}</p>{% empty %}Здесь появятся ваши команды.{% endfor %}
+{% for i in mine %}<p><a href="{{ i.studio.profile_url }}"><img class="user-avatar-sm" src="{{ i.studio.avatar_url }}" alt=""> {% decorated_name i.studio %}</a> {% if i.state == 'invite' %}Приглашение{% elif i.state == 'apply' %}Заявка{% endif %}</p>{% empty %}Здесь появятся ваши команды.{% endfor %}
 {% for c in credits %}<p>Подтвердите участие в <a href="{% url 'detail' c.cartoon_id %}">{{ c.cartoon.title }}</a> - {{ c.craft }}</p>
 <form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="ui" value="1"><input type="hidden" name="id" value="{{ c.pk }}">
 <button class="btn btn-primary" name="yes">Подтвердить</button>
@@ -44,19 +44,19 @@
 </details>
 
 </div></div>
-<h2 class="h5">Подписки</h2>{% for item in prefs.following.all %}<a class="me-3" href="{{ item.profile_url }}"><img class="user-avatar-sm" src="{{ item.avatar_url }}" alt=""> {{ item.name }}</a>{% empty %}Пока нет подписок{% endfor %}
+<h2 class="h5">Подписки</h2>{% for item in prefs.following.all %}<a class="me-3" href="{{ item.profile_url }}"><img class="user-avatar-sm" src="{{ item.avatar_url }}" alt=""> {% decorated_name item %}</a>{% empty %}Пока нет подписок{% endfor %}
 {% endif %}
 <form class="input-group my-3">
 <input class="form-control" name="q" value="{{ q }}" placeholder="Название, интересы или набор">
 <button class="btn btn-primary">Найти</button>
 </form>
-<div class="row g-3">{% for item in items %}<div class="col-md-4"><div class="card h-100 p-3"><a class="h5" href="{{ item.profile_url }}"><img class="user-avatar-sm" src="{{ item.avatar_url }}" alt=""> {{ item.name }}</a>{{ item.tags }}<small>{{ item.hiring }}</small></div></div>{% empty %}Студий пока нет.{% endfor %}</div>
+<div class="row g-3">{% for item in items %}<div class="col-md-4"><div class="card h-100 p-3"><a class="h5" href="{{ item.profile_url }}"><img class="user-avatar-sm" src="{{ item.avatar_url }}" alt=""> {% decorated_name item %}</a>{{ item.tags }}<small>{{ item.hiring }}</small></div></div>{% empty %}Студий пока нет.{% endfor %}</div>
 {% else %}
 
 <section id="studio-settings">
 <header class="d-flex align-items-center gap-3 mb-3">
     <img class="user-avatar-md" src="{{ s.avatar_url }}" alt="">
-    <div><h1 class="h4 mb-1">{{ s.name }}</h1><a href="{{ s.profile_url }}">Страница студии</a></div>
+    <div><h1 class="h4 mb-1">{% decorated_name s %}</h1><a href="{{ s.profile_url }}">Страница студии</a></div>
     <a class="btn btn-primary ms-auto" href="{% url 'mail' %}?room={{ s.pk }}">Чат студии</a>
 </header>
 {% if s.muted %}Студия получила мут{% endif %}
@@ -142,6 +142,10 @@
 <label>Кого ищем <input class="form-control form-control-sm" name="hiring" maxlength="100" value="{{ s.hiring }}"></label>
 <label>Логин студии <input class="form-control form-control-sm" name="handle" maxlength="40" value="{{ s.handle }}"></label>
 {% include "cartoons/_studio.html" %}
+{% if s.fan_allowed or s.pumpkin_badge_allowed %}
+<div>{% include "cartoons/_badge_choice.html" with appearance=s %}
+{% if s.fan_allowed %}<small>“Фанат” доступен {% if s.fan_manual_until.year == 9999 %}без срока{% else %}до {{ s.fan_manual_until|date:"d.m.Y" }} включительно{% endif %}</small>{% endif %}</div>
+{% endif %}
 {% if s.scary_allowed %}<label>
 <input type="checkbox" name="scary" {% if s.scary %}checked{% endif %}> Страшная тема</label>
 {% endif %}<button class="btn btn-sm btn-primary" name="op" value="style">Обновить</button>

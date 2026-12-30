@@ -467,6 +467,54 @@ class Studios(TestCase):
         notice = self.b.notification_set.get(kind="studio")
         self.assertEqual(notice.studio_event.kind, "artist")
 
+    def test_studio_badges(self):
+        url = reverse("studio_appearance", args=[self.s.pk])
+        root = User.objects.create_user("admin", is_superuser=True)
+        today = timezone.localdate()
+        grant = dict(scary_theme_allowed="0", pumpkin_badge_allowed="1",
+                     fan_manual_until=today.isoformat())
+        self.assertEqual(self.client.post(url, grant).status_code, 403)
+        for badge in ("fan", "pumpkin", "other"):
+            response = self.post("style", name="Коты", badge=badge)
+            self.assertEqual(response.status_code, 403)
+        self.client.force_login(root)
+        self.assertContains(self.client.get(self.s.profile_url),
+                            'name="fan_manual_until"')
+        self.assertEqual(self.client.post(url, grant).status_code, 302)
+        self.client.force_login(self.a)
+        page = self.client.get(self.url + "?tab=style")
+        self.assertContains(page, 'value="pumpkin"')
+        self.assertContains(page, 'value="fan"')
+        for badge, value in (("pumpkin", True), ("fan", "fan")):
+            self.post("style", name="Коты", badge=badge)
+            self.s.refresh_from_db()
+            self.assertEqual(self.s.badge_value, value)
+            self.assertContains(self.client.get(self.s.profile_url),
+                                f'class="{badge}-user">Коты</span>')
+            r = self.client.get("/wiki/special/users", {
+                "id": self.s.handle, "studios": "1",
+            })
+            self.assertEqual(r.json()["users"][0]["badge"], value)
+        self.client.force_login(root)
+        grant["fan_manual_until"] = (today - timedelta(days=1)).isoformat()
+        self.client.post(url, grant)
+        self.s.refresh_from_db()
+        self.assertFalse(self.s.badge_value)
+        self.s.rules["look"] = "vote"
+        self.s.save()
+        self.client.force_login(self.a)
+        self.post("style", name="Коты", badge="pumpkin")
+        poll = self.s.studiopost_set.get(kind="poll")
+        self.client.force_login(root)
+        grant["pumpkin_badge_allowed"] = "0"
+        self.client.post(url, grant)
+        self.client.force_login(self.a)
+        self.post("vote", id=poll.pk, choice="yes")
+        poll.refresh_from_db()
+        self.assertEqual(poll.data["outcome"], "Не удалось выполнить")
+        self.s.refresh_from_db()
+        self.assertFalse(self.s.badge_value)
+
     def test_studio_profile_access(self):
         profile = self.s.profile_url
         url = reverse("studio_appearance", args=[self.s.pk])

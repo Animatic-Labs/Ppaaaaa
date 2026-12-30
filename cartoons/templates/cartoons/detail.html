@@ -118,7 +118,7 @@
                             <img src="{{ cartoon.studio.avatar_url }}" class="user-avatar-md" alt="{{ cartoon.studio.name }}">
                         </a>
                         <div>
-                            <a href="{{ cartoon.studio.profile_url }}" class="username-link fs-5 d-block lh-1">{{ cartoon.studio.name }}</a>
+                            <a href="{{ cartoon.studio.profile_url }}" class="username-link fs-5 d-block lh-1">{% decorated_name cartoon.studio %}</a>
                             <small class="text-muted">{{ cartoon.created_at|date:"d.m.Y H:i" }}, {{ cartoon.fps }} FPS</small>
                             {% if user.is_staff %}<small class="d-block">Опубликовал {{ cartoon.author.username }}</small>{% endif %}
                             {% for credit in cartoon.credit_set.all %}{% if credit.confirmed %}<small class="d-block">{{ credit.user.username }} - {{ credit.craft }}</small>{% endif %}{% endfor %}
@@ -156,7 +156,7 @@
                         {% if user.is_authenticated %}
                         {% if can_give %}
                         <form method="post" action="{% url 'give_medal' cartoon.pk %}" class="medal-action"
-                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? {% if request.studio %}Бюджет студии {{ request.studio.name }} - {{ request.studio.balance }} листиков. Обмена нет.{% else %}Баланс - {% leaf_balance user %} листиков.{% endif %} Отозвать медаль нельзя.">
+                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? {% if request.studio %}Бюджет студии {% decorated_name request.studio %} - {{ request.studio.balance }} листиков. Обмена нет.{% else %}Баланс - {% leaf_balance user %} листиков.{% endif %} Отозвать медаль нельзя.">
                             {% csrf_token %}
                             <input type="hidden" name="price" value="{{ medal_price }}">
                             <button disabled class="btn btn-sm btn-outline-secondary"><img width="18" src="{% static 'cartoons/medal.png' %}" alt=""> Наградить</button>

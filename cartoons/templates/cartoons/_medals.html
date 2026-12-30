@@ -12,7 +12,7 @@
         <template>
             <div class="d-flex align-items-center gap-2">
                 <img width="36" height="36" class="rounded-circle" src="{{ medal.avatar }}" alt="">
-                <div>{% if medal.studio_id %}{{ medal.studio.name }} (без обмена){% else %}{{ medal.giver|display_name|default:"Удалённый пользователь" }}{% endif %}<br>
+                <div>{% if medal.studio_id %}{% decorated_name medal.studio %} (без обмена){% else %}{{ medal.giver|display_name|default:"Удалённый пользователь" }}{% endif %}<br>
                     <small>{{ medal.created|timezone:"Europe/Moscow"|date:"d.m.Y H:i" }} МСК</small>
                 </div>
             </div>
