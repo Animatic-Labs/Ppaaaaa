@@ -8,10 +8,10 @@ class TermsTests(TestCase):
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertContains(response, 'href="/terms/"')
-                self.assertContains(response, 'data-version="30.12.2026-2"')
+                self.assertContains(response, 'data-version="01.01.2027-2"')
                 self.assertContains(response, 'id="cookieBannerOk"')
         terms = self.client.get("/terms/")
-        self.assertContains(terms, "Редакция от 30.12.2026")
+        self.assertContains(terms, "Редакция от 01.01.2027")
         self.assertContains(terms, "нескольким людям запрещено")
         self.assertContains(terms, "10 000 листиков")
         self.assertContains(terms, "название и аватарка студии")
