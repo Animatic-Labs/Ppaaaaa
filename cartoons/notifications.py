@@ -8,7 +8,18 @@ from django.views.decorators.http import require_http_methods
 from .models import Notification
 
 
+def studio_notice(studio_id, kind, actor=None, **fields):
+    rows = Notification.objects.filter(studio_id=studio_id)
+    rows.create(studio_id=studio_id, kind=kind, actor=actor, **fields)
+    for pk in rows.order_by("-pk").values_list("pk", flat=True)[100:101]:
+        rows.filter(pk__lte=pk).delete()
+
+
 def notify(owner_id, kind, actor=None, **fields):
+    cartoon = fields.get("cartoon")
+    if cartoon and cartoon.studio_id and kind in ("comment", "medal"):
+        studio_notice(cartoon.studio_id, kind, actor, **fields)
+        return
     # Callers run inside the event transaction.
     if not owner_id or (actor and actor.pk == owner_id):
         return
@@ -82,7 +93,13 @@ def serialize(row, fallback):
 def inbox(request):
     from .views import _get_user_avatar_url
 
-    rows = Notification.objects.filter(owner=request.user)
+    studio = request.studio
+    if studio and not studio.can_mail:
+        return JsonResponse(dict(
+            denied=True, items=[], letters=0, count=0, unread=False,
+        ))
+    rows = (Notification.objects.filter(studio=studio) if studio else
+            Notification.objects.filter(owner=request.user))
     if request.method == "POST":
         key = request.POST.get("id", "")
         if key != "all":
@@ -93,11 +110,15 @@ def inbox(request):
         return HttpResponse(status=204)
     from .mail import incoming
 
+    from .studio_mail import unread_count
+    letters = unread_count(request.user, studio)
+    if not studio:
+        letters += incoming(request.user).filter(read=False).count()
     unread = rows.filter(read=False).count()
     counts = {
         "unread": bool(unread),
         "count": unread,
-        "letters": incoming(request.user).filter(read=False).count(),
+        "letters": letters,
     }
     if "status" in request.GET:
         return JsonResponse(counts)

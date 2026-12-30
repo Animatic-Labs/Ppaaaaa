@@ -28,7 +28,7 @@
 <details class="card p-3 mb-2" >
 <summary class="fw-bold">Только для варианта “Свои правила”</summary>
 <label>
-<input type="checkbox" name="protect" > Защитить основателя при ручной передаче управления</label>{{ form.as_p }}</details>
+<input type="checkbox" name="protect" > Защитить основателя при ручной передаче управления</label>{% include "cartoons/_studio_rules.html" %}</details>
 <button class="btn btn-sm btn-primary" name="op" value="create">Создать за 10 000 листиков</button>
 </form>
 </details>
@@ -115,7 +115,7 @@
 {% if current == 'polls' %}
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Голосования</h2>
 <p>Голос можно менять до конца срока или пока не проголосуют все. Нужно участие хотя бы половины голосующих.</p>
-{% for p in polls %}<article class="border-top py-2">{{ p.author.username }} · {{ p.text }}<br>До {{ p.ends }} · {{ p.data.votes|length }} из {{ p.data.ids|length }}
+{% for p in polls %}<article class="border-top py-2">{% include "cartoons/_studio_decision.html" %}До {{ p.ends }} · {{ p.data.votes|length }} из {{ p.data.ids|length }}
 {% if p.kind == "contest" %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="ui" value="1"><input type="hidden" name="id" value="{{ p.pk }}"><select name="cartoon" required><option value="">Мой мульт</option>{% for c in mineworks %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}</select>
 <button class="btn btn-sm btn-primary" name="op" value="enter">Подать новый мульт</button>
 </form>
@@ -132,7 +132,7 @@
 </form>
 {% endif %}</div></section>
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Результаты</h2>
-{% for p in results %}<p>{{ p.text }}</p>{% empty %}Нет завершённых голосований{% endfor %}</div></section>
+{% for p in results %}{% include "cartoons/_studio_decision.html" %}{% empty %}Нет завершённых голосований{% endfor %}</div></section>
 {% endif %}
 {% if current == 'style' %}
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Оформление</h2>
@@ -181,20 +181,20 @@
 </form>
 </div></section>
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Правила студии</h2>
-{% if 'rules' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="ui" value="1"><div class="w-100">{{ form.as_p }}</div>
+{% if 'rules' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="ui" value="1"><div class="w-100">{% include "cartoons/_studio_rules.html" %}</div>
 <button class="btn btn-sm btn-primary" name="op" value="rules">Изменить правила</button>
-</form>{% else %}{% for field in form %}<div>{{ field.label }} · {{ field.value }}</div>{% endfor %}{% endif %}
+</form>{% else %}{% include "cartoons/_studio_rules.html" with readonly=True %}{% endif %}
 </div></section>
 {% endif %}
 {% if current == 'log' %}
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Журнал действий</h2>
-{% for p in log %}<p>{{ p.created }} · {{ p.author.username }} · {{ p.text }}</p>{% endfor %}
+{% for p in log %}{% include "cartoons/_studio_decision.html" %}{% endfor %}
 </div></section>
 {% endif %}
 {% if current == 'works' %}
 <section class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5 mb-3">Мульты</h2>
 {% if pin %}Закреплено · <a href="{% url 'detail' pin.cartoon_id %}">{{ pin.cartoon.title }}</a>{% endif %}
-<div class="row g-3">{% for c in works %}<div class="col-sm-6 col-lg-4"><a class="card p-2" href="{% url 'detail' c.pk %}">{% if c.preview %}<img class="img-fluid" src="{{ c.preview.url }}" alt="">{% endif %}№{{ c.pk }} · {{ c.title }}</a>
+<div class="row g-3">{% for c in works %}<div class="col-sm-6 col-lg-4"><a class="card p-2" href="{% url 'detail' c.pk %}">{% if c.preview %}<img class="img-fluid" src="{{ c.preview.url }}" alt="">{% endif %}{{ c.title }}</a>
 {% if inside %}{% if 'archive' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="ui" value="1"><input type="hidden" name="id" value="{{ c.pk }}">
 <button class="btn btn-sm btn-primary" name="op" value="pin">Закрепить</button>
 <button class="btn btn-sm btn-primary" name="op" value="archive">В архив</button>

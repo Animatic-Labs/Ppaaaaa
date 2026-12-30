@@ -797,6 +797,20 @@ def _render_cartoon(request, cartoon, feed_context=None):
         user_favorited = False
 
     fc = _frames_count(cartoon)
+    studio_avatar = False
+    if (cartoon.studio_id and request.user.is_authenticated
+            and cartoon.in_album and not cartoon.is_draft
+            and cartoon.preview and 1 <= cartoon.frame_count <= 10
+            and cartoon.studio.avatar_id != pk):
+        from .studios import members
+
+        studio = cartoon.studio
+        seat = members(studio).filter(user=request.user).first()
+        policy = studio.rules["look"]
+        studio_avatar = seat and (
+            studio.director_id == request.user.pk or policy == "vote"
+            or (policy == "staff" and {"look", "deputy"} & set(seat.roles))
+        )
     can_set_as_avatar = (
         not cartoon.studio_id and not request.studio and
         request.user.is_authenticated
@@ -864,6 +878,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
         'author_profile_url': (
             _profile_url(cartoon.author) if cartoon.author else None),
         'author_avatar_link_url': _avatar_link_url(cartoon.author),
+        "studio_avatar": studio_avatar,
         'can_set_as_avatar': can_set_as_avatar,
         'is_used_as_avatar': is_used_as_avatar,
         'rec_sort': rec_sort,
@@ -2314,7 +2329,9 @@ def set_album(request, pk):
     value = request.POST.get("in_album")
     if value not in ("0", "1"):
         return JsonResponse({"error": "invalid_album_state"}, status=400)
-    if not Cartoon.objects.filter(pk=pk, author=request.user).update(
+    if not Cartoon.objects.filter(
+        pk=pk, author=request.user, studio=None,
+    ).update(
         in_album=value == "1",
     ):
         raise Http404

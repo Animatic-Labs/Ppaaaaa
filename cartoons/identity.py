@@ -30,6 +30,7 @@ class StudioIdentity:
                 request.studio = seat.studio
                 roles = set(seat.roles)
                 boss = request.studio.director_id == request.user.pk
+                request.studio.can_mail = boss or seat.correspondent
                 request.studio.can_follow = boss or bool(
                     roles & {"deputy", "works"}
                 )

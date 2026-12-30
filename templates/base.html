@@ -95,10 +95,11 @@
                                     <div class="dropdown-header">Переключить аккаунт</div>
                                     <button name="studio" value="" class="dropdown-item {% if not request.studio %}active{% endif %}">{% decorated_name user %}</button>
                                     {% for identity in identities %}
-                                    <button name="studio" value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{{ identity.name }}</button>
+                                    <button name="studio" data-sticker-studio value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{{ identity.name }}</button>
                                     {% endfor %}
                                 </form></li>
-                                {% if request.studio %}<li><a class="dropdown-item" href="{{ request.studio.profile_url }}">Страница студии</a></li>{% endif %}
+                                {% if request.studio %}<li><a class="dropdown-item" href="{{ request.studio.profile_url }}">Страница студии</a></li>
+                                <li><a class="dropdown-item" href="{% url 'studio' request.studio.pk %}">Управление студией</a></li>{% endif %}
                                 <li><hr class="dropdown-divider"></li>
                                 {% endif %}
                                 <li><a class="dropdown-item" href="{% url 'user_profile' username=user.username %}">Личная страница</a></li>

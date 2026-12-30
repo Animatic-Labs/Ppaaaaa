@@ -49,11 +49,13 @@ class StudioBrowser(StaticLiveServerTestCase):
             page.locator("button[value=create]").click()
             page.get_by_role("heading", name="Коты").wait_for()
             page.get_by_text("Чат студии").click()
-            page.locator("textarea[name=text]").first.fill("Привет!")
+            page.locator("#draft").first.fill("Привет!")
             page.locator("button[value=chat]").click()
             page.get_by_text("Привет!", exact=True).wait_for()
             page.get_by_text("Управление", exact=True).click()
             page.locator('a[href="?tab=rules"]').click()
+            page.locator(".rule-help").first.focus()
+            page.locator('[role="tooltip"]').first.wait_for()
             self.assertTrue(page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"
             ))

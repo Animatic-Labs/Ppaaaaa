@@ -3,14 +3,14 @@ from io import BytesIO
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db.models import F
+from django.db.models import F, OuterRef, Subquery
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from PIL import Image
 
-from .models import Cartoon
+from .models import Cartoon, Studio
 
 
 def paths(cartoon):
@@ -97,14 +97,37 @@ def stickers(request):
     if group in ("mine", "liked", "favorites"):
         if not request.user.is_authenticated:
             return JsonResponse({}, status=403)
+        studio = request.GET.get("studio")
+        if studio:
+            if (
+                group == "liked" or not studio.isascii()
+                or not studio.isdecimal() or len(studio) > 18
+                or not Studio.objects.filter(
+                    pk=studio, seat__user=request.user, seat__state="member",
+                    muted=False, closing=None,
+                ).exists()
+            ):
+                return JsonResponse({}, status=403)
+            items = items.filter(is_draft=False)
         if group == "mine":
-            items = items.filter(author=request.user)
+            if studio:
+                items = items.filter(studio_id=studio)
+            else:
+                items = items.filter(author=request.user, studio=None)
         elif group == "liked":
             items = items.filter(likes__user=request.user)
+        elif studio:
+            links = Studio.favorites.through.objects.filter(
+                studio_id=studio, cartoon_id=OuterRef("pk"),
+            )
+            items = items.annotate(
+                favorite_id=Subquery(links.values("pk")[:1]),
+            ).filter(favorite_id__isnull=False)
         else:
             items = items.filter(favorited_by__user=request.user).annotate(
                 favorite_id=F("favorited_by__pk"),
             )
+        if group == "favorites":
             order = "-favorite_id"
         before = request.GET.get("before", "")
         if before.isdecimal() and len(before) <= 18:

@@ -104,8 +104,8 @@ def refund_sound(sender, instance, **kwargs):
 @receiver(post_save, sender="cartoons.Cartoon")
 @transaction.atomic
 def new_cartoon(sender, instance, created, raw, **kwargs):
-    from .models import Mute, Subscription
-    from .notifications import notify as send_notice
+    from .models import Mute, Studio, Subscription
+    from .notifications import notify as send_notice, studio_notice
 
     if instance.is_draft or instance.studio_id:
         return
@@ -113,6 +113,11 @@ def new_cartoon(sender, instance, created, raw, **kwargs):
         return
     if Mute.active().filter(user_id=instance.author_id).exists():
         return
+    studios = Studio.objects.filter(
+        subscriptions=instance.author, closing=None, muted=False,
+    )
+    for pk in studios.values_list("pk", flat=True):
+        studio_notice(pk, "publish", instance.author, cartoon=instance)
     followers = Subscription.objects.filter(
         author_id=instance.author_id, follower__is_active=True,
     ).order_by("follower_id").values_list("follower_id", flat=True)

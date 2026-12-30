@@ -1703,3 +1703,35 @@ body.draft-page {
     border-radius: .45rem;
 }
 #studio-settings article { overflow-wrap: anywhere; }
+
+.studio-rule, .studio-decision {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .75rem;
+    padding: .85rem 0;
+    align-items: center;
+    border-bottom: 1px solid var(--bs-border-color);
+    overflow-wrap: anywhere;
+}
+.studio-decision { grid-template-columns: 3rem minmax(0, 1fr); align-items: start; }
+.studio-decision img, .studio-decision svg {
+    width: 3rem; height: 3rem; object-fit: contain; border-radius: .5rem;
+}
+.studio-decision summary { font-size: .9em; cursor: pointer; color: var(--bs-link-color); }
+.studio-decision details > div { padding: .25rem .6rem; border-left: 3px solid var(--bs-border-color); }
+.studio-rule > div { position: relative; }
+.studio-rule select, .studio-rule input { width: 100%; min-width: 0; }
+.rule-help {
+    border: 1px solid; border-radius: 50%; width: 1.6rem; height: 1.6rem;
+    line-height: 1; background: transparent; color: inherit;
+}
+.rule-help + span {
+    display: none; position: absolute; top: 100%; left: 0; z-index: 4;
+    background: var(--bs-emphasis-color); color: var(--bs-body-bg);
+    padding: .65rem .85rem; border-radius: .5rem; width: min(20rem, 72vw);
+    font-size: .9rem;
+}
+.rule-help:is(:hover, :focus) + span, .rule-help + span:hover { display: block; }
+@media (max-width: 600px) {
+    .studio-rule { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+}

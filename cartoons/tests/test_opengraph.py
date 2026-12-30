@@ -10,7 +10,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from cartoons.models import Cartoon
+from cartoons.models import Cartoon, Studio
 
 
 @override_settings(SITE_URL='https://example.test')
@@ -141,6 +141,45 @@ class OpenGraphTagsTests(TestCase):
         params["before"] = rows[-1]["cursor"]
         more = self.client.get(url, params).json()["items"]
         self.assertEqual([row["id"] for row in more], [items[24].pk])
+
+    def test_studio_stickers(self):
+        url = reverse("stickers")
+        self.client.force_login(self.author)
+        team = Studio.objects.create(name="Team")
+        seat = team.seat_set.create(user=self.author)
+        other = User.objects.create_user("other")
+        personal = Cartoon.objects.create(
+            author=self.author, title="Personal", preview="a.gif",
+        )
+        first = Cartoon.objects.create(
+            author=other, studio=team, title="First", preview="b.gif",
+        )
+        second = Cartoon.objects.create(
+            author=self.author, studio=team, title="Second", preview="c.gif",
+        )
+        team.favorites.add(second)
+        team.favorites.add(personal)
+
+        def rows(**params):
+            return self.client.get(url, params).json()["items"]
+
+        mine = rows(group="mine")
+        self.assertEqual([r["id"] for r in mine], [personal.pk])
+        params = dict(group="mine", studio=team.pk)
+        self.assertEqual(
+            [r["id"] for r in rows(**params)], [second.pk, first.pk],
+        )
+        params["group"] = "favorites"
+        result = rows(**params)
+        self.assertEqual([r["id"] for r in result], [personal.pk, second.pk])
+        self.assertEqual(
+            rows(**params, before=result[0]["cursor"]), result[1:],
+        )
+        self.assertEqual(rows(group="favorites"), [])
+        seat.delete()
+        for group in ("mine", "favorites"):
+            params["group"] = group
+            self.assertEqual(self.client.get(url, params).status_code, 403)
 
     def test_cleanup_after_delete(self):
         item = self.make_preview()

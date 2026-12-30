@@ -45,3 +45,9 @@
 #mail .studio-letter.type-entry { border: 2px solid #b180db; }
 #mail .studio-letter .user-avatar-sm { flex: none; }
 #mail .studio-letter summary { font-size: .8rem; }
+
+#mail .studio-letter[data-unread] { box-shadow: inset 4px 0 #e7a537; }
+#mail .studio-letter .letter-text { white-space: pre-wrap; }
+#mail .studio-letter img[alt="Вложенная картинка"] {
+    max-width: 100%; max-height: 360px; border-radius: 8px;
+}

@@ -110,6 +110,10 @@
             document.getElementById("letter-count").textContent = data.letters || "";
             if (!full) return indicate(data.count);
             indicate(data.count);
+            if (data.denied) {
+                list.textContent = "Нет права на просмотр уведомлений студии.";
+                return;
+            }
             if (!data.items.length) {
                 list.textContent = "Пока нет уведомлений";
                 return;

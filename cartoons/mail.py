@@ -314,6 +314,17 @@ def poll_peer(user, peer_id, after, paused):
 def mailbox(request):
     from . import studio_mail
 
+    if getattr(request, "studio", None) and "room" not in request.GET:
+        studio = request.studio
+        if not studio.can_mail:
+            return render(request, "cartoons/studio_denied.html")
+        if "studio" not in request.GET:
+            if request.method != "GET":
+                raise Http404
+            return redirect(reverse("mail")+f"?studio={studio.pk}&member=")
+        if (request.GET.get("studio") != str(studio.pk)
+                or "member" not in request.GET):
+            return render(request, "cartoons/studio_denied.html")
     if "room" in request.GET or "studio" in request.GET:
         return studio_mail.conversation(request)
     user = request.user

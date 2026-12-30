@@ -223,12 +223,22 @@
         const grid = document.createElement("div");
         grid.style.cssText = "max-height:210px;overflow:auto";
         panel.hidden = true;
+        const source = document.createElement("select");
+        source.className = "form-select form-select-sm mb-1";
+        source.setAttribute("aria-label", "Откуда выбрать мульт");
+        source.add(new Option("Личный аккаунт", ""));
+        for (const studio of document.querySelectorAll("[data-sticker-studio]")) {
+            source.add(new Option(studio.textContent.trim(), studio.value));
+        }
         let revision = 0;
         async function show(group, before = "") {
             const current = ++revision;
+            source.hidden = group === "liked" || source.options.length === 1;
+            source.onchange = () => show(group);
+            const studio = source.hidden ? "" : source.value;
             grid.textContent = "Загрузка...";
             try {
-                const rows = await load({group, before});
+                const rows = await load({group, before, studio});
                 if (revision !== current) return;
                 grid.textContent = rows.length ? "" : "Мультов пока нет";
                 for (const row of rows) {
@@ -259,6 +269,7 @@
             button("Мои", () => show("mine")),
             button("Понравившиеся", () => show("liked")),
             button("Избранные", () => show("favorites")),
+            source,
             grid
         );
         const open = button("Вставить мульт", () => {

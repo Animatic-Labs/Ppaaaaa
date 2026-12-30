@@ -866,10 +866,13 @@ class RemovedRankItem(models.Model):
 
 
 class Notification(models.Model):
+    studio = models.ForeignKey(
+        "Studio", null=True, on_delete=models.CASCADE, related_name="+",
+    )
     studio_event = models.ForeignKey(
         "StudioPost", on_delete=models.CASCADE, null=True, related_name="+",
     )
-    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    owner = models.ForeignKey(User, null=True, on_delete=models.CASCADE)
     actor = models.ForeignKey(
         User, null=True, on_delete=models.SET_NULL, related_name="+",
     )
@@ -1012,6 +1015,8 @@ class MailTyping(models.Model):
 
 
 class Studio(models.Model):
+    ignored = models.ManyToManyField(User, related_name="+", blank=True)
+    ignored_by = models.ManyToManyField(User, related_name="+", blank=True)
     scary_allowed = models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
@@ -1079,6 +1084,7 @@ class Studio(models.Model):
 
 
 class Seat(models.Model):
+    quiet = models.BooleanField(default=False)
     correspondent = models.BooleanField(default=False)
     studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -1095,6 +1101,13 @@ class Seat(models.Model):
 
 
 class StudioPost(models.Model):
+    picture = models.BinaryField(null=True)
+    attachment = models.ForeignKey(
+        Cartoon, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    unread = models.BooleanField(default=False)
+    unseen = models.ManyToManyField(Seat, related_name="unread_posts")
+
     peer = models.ForeignKey(
         User, on_delete=models.CASCADE, null=True, related_name="+",
     )
@@ -1130,3 +1143,13 @@ class StudioSettings(models.Model):
     following = models.ManyToManyField(Studio, related_name="followers")
     invites = models.BooleanField(default=True)
     alerts = models.BooleanField(default=True)
+
+
+class StudioTyping(models.Model):
+    studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
+    author = models.ForeignKey(User, on_delete=models.CASCADE)
+    channel = models.CharField(max_length=32)
+    expires = models.DateTimeField()
+
+    class Meta:
+        unique_together = [("studio", "author", "channel")]

@@ -1,0 +1,9 @@
+{% for field in form %}
+<div class="studio-rule">
+  <div><label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    <button class="rule-help" type="button" aria-label="Подсказка - {{ field.label }}" aria-describedby="hint-{{ field.name }}">?</button>
+    <span role="tooltip" id="hint-{{ field.name }}">{{ field.help_text }}</span>
+  </div>
+  {% if readonly %}<strong>{{ field.field.display }}</strong>{% else %}{{ field }}{{ field.errors }}{% endif %}
+</div>
+{% endfor %}

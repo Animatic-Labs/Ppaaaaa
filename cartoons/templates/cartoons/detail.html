@@ -193,7 +193,15 @@
                         <div class="dropdown" id="cartoon-actions">
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Действия с мультом">⋯</button>
                             <ul class="dropdown-menu dropdown-menu-end">
-                                {% if user.is_authenticated and user == cartoon.author %}
+                                {% if studio_avatar %}
+                                <li><form method="post" action="{% url 'studio' cartoon.studio_id %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="ui" value="1">
+                                    <input type="hidden" name="id" value="{{ cartoon.pk }}">
+                                    <button class="dropdown-item" name="op" value="avatar">{% if cartoon.studio.rules.look == "vote" %}Предложить аватар студии{% else %}Установить аватар студии{% endif %}</button>
+                                </form></li>
+                                {% endif %}
+                                {% if user.is_authenticated and user == cartoon.author and not cartoon.studio_id %}
                                 <li>
                                     <form method="post" action="{% url 'set_album' cartoon.pk %}"{% if cartoon.in_album %} id="remove-from-album"{% endif %}>
                                         {% csrf_token %}

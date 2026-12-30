@@ -341,6 +341,92 @@ class Studios(TestCase):
             "style", name="Коты", avatar=other.pk,
         ).status_code, 403)
 
+    def test_vote_work_and_avatar(self):
+        c = Cartoon.objects.create(
+            author=self.a, studio=self.s, title="Лого",
+            frame_count=1, preview="test.gif",
+        )
+        link = reverse("detail", args=[c.pk])
+        self.assertContains(self.client.get(link), "Установить аватар")
+        self.post("avatar", id=c.pk)
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.avatar_id, c.pk)
+        self.s.rules["works"] = "vote"
+        self.s.save()
+        for op in ("archive", "restore"):
+            self.post(op, id=c.pk)
+            p = self.s.studiopost_set.get(kind="poll", ends__isnull=False)
+            url = self.url + "?tab=polls"
+            self.assertContains(self.client.get(url), link)
+            self.post("vote", id=p.pk, choice="yes")
+            self.assertContains(self.client.get(url), "Принято")
+            self.assertContains(self.client.get(self.url + "?tab=log"), link)
+        self.assertContains(
+            self.client.get(self.url + "?tab=rules"),
+            'role="tooltip"', count=len(self.s.rules),
+        )
+
+    def test_chat_files_and_counters(self):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        self.s.seat_set.create(user=self.b)
+        room = reverse("mail") + f"?room={self.s.pk}"
+        status = reverse("notifications") + "?status=1"
+        stream = BytesIO()
+        Image.new("RGB", (4, 5)).save(stream, "PNG")
+        self.client.post(room, dict(op="typing", active="1"))
+        self.client.force_login(self.b)
+        self.assertContains(self.client.get(room), "печатает")
+        self.client.force_login(self.a)
+        self.client.post(room, dict(
+            op="chat", picture=SimpleUploadedFile("a.png", stream.getvalue())
+        ))
+        post = self.s.studiopost_set.get(kind="chat")
+        picture = reverse("studio_picture", args=[post.pk])
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get(status).json()["letters"], 1)
+        self.assertEqual(
+            self.client.get(picture)["Content-Type"], "image/webp"
+        )
+        self.client.post(room, dict(op="read", through=post.pk))
+        self.assertEqual(self.client.get(status).json()["letters"], 0)
+        self.client.force_login(User.objects.create_user("other"))
+        self.assertEqual(self.client.get(picture).status_code, 403)
+
+    def test_shared_inbox(self):
+        seat = self.s.seat_set.create(user=self.b)
+        visitor = User.objects.create_user("reader")
+        self.client.force_login(visitor)
+        url = reverse("mail") + f"?studio={self.s.pk}"
+        box = url + f"&member={visitor.pk}"
+        self.client.post(url, dict(op="send", channel=url, text="Письмо"))
+        status = reverse("notifications")
+        self.client.force_login(self.b)
+        self.switch()
+        self.assertTrue(self.client.get(status).json()["denied"])
+        self.assertContains(self.client.get(reverse("mail")), "Нет доступа")
+        seat.correspondent = True
+        seat.save()
+        self.assertRedirects(
+            self.client.get(reverse("mail")), url + "&member=",
+        )
+        self.assertEqual(self.client.get(status).json()["letters"], 1)
+        self.client.post(box, dict(op="typing", active="1"))
+        self.s.subscriptions.add(visitor)
+        Cartoon.objects.create(author=visitor, title="Проверка")
+        inbox = self.client.get(status).json()
+        self.assertEqual(inbox["items"][0]["kind"], "publish")
+        self.client.post(box, dict(op="ignore"))
+        self.assertEqual(self.client.get(status).json()["letters"], 0)
+        self.client.force_login(visitor)
+        self.client.post(reverse("studio_switch"), {"studio": ""})
+        self.assertNotContains(self.client.get(url), "печатает")
+        self.client.post(url, dict(op="send", channel=url, text="Скрыто"))
+        self.assertNotContains(self.client.get(url), "Скрыто")
+
     def test_mail_permissions(self):
         seat = self.s.seat_set.create(user=self.b)
         outsider = User.objects.create_user("viewer")
@@ -365,6 +451,11 @@ class Studios(TestCase):
         self.client.force_login(self.b)
         self.assertEqual(self.client.get(box).status_code, 403)
         self.client.force_login(outsider)
+        status = reverse("notifications") + "?status=1"
+        self.assertEqual(self.client.get(status).json()["letters"], 1)
+        last = self.s.studiopost_set.get(kind="outgoing")
+        self.client.post(url, dict(op="read", through=last.pk))
+        self.assertEqual(self.client.get(status).json()["letters"], 0)
         self.assertContains(self.client.get(url), "Ответ")
         self.assertNotContains(self.client.get(url), "/user/friend/")
 

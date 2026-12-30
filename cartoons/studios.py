@@ -59,6 +59,7 @@ ACTIONS = {
     "remove": "team",
     "invite": "team",
     "assign": "roles",
+    "avatar": "look",
     "style": "look",
     "rules": "rules",
     "medal": "money",
@@ -241,6 +242,11 @@ def alert(s, person, u, text):
 def published(c):
     s = c.studio
     log(s, c.author, "Вышел мульт - " + c.title, "history", cartoon=c)
+    from .notifications import studio_notice
+
+    groups = s.studio_followers.filter(closing=None, muted=False)
+    for pk in groups.values_list("pk", flat=True):
+        studio_notice(pk, "publish", c.author, cartoon=c)
     for uid in (
         s.followers.filter(alerts=True)
         .exclude(user__blocked_users__blocked=c.author)
@@ -276,9 +282,16 @@ def spend(s, user, amount, kind, cartoon, key=None):
 
 
 def log(s, u, text, kind="log", **kw):
-    return StudioPost.objects.create(
+    post = StudioPost.objects.create(
         studio=s, author=u, text=text, kind=kind, **kw
     )
+    from .studio_mail import CHAT
+    if kind in CHAT:
+        audience = members(s).filter(quiet=False).exclude(user=u).exclude(
+            user__blocked_users__blocked=u,
+        )
+        post.unseen.add(*audience.values_list("pk", flat=True))
+    return post
 
 
 def history(s):
@@ -352,6 +365,8 @@ def start(s, u, text, kind="poll", **data):
         data=data,
         ends=timezone.now() + timedelta(hours=int(s.rules["hours"])),
     )
+    from .notifications import studio_notice
+    studio_notice(s.pk, "studio", message=text[:120], studio_event=event)
     for person in (
         s.seat_set.filter(state="member")
         .exclude(user__studiosettings__alerts=False)
@@ -422,6 +437,7 @@ def describe(op, args):
         "medal": "Медаль за 1000 листиков",
         "promote": "Козырное место",
         "pin": "Закрепить мульт",
+        "avatar": "Установить аватар",
         "archive": "Убрать в архив",
         "restore": "Вернуть в альбом",
         "successor": "Передать управление",
@@ -450,7 +466,11 @@ def describe(op, args):
         elif k == "roles":
             details.append(", ".join(ROLES[r] for r in v) or "Без ролей")
         elif k == "id":
-            details.append(f"№{v}")
+            if op == "hide":
+                details.append("Сообщение")
+            else:
+                work = Cartoon.objects.visible().get(pk=v, is_draft=False)
+                details.append(work.title or "Без названия")
         else:
             if isinstance(v, bool):
                 v = "да" if v else "нет"
@@ -587,7 +607,11 @@ def apply(s, u, op, d):
             Medal.objects.create(studio=s, cartoon=c)
         else:
             check(c.studio_id == s.pk)
-            if op == "promote":
+            if op == "avatar":
+                check(c.in_album and c.preview and 1 <= c.frame_count <= 10)
+                s.avatar = c
+                s.save(update_fields=["avatar"])
+            elif op == "promote":
                 check(c.in_album)
                 trump.purchase(
                     u,
@@ -604,7 +628,7 @@ def apply(s, u, op, d):
             else:
                 c.in_album = op == "restore"
                 c.save(update_fields=["in_album"])
-    log(s, u, describe(op, d))
+    log(s, u, describe(op, d), data={"op": op, "args": d})
 
 
 FAIL = (ValueError, ObjectDoesNotExist, IntegrityError, PermissionDenied)
@@ -671,9 +695,12 @@ def finish(p, s):
                     appoint(s, m.user)
                     result = "Директор выбран"
     p.ends = None
+    d["outcome"] = result
     p.text += " - " + result
     p.save()
-    log(s, p.author, p.text)
+    log(s, p.author, p.text, data={
+        key: d[key] for key in ("op", "args", "outcome") if key in d
+    })
 
 
 def tick(s):
@@ -847,6 +874,9 @@ def action(request, s, prefs):
             prefs.following.remove(s)
         else:
             prefs.following.add(s)
+            from .notifications import studio_notice
+
+            studio_notice(s.pk, "follow", u)
         return
     if op == "join":
         policy = s.rules["admission"]
@@ -979,13 +1009,13 @@ def action(request, s, prefs):
             parent = posts.get(
                 pk=number(d.get("id")), kind="idea", hidden=False
             )
-        log(
+        return log(
             s,
             u,
             (
                 "Хочу участвовать"
                 if op == "interest"
-                else clean(d, "text", 1000)
+                else clean(d, "text", 4000, hasattr(request, "attachment"))
             ),
             op,
             parent=parent,
@@ -1134,7 +1164,7 @@ def page(request, pk=None):
                     s and op in ACTIONS and s.rules[ACTIONS[op]] == "vote"
                 )
                 new = action(request, s, prefs)
-                if new:
+                if isinstance(new, int):
                     return redirect("studio", pk=new)
                 if s and request.POST.get("op") in (
                     "artist",
@@ -1157,6 +1187,8 @@ def page(request, pk=None):
                     )
                     return redirect(request.path + "?tab=polls")
                 messages.success(request, "Изменения сохранены.")
+                if op == "avatar":
+                    return redirect("detail", pk=s.avatar_id)
                 if s and "profile" in request.POST:
                     return redirect(s.profile_url)
         except PermissionDenied:
@@ -1215,7 +1247,9 @@ def page(request, pk=None):
         if not inside and s.handle:
             return redirect(s.profile_url)
 
-        posts = s.studiopost_set.select_related("author").order_by("-pk")
+        posts = s.studiopost_set.select_related("author").defer(
+            "picture"
+        ).order_by("-pk")
         works = s.cartoon_set.discoverable().order_by("-pk")
         ctx.update(
             s=s,
@@ -1326,4 +1360,11 @@ def page(request, pk=None):
                 ),
                 mineworks=works.filter(author=u),
             )
+            from .studio_display import prepare
+
+            prepare([*polls, *ctx["results"], *ctx["log"]])
+    from .studio_display import help_rules
+
+    if "form" in ctx:
+        help_rules(ctx["form"])
     return render(request, "cartoons/studios.html", ctx)
