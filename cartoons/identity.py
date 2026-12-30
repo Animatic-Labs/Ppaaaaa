@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
@@ -70,6 +71,8 @@ def switch(request):
     if url.startswith("/") and url_has_allowed_host_and_scheme(
         url, set()
     ):
+        if url.partition("?")[0] == reverse("mail"):
+            return redirect("mail")
         return redirect(url)
     return redirect("studios")
 

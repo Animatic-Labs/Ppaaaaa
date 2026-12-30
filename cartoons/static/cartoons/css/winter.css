@@ -106,6 +106,23 @@ nav.navbar::after {
 @media (max-width: 1199.98px) {
     .winter-ornament { display: none; }
 }
+.snow-play {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1015;
+}
+.snow-play canvas {
+    width: 100%;
+    height: 100%;
+}
+.snow-play div {
+    position: absolute;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
 .winter-snow {
     position: fixed;
     inset: 0;
