@@ -1,0 +1,5 @@
+                <label for="scary-access" class="form-label">Страшная тема</label>
+                <select id="scary-access" name="scary_theme_allowed" class="form-select form-select-sm mb-3">
+                    <option value="0" {% if not allowed %}selected{% endif %}>Нет доступа</option>
+                    <option value="1" {% if allowed %}selected{% endif %}>Доступна</option>
+                </select>

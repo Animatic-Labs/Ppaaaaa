@@ -56,11 +56,7 @@
             <summary class="card-header">Доступ к оформлению</summary>
             <form method="post" action="{% url 'manage_appearance' profile_user.username %}" class="card-body">
                 {% csrf_token %}
-                <label for="scary-access" class="form-label">Страшная тема</label>
-                <select id="scary-access" name="scary_theme_allowed" class="form-select form-select-sm mb-3">
-                    <option value="0" {% if not profile_preference.scary_theme_allowed %}selected{% endif %}>Нет доступа</option>
-                    <option value="1" {% if profile_preference.scary_theme_allowed %}selected{% endif %}>Доступна</option>
-                </select>
+                {% include "cartoons/_scary_access.html" with allowed=profile_preference.scary_theme_allowed %}
                 <label for="pumpkin-access" class="form-label">Значок тыквы</label>
                 <select id="pumpkin-access" name="pumpkin_badge_allowed" class="form-select form-select-sm mb-3">
                     <option value="0" {% if not profile_preference.pumpkin_badge_allowed %}selected{% endif %}>Нет доступа</option>

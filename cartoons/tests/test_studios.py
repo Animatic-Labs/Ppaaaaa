@@ -467,6 +467,28 @@ class Studios(TestCase):
         notice = self.b.notification_set.get(kind="studio")
         self.assertEqual(notice.studio_event.kind, "artist")
 
+    def test_studio_profile_access(self):
+        profile = self.s.profile_url
+        url = reverse("studio_appearance", args=[self.s.pk])
+        grant = {"scary_theme_allowed": "1"}
+        self.assertNotContains(self.client.get(profile), url)
+        self.assertEqual(self.client.post(url, grant).status_code, 403)
+        root = User.objects.create_user("root", is_superuser=True)
+        self.client.force_login(root)
+        self.assertContains(self.client.get(profile), url)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        self.assertRedirects(self.client.post(url, grant), profile)
+        self.s.refresh_from_db()
+        self.assertTrue(self.s.scary_allowed)
+        self.assertFalse(self.s.scary)
+        self.s.scary = True
+        self.s.save()
+        self.client.post(url, {"scary_theme_allowed": "0"})
+        self.s.refresh_from_db()
+        self.assertFalse(self.s.scary_allowed)
+        self.assertFalse(self.s.scary)
+
     def test_theme_access_and_blocklist(self):
         self.assertNotContains(self.client.get(self.url+"?tab=style"),
                                "Страшная тема")

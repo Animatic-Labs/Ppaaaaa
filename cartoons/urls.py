@@ -13,6 +13,8 @@ from . import studios, identity, studio_mail
 urlpatterns = [
     path("studios/<int:pk>/unblock/", identity.unblock,
          name="studio_unblock"),
+    path("studios/<int:pk>/appearance/", identity.appearance,
+         name="studio_appearance"),
     path("studios/switch/", identity.switch, name="studio_switch"),
     path("studio/<slug:handle>/", identity.profile, name="studio_profile"),
     path("studios/", studios.page, name="studios"),

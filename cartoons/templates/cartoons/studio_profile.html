@@ -44,6 +44,17 @@
                 <strong>{{ s.hiring }}</strong>
             </div>
         </div>
+        {% if user.is_active and user.is_superuser %}
+        <details class="card shadow-sm mt-3">
+            <summary class="card-header">Доступ к оформлению</summary>
+            <form method="post" action="{% url 'studio_appearance' s.pk %}" class="card-body">
+                {% csrf_token %}
+                {% include "cartoons/_scary_access.html" with allowed=s.scary_allowed %}
+                <p class="form-text">При отзыве доступа студия сразу вернётся к обычной теме.</p>
+                <button class="btn btn-primary btn-sm">Сохранить</button>
+            </form>
+        </details>
+        {% endif %}
     </aside>
     <div class="col-md-9">
         {% for message in messages %}<p class="alert alert-info">{{ message }}</p>{% endfor %}
