@@ -62,11 +62,11 @@ def serve(folder):
             thread.join()
 
 
-def check_archive(path, modern, working):
+def check_archive(path, modern):
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         meta = json.loads(archive.read("metadata.json"))
-        version = "1.3" if working else "1.2" if modern else "1.0"
+        version = "1.3" if modern else "1.0"
         assert meta["format_version"] == version
         assert meta["title"] == "Browser smoke"
         assert meta["fps"] == 10
@@ -166,17 +166,16 @@ def run_smoke(channel, working=False, offline=False):
         if modern:
             expect(editor.locator("animate-fx")).to_have_js_property(
                 "apiVersion",
-                "1.12" if working else "1.11",
+                "1.12",
             )
             editor.locator("#bg-toggle").click()
-            if working:
-                editor.locator("#bg-palette [data-color='#000000']").click()
-                editor.locator("#bg-apply").click()
+            editor.locator("#bg-palette [data-color='#000000']").click()
+            editor.locator("#bg-apply").click()
         draw_stroke(editor)
         editor.locator("#add-frame").click()
         expect_frames(editor, 2)
         editor.locator("#bg-toggle").click()
-        if working:
+        if modern:
             editor.locator("#bg-palette [data-color='#ffffff']").click()
             editor.locator("#bg-apply").click()
         draw_stroke(editor)
@@ -222,7 +221,7 @@ def run_smoke(channel, working=False, offline=False):
             elif ext == ".webm":
                 assert target.read_bytes()[:4] == b"\x1a\x45\xdf\xa3"
             else:
-                check_archive(target, modern, working)
+                check_archive(target, modern)
             files.append(target)
             expect(editor.locator("#saveModal")).to_be_hidden()
         print("PASS: real canvas drawing and download extensions", flush=True)
@@ -273,7 +272,7 @@ def run_smoke(channel, working=False, offline=False):
         player.goto(player_url)
         if modern:
             expect(player.locator("panetix-player")).to_have_js_property(
-                "apiVersion", "1.5" if working else "1.3"
+                "apiVersion", "1.5"
             )
         expect(player.locator("#play-pause-btn")).to_be_disabled()
         for file in files:

@@ -190,7 +190,10 @@ class AFXBrowser(TransactionTestCase):
                 page.locator(".ink-color").get_attribute("data-color"),
                 "#ffffff",
             )
-            expect(page.locator("#publish-draft")).to_be_visible()
+            expect(page.locator("#draft-option")).to_have_attribute(
+                "slot", "publication-options"
+            )
+            expect(page.locator("#publish-draft")).not_to_be_visible()
             app.roots = roots
 
             def opened(tab, url):
