@@ -1,26 +1,83 @@
 from django.db import transaction
-from django.db.models.signals import post_delete, pre_delete
+from django.db.models.signals import (
+    post_delete, post_save, pre_delete, pre_save,
+)
 from django.dispatch import receiver
 from axes.signals import user_locked_out
-from django.core.mail import send_mail
-from django.conf import settings
-from django.utils import timezone
+from django.contrib.auth.models import User
+from django.contrib.auth.signals import user_logged_in, user_logged_out
+
+from .security_events import current, notify, record
+from .security_notices import alert
 
 
 @receiver(user_locked_out)
 def notify_lockout(sender, request, username, ip_address, **kwargs):
-    """Письмо о блокировке без логина и IP. Детали остаются в axes."""
-    now = timezone.now().strftime('%d.%m.%Y %H:%M UTC')
-    recipient = getattr(settings, "ADMIN_EMAIL", "")
-    if not recipient:
-        return
-    subject = 'Блокировка входа на сайте'
-    message = (f'Сработала блокировка после множества неудачных попыток '
-               f'входа.\nВремя: {now}\nКого и откуда заблокировали - '
-               f'в журнале попыток входа.')
+    user = User.objects.filter(
+        username=username, is_active=True, is_superuser=True
+    ).first()
+    alert("locked", user, request)
 
-    send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [
-        recipient], fail_silently=True)
+
+@receiver(user_logged_in)
+def login_event(sender, user, request, **kwargs):
+    record("login", user, request=request)
+
+
+@receiver(user_logged_out)
+def logout_event(sender, user, request, **kwargs):
+    if user:
+        record("logout", user, request=request)
+
+
+@receiver(pre_save, sender=User)
+def before_account(sender, instance, raw, update_fields, **kwargs):
+    instance._security_previous = None
+    if raw or not instance.pk or update_fields == {"last_login"}:
+        return
+    if current() is not None:
+        instance._security_previous = User.objects.filter(
+            pk=instance.pk
+        ).values("password", "email", "is_staff", "is_superuser",
+                 "is_active").first()
+
+
+@receiver(post_save, sender=User)
+def account_saved(sender, instance, created, raw, update_fields, **kwargs):
+    if raw:
+        return
+    if created and instance.is_superuser:
+        notify(instance, "owner_created")
+        return
+    old = getattr(instance, "_security_previous", None)
+    instance._security_previous = None
+    if not old:
+        return
+    changed = {
+        key: getattr(instance, key) for key in old
+        if (not update_fields or key in update_fields)
+        and getattr(instance, key) != old[key]
+    }
+    if "password" in changed:
+        notify(instance, "password", changes={"password": True})
+    if "email" in changed and (old["is_staff"] or old["is_superuser"]):
+        notify(instance, "email", previous=old["email"],
+               changes={"email": True})
+    rights = {
+        k: v for k, v in changed.items()
+        if k in {"is_staff", "is_superuser", "is_active"}
+    }
+    if rights and (old["is_staff"] or instance.is_staff
+                   or old["is_superuser"] or instance.is_superuser):
+        notify(instance, "roles", changes=rights)
+
+
+@receiver(pre_delete, sender="cartoons.Cartoon")
+@receiver(pre_delete, sender="cartoons.Comment")
+def deletion_event(sender, instance, origin, **kwargs):
+    if current() and getattr(origin, "model", type(origin)) is sender:
+        kind = sender._meta.model_name
+        record(kind + "_deleted", target=kind, pk=instance.pk)
 
 
 @receiver(post_delete, sender="cartoons.Cartoon")

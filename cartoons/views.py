@@ -1,5 +1,6 @@
 from django.views.decorators.vary import vary_on_headers
 from .notifications import notify
+from .security_events import record as record_security
 from .social import build_previews, paths, social_context
 from django.shortcuts import render, get_object_or_404, redirect
 from .rewards import remember_sender, share_url
@@ -1656,6 +1657,7 @@ def delete_comment(request, comment_pk):
 
 
 @require_POST
+@transaction.atomic
 def delete_own_comment(request, comment_pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
@@ -1675,6 +1677,7 @@ def delete_own_comment(request, comment_pk):
     comment.text = ''
     comment.is_deleted = True
     comment.save(update_fields=['text', 'is_deleted'])
+    record_security("comment_deleted", target="comment", pk=comment.pk)
     return JsonResponse({'ok': True})
 
 
@@ -2664,7 +2667,12 @@ def set_default_avatar(request, pk):
         site_settings.default_avatar_gif.delete(save=False)
     site_settings.default_avatar_gif.save(
         'default_avatar.gif', avatar_content, save=False)
-    site_settings.save(update_fields=["default_avatar_gif"])
+    with transaction.atomic():
+        site_settings.save(update_fields=["default_avatar_gif"])
+        record_security(
+            "settings", target="sitesettings", pk=site_settings.pk,
+            changes={"default_avatar_gif": True},
+        )
 
     return JsonResponse({
         'ok': True,
@@ -2942,6 +2950,7 @@ def manage_appearance(request, username):
 
 @require_POST
 @login_required
+@transaction.atomic
 def change_password(request):
     form = PasswordChangeForm(user=request.user, data=request.POST)
     if form.is_valid():

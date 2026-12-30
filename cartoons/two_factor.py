@@ -15,7 +15,6 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.core import signing
-from django.core.mail import send_mail
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -29,6 +28,7 @@ from django.views.decorators.http import require_http_methods
 
 from . import admin_access, login_limits, ratelimit, staff_sessions
 from .models import SecondFactor
+from .security_events import notify, record
 
 DAY = 86400
 ERROR = (
@@ -45,24 +45,6 @@ def cipher():
 
 def digest(value):
     return salted_hmac("recovery", value, algorithm="sha256").hexdigest()
-
-
-def notify(user, event):
-    if user.email:
-
-        def deliver():
-            try:
-                send_mail(
-                    "Ппааааа - безопасность",
-                    event + ". Если это "
-                    "были не вы, обратитесь к администратору.",
-                    settings.DEFAULT_FROM_EMAIL,
-                    [user.email],
-                )
-            except Exception:
-                logger.error("Security email failed, user=%s", user.pk)
-
-        transaction.on_commit(deliver)
 
 
 def factor_for(user):
@@ -99,6 +81,7 @@ def consume(user, code, revision, password=None):
         hashed = digest(code)
         if hashed in factor.recovery:
             factor.recovery.remove(hashed)
+            notify(user, "recovery")
             valid = True
         elif len(code) == 6 and code.isascii() and code.isdigit():
             try:
@@ -114,8 +97,11 @@ def consume(user, code, revision, password=None):
         factor.failures = 0
     else:
         factor.failures += 1
+        record("factor_failed", user)
         if factor.failures >= 5:
             factor.retry_at = now + timedelta(minutes=5)
+            from .security_notices import alert
+            alert("locked", user)
     factor.save()
     return factor if valid else None
 
@@ -164,6 +150,7 @@ class PasswordLogin(LoginView):
 
     def post(self, request, *args, **kwargs):
         if login_limits.blocked(request):
+            record("locked", target="system")
             return JsonResponse({"error": "Подождите 10 минут"}, status=429)
         request.count_password = True
         return super().post(request, *args, **kwargs)
@@ -359,7 +346,7 @@ def enroll(request, user, backend=None, replacing=None):
     request.session.pop("challenge", None)
     if backend:
         login(request, current, backend=backend)
-    notify(current, "Подключено новое приложение двухфакторной защиты")
+    notify(current, "factor_replaced" if replacing else "factor_enabled")
     return issue(request, factor)
 
 
@@ -392,10 +379,10 @@ def security(request):
                 if action == "disable":
                     factor.delete()
                     request.session.pop("verified", None)
-                    notify(user, "Двухфакторная аутентификация отключена")
+                    notify(user, "factor_disabled")
                     messages.success(request, "Защита отключена")
                     return redirect("security")
-                notify(user, "Резервные коды перевыпущены")
+                notify(user, "codes")
                 return issue(request, factor, staff_sessions.method(code))
             messages.error(request, "Проверьте пароль. " + ERROR)
         elif action == "start":
@@ -442,7 +429,7 @@ def security(request):
                 last_step=counter,
                 secret=cipher().encrypt(secret.encode()).decode(),
             )
-            notify(user, "Двухфакторная аутентификация включена")
+            notify(user, "factor_enabled")
             return issue(request, factor)
     return render(
         request,

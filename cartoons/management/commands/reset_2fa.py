@@ -43,6 +43,6 @@ class Command(BaseCommand):
             revoked_at=timezone.now()
         )
         factor.delete()
-        notify(user, "Администратор отключил двухфакторную аутентификацию")
+        notify(user, "factor_reset")
         logger.warning("Admin reset 2FA, user=%s", user_id)
         self.stdout.write("2FA отключена")

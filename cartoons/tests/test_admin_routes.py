@@ -166,8 +166,9 @@ class RouteTests(TestCase):
     def test_logs(self):
         with routes(self.prefix):
             login = reverse("admin:login")
-            for _ in range(5):
-                self.client.post(login, dict(self.creds, password="wrong"))
+            with self.captureOnCommitCallbacks(execute=True):
+                for _ in range(5):
+                    self.client.post(login, dict(self.creds, password="wrong"))
             for attempt in AccessAttempt.objects.all():
                 self.assertNotIn(self.prefix, attempt.path_info)
             self.assertTrue(mail.outbox)

@@ -51,6 +51,8 @@ class MuteForm(forms.Form):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def mute(request, user_id=None, comment_id=None):
+    from .security_events import record
+
     if not request.user.is_staff:
         raise PermissionDenied
     if not 0 < (comment_id if comment_id is not None else user_id) < 2**63:
@@ -73,7 +75,9 @@ def mute(request, user_id=None, comment_id=None):
     form = MuteForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
         if request.POST.get("action") == "remove" and not comment:
-            Mute.objects.filter(user=target).delete()
+            removed, _ = Mute.objects.filter(user=target).delete()
+            if removed:
+                record("unmute", target)
             return redirect("user_profile", username=target.username)
         if form.is_valid() and not two_factor.action_allowed(request):
             form.add_error(None, two_factor.ERROR)
@@ -83,6 +87,7 @@ def mute(request, user_id=None, comment_id=None):
                 "expires_at": form.cleaned_data.get("expires_at"),
                 "moderator": request.user,
             })
+            record("mute_changed" if current else "mute", target)
             notify(
                 target.pk, "mute", message=form.cleaned_data["reason"],
                 until=form.cleaned_data.get("expires_at"),
@@ -91,6 +96,7 @@ def mute(request, user_id=None, comment_id=None):
                 comment.text = ""
                 comment.is_deleted = True
                 comment.save(update_fields=["text", "is_deleted"])
+                record("comment_deleted", target="comment", pk=comment.pk)
             return redirect("user_profile", username=target.username)
     return render(request, "cartoons/mute.html", {
         "target": target, "comment": comment, "current": current, "form": form,

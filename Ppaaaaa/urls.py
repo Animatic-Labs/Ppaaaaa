@@ -20,7 +20,9 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 from django.contrib.admin.forms import AdminAuthenticationForm
-from cartoons import session_views, two_factor
+from cartoons import security_email, session_views, two_factor
+from django.contrib.auth.views import PasswordResetConfirmView
+from django.db import transaction
 from cartoons import views as cartoon_views
 
 from .admin_security import available_path
@@ -35,6 +37,9 @@ public_patterns = [
     path('accounts/password_reset/',
          cartoon_views.RateLimitedPasswordResetView.as_view(),
          name='password_reset'),
+    path("accounts/reset/<uidb64>/<token>/",
+         transaction.atomic(PasswordResetConfirmView.as_view()),
+         name="password_reset_confirm"),
     path('accounts/', include('django.contrib.auth.urls')),
     path('', include('cartoons.urls')),
 ]
@@ -45,6 +50,8 @@ def admin_patterns():
     if not prefix:
         return []
     return [
+        path(f"{prefix}/session/email/", security_email.confirm,
+             name="verify_staff_email"),
         path(f"{prefix}/session/confirm/", session_views.confirm,
              name="confirm_admin"),
         path(f"{prefix}/session/close/", session_views.close_admin,

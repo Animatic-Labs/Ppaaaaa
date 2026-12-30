@@ -123,6 +123,19 @@ def load(request, factor):
     row = rows.first()
     if not row:
         return False
+    if row.admin_last_seen_at and deadline(row) <= now:
+        with transaction.atomic():
+            from .security_events import record
+
+            changed = rows.filter(
+                admin_started_at=row.admin_started_at,
+                admin_last_seen_at=row.admin_last_seen_at,
+            ).update(admin_last_seen_at=None, confirmed_at=None)
+            if changed:
+                record("admin_expired", request.user)
+            row.refresh_from_db()
+            if row.revoked_at:
+                return False
     if now - row.last_seen_at >= MINUTE:
         updated = rows.filter(last_seen_at=row.last_seen_at).update(
             last_seen_at=now, ip_address=address(request)
@@ -188,7 +201,7 @@ def open_admin(request, row, now, checked):
             "expires_at",
         ]
     )
-    notify(request.user, "Выполнен вход в панель администратора")
+    notify(request.user, "admin_open")
 
 
 @transaction.atomic
@@ -201,6 +214,12 @@ def authorize(request):
         and request.resolver_match.url_name not in ("autocomplete", "jsi18n")
     )
     if deadline(row) <= now:
+        if row.admin_last_seen_at:
+            from .security_events import record
+            row.admin_last_seen_at = None
+            row.confirmed_at = None
+            row.save(update_fields=["admin_last_seen_at", "confirmed_at"])
+            record("admin_expired", request.user)
         if (
             row.admin_started_at
             or not fresh(row.verified_at, now)

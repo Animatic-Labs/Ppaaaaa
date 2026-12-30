@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from . import admin_access, staff_sessions as sessions, two_factor
 from .models import StaffSession
+from .security_events import record
 
 
 def challenge(request):
@@ -59,6 +60,8 @@ def confirm(request):
 @transaction.atomic
 def close_admin(request):
     row = sessions.locked(request)
+    if row.admin_last_seen_at:
+        record("admin_close", request.user)
     row.admin_last_seen_at = None
     row.confirmed_at = None
     row.admin_started_at = row.admin_started_at or timezone.now()
@@ -112,7 +115,8 @@ def revoke(request, pk):
     rows = StaffSession.objects.filter(user=request.user, pk=pk)
     if current.pk == pk or not rows.exists():
         raise Http404
-    rows.filter(revoked_at=None).update(revoked_at=timezone.now())
+    if rows.filter(revoked_at=None).update(revoked_at=timezone.now()):
+        record("session_revoked", request.user)
     return redirect("security")
 
 
@@ -124,7 +128,8 @@ def revoke_others(request):
     if not verify(request, current):
         return two_factor.denied()
     now = timezone.now()
-    sessions.active(request.user, now).exclude(pk=current.pk).update(
+    count = sessions.active(request.user, now).exclude(pk=current.pk).update(
         revoked_at=now
     )
+    record("others_revoked", request.user, changes={"count": count})
     return redirect("security")

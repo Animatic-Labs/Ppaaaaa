@@ -49,6 +49,8 @@ def failed(sender, credentials, request=None, **kwargs):
     if not getattr(request, "count_password", False):
         return
     request.count_password = False
+    from .security_events import record as audit
+    audit("login_failed", request=request)
     ip = source(request)
     if not ip:
         return
@@ -78,7 +80,7 @@ def failed(sender, credentials, request=None, **kwargs):
     events.create(key=prefix + ip, created_at=now)
     errors = recent.filter(key__startswith=prefix)
     if errors.count() >= 10 and errors.values("key").distinct().count() >= 3:
-        from .two_factor import notify
+        from .security_notices import alert
 
         events.create(key=sent, created_at=now)
-        notify(user, "Много ошибок входа с разных IP за 10 минут")
+        alert("distributed", user, request)

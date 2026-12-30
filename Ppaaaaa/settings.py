@@ -51,6 +51,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    "cartoons.security_events.track",
     "cartoons.two_factor.session_guard",
     "cartoons.admin_access.AdminGate",
     'axes.middleware.AxesMiddleware',
@@ -239,6 +240,7 @@ AXES_FAILURE_LIMIT = 5               # количество неудачных �
 AXES_COOLOFF_TIME = 1                # блокировка на 1 час (в часах)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 STAFF_2FA_REQUIRED = False
+SECURITY_CRON_ENABLED = False
 LOGIN_IP_LIMIT_ENABLED = False
 ADMIN_PATH = os.environ.get("ADMIN_PATH")
 TEST_RUNNER = "Ppaaaaa.test_runner.IsolatedAdminRunner"

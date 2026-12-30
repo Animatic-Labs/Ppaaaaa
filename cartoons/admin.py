@@ -1,7 +1,8 @@
 from django import forms
 from django.contrib import admin, messages
-from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.models import User
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group, User
+from django.db import transaction
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count
 from django.http import HttpResponseForbidden
@@ -14,8 +15,10 @@ from .admin_access import (
 )
 from .models import (
     Cartoon, UserPreference, SiteSettings, AccountAccessLog,
-    BannedIdentifier,
+    BannedIdentifier, SecurityEvent, SecurityNotice,
 )
+from .security_events import LABELS, notify, record
+from .security_email import guard
 from .views import _extract_cartoon_pk_from_link
 
 
@@ -38,8 +41,96 @@ class SuperuserOnlyAdminMixin:
         return self._is_superuser(request)
 
 
+class ReadOnlySecurityAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    actions = None
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.fields
+
+
+@admin.register(SecurityEvent)
+class EventAdmin(ReadOnlySecurityAdmin):
+    list_display = (
+        "occurred_at", "event_title", "outcome", "actor_id",
+        "target_type", "target_id", "count",
+    )
+    fields = list_display + (
+        "last_at", "ip_address", "category", "changes", "request_id",
+        "log_entry_id",
+    )
+    ordering = ("-occurred_at",)
+    list_filter = ("occurred_at", "event_type", "outcome", "actor_id")
+    search_fields = ("=actor_id", "=target_id", "=request_id")
+
+    @admin.display(description="Событие")
+    def event_title(self, obj):
+        return LABELS.get(obj.event_type, obj.event_type)
+
+
+@admin.register(SecurityNotice)
+class NoticeAdmin(ReadOnlySecurityAdmin):
+    list_display = (
+        "created_at", "kind", "status", "recipient_type", "attempts",
+        "sent_at",
+    )
+    fields = list_display + ("event", "next_attempt_at")
+    ordering = ("-created_at",)
+    list_filter = ("status", "kind", "created_at")
+
+
+class AuditMixin:
+    def link(self, obj, entry):
+        record(
+            "admin_change", target=obj._meta.model_name, pk=obj.pk,
+            log_id=entry.pk, changes={"action": entry.action_flag},
+        )
+        return entry
+
+    def log_change(self, request, obj, message):
+        return self.link(obj, super().log_change(request, obj, message))
+
+    def log_addition(self, request, obj, message):
+        return self.link(obj, super().log_addition(request, obj, message))
+
+    def log_deletions(self, request, queryset):
+        entries = super().log_deletions(request, queryset)
+        for obj, entry in zip(queryset, entries):
+            self.link(obj, entry)
+        return entries
+
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "POST":
+            with transaction.atomic():
+                return super().changelist_view(request, extra_context)
+        return super().changelist_view(request, extra_context)
+
+
+class AuditedGroupAdmin(AuditMixin, GroupAdmin):
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if "permissions" in form.changed_data:
+            record("roles", target="group", pk=form.instance.pk,
+                   changes={"permissions": True})
+            for user in form.instance.user_set.filter(is_active=True):
+                notify(user, "roles", changes={"permissions": True})
+
+
+admin.site.unregister(Group)
+admin.site.register(Group, AuditedGroupAdmin)
+
+
 @admin.register(Cartoon)
-class CartoonAdmin(admin.ModelAdmin):
+class CartoonAdmin(AuditMixin, admin.ModelAdmin):
     def _confirm(self, request):
         if not two_factor.action_allowed(request):
             raise PermissionDenied(two_factor.ERROR)
@@ -80,7 +171,13 @@ class AccountAccessLogInline(admin.TabularInline):
         return False
 
 
-class CustomUserAdmin(UserAdmin):
+class CustomUserAdmin(AuditMixin, UserAdmin):
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        fields = {"groups", "user_permissions"}.intersection(form.changed_data)
+        if fields:
+            notify(form.instance, "roles", changes=dict.fromkeys(fields, True))
+
     def save_model(self, request, obj, form, change):
         if needs_code(request):
             rights = {
@@ -93,6 +190,8 @@ class CustomUserAdmin(UserAdmin):
                 raise ConfirmationRequired
         if change and not owner(obj):
             protect_owners([obj.pk])
+        if change and form:
+            guard(request, obj, form)
         super().save_model(request, obj, form, change)
 
     def delete_model(self, request, obj):
@@ -170,7 +269,7 @@ class SiteSettingsForm(forms.ModelForm):
         fields = ("daily_theme_base_fund",)
 
 
-class SiteSettingsAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+class SiteSettingsAdmin(SuperuserOnlyAdminMixin, AuditMixin, admin.ModelAdmin):
     """Синглтон-строка настроек (всегда pk=1). Видеть и трогать её
     может только суперпользователь - не просто скрыта от стаффа в
     интерфейсе, а отклоняется на сервере при каждой проверке прав,
@@ -210,6 +309,11 @@ class SiteSettingsAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         # The avatar is managed separately; never overwrite it here.
         obj.save(update_fields=["daily_theme_base_fund"])
+        if "daily_theme_base_fund" in form.changed_data:
+            record(
+                "settings", target="sitesettings", pk=obj.pk,
+                changes={"daily_theme_base_fund": obj.daily_theme_base_fund},
+            )
 
     def response_change(self, request, obj):
         link = request.POST.get('default_avatar_link', '').strip()
@@ -336,7 +440,9 @@ class AccountAccessLogAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
 admin.site.register(AccountAccessLog, AccountAccessLogAdmin)
 
 
-class BannedIdentifierAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+class BannedIdentifierAdmin(
+    SuperuserOnlyAdminMixin, AuditMixin, admin.ModelAdmin
+):
     list_display = ('kind', 'value', 'reason', 'banned_by', 'banned_at')
     list_filter = ('kind',)
     search_fields = ('value', 'reason')

@@ -21,6 +21,7 @@ def privileged(user):
 @receiver(user_logged_in, dispatch_uid="cartoons.admin_generation")
 def bind_route(sender, request, user, **kwargs):
     if request is not None and privileged(user):
+        request.session.pop("admin_notified", None)
         request.session["admin_generation"] = generation()
 
 
@@ -101,6 +102,10 @@ def sensitive_post(request, name):
 
 class AdminGate(MiddlewareMixin):
     def process_exception(self, request, exception):
+        from .security_email import VerifyAddress, start
+
+        if isinstance(exception, VerifyAddress):
+            return start(request)
         if isinstance(exception, ConfirmationRequired):
             from .session_views import challenge
 
@@ -114,6 +119,7 @@ class AdminGate(MiddlewareMixin):
             return
         if match.namespace != "admin" and match.url_name not in (
             "admin_default_avatar_crop", "set_default_avatar",
+            "verify_staff_email",
         ):
             return
         user = request.user
@@ -125,12 +131,22 @@ class AdminGate(MiddlewareMixin):
         if not settings.STAFF_2FA_REQUIRED:
             if match.namespace == "admin" and not user.is_staff:
                 raise PermissionDenied
+            if (
+                owner(user) and request.method == "GET"
+                and not request.session.get("admin_notified")
+            ):
+                from .security_events import notify
+
+                notify(user, "admin_open")
+                request.session["admin_notified"] = True
             return
         if not owner(user) or not request.session.get("staff_proof"):
             raise PermissionDenied
         from .session_views import challenge
 
         if not staff_sessions.authorize(request):
+            return challenge(request)
+        if match.url_name == "verify_staff_email" and needs_code(request):
             return challenge(request)
         if needs_code(request) and sensitive_post(
             request, match.url_name or ""

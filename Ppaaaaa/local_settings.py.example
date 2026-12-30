@@ -9,6 +9,8 @@ from .settings import BASE_DIR
 # Сначала проверьте восстановление и определение IP по docs/OPERATIONS.md.
 # Строгий режим включает учёт сеансов и таймеры. Нужна миграция 0066.
 STAFF_2FA_REQUIRED = False
+# True только после настройки обеих команд очереди и очистки.
+SECURITY_CRON_ENABLED = False
 LOGIN_IP_LIMIT_ENABLED = False
 # ADMIN_PATH берётся из окружения. Явное значение здесь приоритетнее.
 # При DEBUG=False без 32 строчных hex-символов админка закрыта.

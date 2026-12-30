@@ -853,3 +853,56 @@ class StaffSession(models.Model):
         indexes = [
             models.Index(fields=["user", "revoked_at"], name="staff_active"),
         ]
+
+
+class SecurityEvent(models.Model):
+    occurred_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+    count = models.PositiveIntegerField(default=1)
+    category = models.CharField(max_length=16)
+    event_type = models.CharField(max_length=32)
+    outcome = models.CharField(max_length=16)
+    actor_id = models.PositiveBigIntegerField(null=True)
+    target_type = models.CharField(max_length=40)
+    target_id = models.PositiveBigIntegerField(null=True)
+    ip_address = models.GenericIPAddressField(null=True)
+    request_id = models.UUIDField(default=uuid.uuid4, db_index=True)
+    log_entry_id = models.PositiveBigIntegerField(null=True)
+    changes = models.JSONField(default=dict)
+    bucket = models.CharField(max_length=64, null=True, unique=True)
+
+    class Meta:
+        verbose_name = "событие безопасности"
+        verbose_name_plural = "Журнал безопасности"
+        indexes = [
+            models.Index(fields=["category", "occurred_at"]),
+            models.Index(fields=["actor_id", "occurred_at"]),
+            models.Index(fields=["event_type", "occurred_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.event_type} - {self.pk}"
+
+
+class SecurityNotice(models.Model):
+    event = models.ForeignKey(SecurityEvent, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=32)
+    recipient_type = models.CharField(max_length=20)
+    dedup_key = models.CharField(max_length=100, unique=True)
+    destination = models.TextField(blank=True)
+    status = models.CharField(max_length=12, default="pending")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        verbose_name = "уведомление безопасности"
+        verbose_name_plural = "Доставка уведомлений безопасности"
+        indexes = [models.Index(fields=["status", "next_attempt_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "recipient_type"],
+                name="security_event_recipient",
+            ),
+        ]

@@ -66,7 +66,9 @@ class FactorTests(TestCase):
             self.client.post(
                 self.url, dict(self.creds, action="renew", code=self.codes[2])
             )
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertIn("Использован резервный код", mail.outbox[1].subject)
+        self.assertIn("Перевыпущены", mail.outbox[2].subject)
         client.post(reverse("logout"))
         client.post(reverse("login"), self.creds)
         self.assertNotIn("_auth_user_id", client.session)
@@ -155,7 +157,9 @@ class FactorTests(TestCase):
                 dict(self.creds, action="disable", code=self.codes[0]),
             )
         self.assertFalse(SecondFactor.objects.exists())
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertIn("Использован резервный код", mail.outbox[1].subject)
+        self.assertIn("Отключена", mail.outbox[2].subject)
         self.assertEqual(self.client.get(self.url).status_code, 200)
 
     def test_stale_verified_session_after_reset(self):
