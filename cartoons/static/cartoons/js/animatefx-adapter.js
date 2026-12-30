@@ -128,6 +128,8 @@
         },
         part({batch,index,image,signal}) {
             const data = new FormData();
+            const account = document.getElementById("afx-mount")?.dataset.account;
+            if (account) data.set("expected_account", account);
             data.set("batch",batch);
             data.set("part",String(index));
             data.set("png",image,"frame.png");
@@ -139,11 +141,11 @@
                 (!revision && frames.some(index => index >= 0)))
                 recovery("Исходная версия не совпадает. Запись остановлена.", revision && endpoint);
             const data = new FormData();
+            const account = document.getElementById("afx-mount")?.dataset.account;
+            if (account) data.set("expected_account", account);
             data.set("batch",batch);
             data.set("frame_plan",JSON.stringify(frames));
             data.set("revision",revision);
-            const studio = document.getElementById("publish-studio");
-            if (studio && studio.value) data.set("studio", studio.value);
             const draft = document.getElementById("publish-draft");
             if (draft) data.set("is_draft", draft.checked ? "1" : "0");
             data.set("title",metadata.title);

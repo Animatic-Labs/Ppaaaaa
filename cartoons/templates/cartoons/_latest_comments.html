@@ -16,7 +16,7 @@
                         {% if c.profile %}</a>{% endif %}
                         <span class="text-muted d-block">{{ c.date }}</span>
                     </div>
-                    {% if user.is_authenticated %}
+                    {% if user.is_authenticated and not request.studio %}
                     <button type="button" class="btn btn-sm text-nowrap comment-like-btn {% if c.liked %}btn-danger{% else %}btn-outline-danger{% endif %}" data-like="{% url 'toggle_comment_like' c.id %}" aria-label="Нравится" aria-pressed="{{ c.liked|yesno:'true,false' }}">
                         {% include "cartoons/_season_like.html" %} <span data-count>{{ c.likes }}</span>
                     </button>
@@ -35,7 +35,7 @@
         {% endfor %}
     </div>
 </section>
-{% if user.is_authenticated %}
+{% if user.is_authenticated and not request.studio %}
 <script>
 document.getElementById("latest-comments").addEventListener("click", async event => {
     const button = event.target.closest("button[data-like]");

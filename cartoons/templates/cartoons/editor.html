@@ -19,12 +19,12 @@
 {% block content %}
 {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
 {% if afx_component %}
-<div id="afx-mount" data-upload-url="{% url 'editor_upload' %}">
+<div id="afx-mount" data-account="{{ request.studio.pk|default:'personal' }}" data-upload-url="{% url 'editor_upload' %}">
     {% csrf_token %}
     <div slot="information" id="afx-information">
         {% include "cartoons/_editor_information.html" %}
         {% if user.is_authenticated %}
-        {% if not cartoon or cartoon.is_draft %}{% include "cartoons/_studio.html" with field="publish-studio" %}{% endif %}
+        {% if request.studio and not cartoon or request.studio and cartoon.is_draft %}<p class="mb-1">Публикация · {{ request.studio.name }}</p>{% endif %}
         <label id="draft-option" class="d-flex align-items-center gap-2 mt-3">
             <input type="checkbox" id="publish-draft"{% if cartoon.is_draft %} checked{% endif %}>
             Опубликовать как черновик

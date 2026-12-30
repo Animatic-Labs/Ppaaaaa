@@ -72,12 +72,20 @@ def place(request):
         form = BidForm(request.POST, host=request.get_host())
         if form.is_valid():
             try:
+                if request.studio:
+                    from .identity import budget
+                    result = budget(
+                        request, "promote", form.cleaned_data["cartoon"],
+                        amount=form.cleaned_data["amount"], single=single,
+                    )
+                    messages.success(request, result)
+                    return _redirect_slot(single)
                 trump.purchase(
                     request.user, form.cleaned_data["cartoon"],
                     form.cleaned_data["amount"], form.cleaned_data["key"],
                     single=single,
                 )
-            except trump.BidError as exc:
+            except (ValueError, Cartoon.DoesNotExist) as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Козырное место приобретено.")
@@ -115,10 +123,14 @@ def place(request):
     own = Cartoon.objects.none()
     balance = 0
     if request.user.is_authenticated:
-        own = eligible.filter(author=request.user).only(
+        own = (eligible.filter(studio=request.studio)
+               if request.studio else
+               eligible.filter(author=request.user, studio=None))
+        own = own.only(
             "pk", "title",
         ).order_by("-created_at", "-pk")
-        balance = leaves.balance(request.user)
+        balance = (request.studio.balance() if request.studio
+                   else leaves.balance(request.user))
     own_page = Paginator(own, 12).get_page(request.GET.get("own_page"))
     return render(request, "cartoons/trump_place.html", {
         "single": single, "show_current": show_current,

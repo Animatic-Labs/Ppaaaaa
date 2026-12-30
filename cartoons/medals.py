@@ -26,6 +26,9 @@ def medal_context(user, cartoon, avatar):
     ).order_by("-pk"))
     fallback = avatar(None) if medals else None
     for medal in medals:
+        if medal.studio_id:
+            medal.avatar = medal.studio.avatar_url
+            continue
         pref = getattr(medal.giver, "preference", None)
         medal.avatar = (
             avatar(medal.giver) if pref and pref.avatar_gif else fallback
@@ -49,6 +52,17 @@ def medal_context(user, cartoon, avatar):
 @transaction.atomic
 def give(request, pk):
     user = request.user
+    if request.studio:
+        from .identity import budget
+        try:
+            with transaction.atomic():
+                if request.POST.get("price") != str(PRICE):
+                    raise ValueError("Подтвердите стоимость медали.")
+                result = budget(request, "medal", pk)
+            messages.success(request, result)
+        except (ValueError, Cartoon.DoesNotExist) as exc:
+            messages.error(request, str(exc))
+        return redirect("detail", pk=pk)
     cartoon = get_object_or_404(Cartoon.objects.select_for_update(), pk=pk)
     User.objects.select_for_update().get(pk=user.pk)
     pref = UserPreference.objects.select_for_update().filter(user=user).first()
@@ -62,8 +76,9 @@ def give(request, pk):
         messages.error(request, "Цена изменилась. Подтвердите её заново.")
     elif not leaves.transfer(
         user, -cost, "medal", "Медаль за " + cartoon.title, cartoon=cartoon,
-        actor_user=cartoon.author,
-        actor=cartoon.author.username if cartoon.author else "",
+        actor_user=None if cartoon.studio_id else cartoon.author,
+        actor=(cartoon.studio.name if cartoon.studio_id else
+               cartoon.author.username if cartoon.author else ""),
     ):
         messages.error(request, "Недостаточно листиков для медали.")
     else:
@@ -79,6 +94,9 @@ def give(request, pk):
 @require_POST
 @transaction.atomic
 def redeem(request, pk, medal_id):
+    if request.studio:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
     cartoon = get_object_or_404(
         Cartoon.objects.select_for_update(), pk=pk, author=request.user,
     )

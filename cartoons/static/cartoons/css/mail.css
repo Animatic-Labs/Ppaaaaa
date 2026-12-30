@@ -37,3 +37,11 @@
 #mail .user-avatar-sm { width: 32px; height: 32px; }
 
 #typing { min-height: 1.5em; }
+
+#mail .studio-letter { border: 1px solid var(--bs-border-color); }
+#mail .studio-letter.type-idea { border: 2px solid #42ab88; }
+#mail .studio-letter.type-theme { border: 2px solid #4d9dd7; }
+#mail .studio-letter.type-news { border: 2px solid #e8a639; }
+#mail .studio-letter.type-entry { border: 2px solid #b180db; }
+#mail .studio-letter .user-avatar-sm { flex: none; }
+#mail .studio-letter summary { font-size: .8rem; }

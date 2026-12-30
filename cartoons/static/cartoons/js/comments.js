@@ -28,7 +28,7 @@ window.initComments = function (config) {
             const query = new URLSearchParams();
             for (const name of Array.from(names).slice(0, 60)) query.append("id", name);
             try {
-                const response = await fetch("/wiki/special/users?" + query);
+                const response = await fetch("/wiki/special/users?studios=1&" + query);
                 const {users} = await response.json();
                 for (const n of nodes) {
                     if (!n.isConnected) continue;
@@ -77,7 +77,7 @@ window.initComments = function (config) {
             const value = field.value;
             lookup = setTimeout(async () => {
                 try {
-                    const response = await fetch("/wiki/special/users?q=" + encodeURIComponent(match[1]));
+                    const response = await fetch("/wiki/special/users?studios=1&q=" + encodeURIComponent(match[1]));
                     const {users} = await response.json();
                     if ((field.draft || field) !== document.activeElement || field.value !== value ||
                         field.selectionStart !== end || !users.length) return;
@@ -283,6 +283,7 @@ window.initComments = function (config) {
             '<div class="flex-grow-1 min-w-0 c-body">' +
             '<div class="d-flex justify-content-between align-items-start">' +
             '<div><span class="fw-bold" style="font-size:0.9rem;">' + authorHTML + '</span>' +
+            (c.staff_actor ? ' <small>(' + escapeHtml(c.staff_actor) + ')</small>' : '') +
             '<small class="text-muted ms-2 comment-date">' + escapeHtml(c.created_at) + '</small>' + editedMark + pinnedBadge + '</div>' +
             '<div class="d-flex align-items-center gap-2 flex-shrink-0">' + blockLabelHTML + dropdownHTML + '</div></div>' +
             '<div class="comment-text-wrap">' +
@@ -294,7 +295,8 @@ window.initComments = function (config) {
             '<button class="comment-expand-btn btn btn-link btn-sm p-0 d-none" style="font-size:0.72rem;">развернуть</button>' +
             '</div>' + editFormHTML +
             '<div class="d-flex align-items-center gap-2 comment-meta-row">' +
-            '<button class="btn btn-link btn-sm p-0 ' + likeColorClass + ' comment-like-btn" data-comment-id="' + c.id + '" style="font-size:0.72rem;">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>' +
+            (document.querySelector("[data-studio-comments]") ? "" :
+            '<button class="btn btn-link btn-sm p-0 ' + likeColorClass + ' comment-like-btn" data-comment-id="' + c.id + '" style="font-size:0.72rem;">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>') +
             replyBtnHTML + '</div>' + replyFormHTML +
             '</div></div></div>' +
             '<div class="replies-container mt-1" data-parent-id="' + c.id + '"></div>' +
@@ -575,7 +577,7 @@ window.initComments = function (config) {
         errorEl.style.display = 'none';
         submitBtn.disabled = true;
         try {
-            const resp = await postJson(ADD_COMMENT_URL, {studio: document.getElementById("comment-studio")?.value, text: text, parent_id: parseInt(commentId)});
+            const resp = await postJson(ADD_COMMENT_URL, {expected_account: document.getElementById("comment-text")?.dataset.account, text: text, parent_id: parseInt(commentId)});
             const d    = await resp.json();
             if (!resp.ok) { errorEl.textContent = d.error || 'Ошибка'; errorEl.style.display = 'block'; }
             else {
@@ -813,7 +815,7 @@ window.initComments = function (config) {
             commentError.style.display = 'none';
             submitCommentBtn.disabled = true;
             try {
-                const resp = await postJson(ADD_COMMENT_URL, {studio: document.getElementById("comment-studio")?.value, text: text});
+                const resp = await postJson(ADD_COMMENT_URL, {expected_account: document.getElementById("comment-text")?.dataset.account, text: text});
                 const d    = await resp.json();
                 if (!resp.ok) { commentError.textContent = d.error || 'Ошибка'; commentError.style.display = 'block'; }
                 else {

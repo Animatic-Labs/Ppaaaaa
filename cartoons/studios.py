@@ -281,6 +281,17 @@ def log(s, u, text, kind="log", **kw):
     )
 
 
+def history(s):
+    return (
+        s.studiopost_set.filter(kind="history")
+        .filter(
+            Q(cartoon=None) | Q(cartoon__in=s.cartoon_set.discoverable())
+        )
+        .select_related("author__preference", "cartoon")
+        .order_by("-pk")
+    )
+
+
 def members(s):
     return (
         s.seat_set.filter(state="member")
@@ -333,7 +344,7 @@ def start(s, u, text, kind="poll", **data):
             "Некому голосовать. Проверьте стаж и состав совета."
         )
     data.update(ids=ids, votes={}, rev=s.revision)
-    return log(
+    event = log(
         s,
         u,
         text,
@@ -341,6 +352,20 @@ def start(s, u, text, kind="poll", **data):
         data=data,
         ends=timezone.now() + timedelta(hours=int(s.rules["hours"])),
     )
+    for person in (
+        s.seat_set.filter(state="member")
+        .exclude(user__studiosettings__alerts=False)
+        .exclude(user__studiosettings__blocked=s)
+        .order_by("user_id")
+    ):
+        if person.user_id != getattr(u, "pk", None):
+            notify(
+                person.user_id,
+                "studio",
+                message="Началось голосование - " + text[:120],
+                studio_event=event,
+            )
+    return event
 
 
 def election(s, forced=False):
@@ -403,6 +428,7 @@ def describe(op, args):
     }
     details = []
     labels = {
+        "handle": "Логин",
         "name": "Название",
         "about": "Описание",
         "hiring": "Набор",
@@ -492,18 +518,21 @@ def apply(s, u, op, d):
                 m.save()
     elif op == "style":
         old = s.name
+        if "handle" in d:
+            if User.objects.filter(username__iexact=d["handle"]).exists():
+                raise ValueError("Этот логин занят пользователем.")
+            s.handle = d["handle"]
         if d["scary"]:
-            check(
-                getattr(
-                    getattr(u, "preference", None),
-                    "scary_theme_allowed",
-                    False,
-                )
-            )
+            check(s.scary_allowed)
         if d["avatar_id"]:
             check(
                 Cartoon.objects.discoverable()
-                .filter(studio=s, pk=d["avatar_id"])
+                .filter(
+                    studio=s,
+                    pk=d["avatar_id"],
+                    frame_count__range=(1, 10),
+                )
+                .exclude(preview="")
                 .exists()
             )
         for k in (
@@ -529,7 +558,15 @@ def apply(s, u, op, d):
         s.save()
     elif op == "hide":
         post = s.studiopost_set.get(
-            pk=d["id"], kind__in=["chat", "idea", "news", "reply"]
+            pk=d["id"],
+            kind__in=[
+                "chat",
+                "idea",
+                "news",
+                "reply",
+                "theme",
+                "interest",
+            ],
         )
         post.hidden = True
         post.save()
@@ -721,6 +758,10 @@ def action(request, s, prefs):
                 and r["method"] == "manual"
             ),
         )
+        s.handle = f"studio-{s.pk}"
+        while User.objects.filter(username__iexact=s.handle).exists():
+            s.handle = "studio-" + uuid.uuid4().hex[:16]
+        s.save(update_fields=["handle"])
         s.seat_set.create(user=u, candidate=True, roles=["board"])
         log(s, u, "Студия основана", "history")
         return s.pk
@@ -734,6 +775,22 @@ def action(request, s, prefs):
         else:
             prefs.blocked.add(s)
             prefs.following.remove(s)
+            s.subscriptions.remove(u)
+        return
+    if op == "correspondent":
+        check(boss and not s.muted and not s.closing)
+        active(u)
+        seat = seats.get(pk=number(d.get("id")), state="member")
+        check(seat.user_id != u.pk)
+        seat.correspondent = "grant" in d
+        seat.save(update_fields=["correspondent"])
+        log(
+            s,
+            u,
+            ("Выдано" if seat.correspondent else "Отозвано")
+            + " право переписки - "
+            + seat.user.username,
+        )
         return
     if op == "leave" and m:
         m.delete()
@@ -751,7 +808,14 @@ def action(request, s, prefs):
     if op == "report" and m and m.state == "member":
         p = posts.get(
             pk=number(d.get("id")),
-            kind__in=["chat", "idea", "reply", "news"],
+            kind__in=[
+                "chat",
+                "idea",
+                "reply",
+                "news",
+                "theme",
+                "interest",
+            ],
         )
         if not posts.filter(kind="report", parent=p, author=u).exists():
             log(s, u, p.text, "report", parent=p)
@@ -769,6 +833,16 @@ def action(request, s, prefs):
     check(not s.closing and not s.muted)
     if op == "follow":
         check(not prefs.blocked.filter(pk=s.pk).exists())
+        if request.studio:
+            from .identity import manager
+
+            source = manager(request)
+            check(source != s)
+            if source.following.filter(pk=s.pk).exists():
+                source.following.remove(s)
+            else:
+                source.following.add(s)
+            return
         if prefs.following.filter(pk=s.pk).exists():
             prefs.following.remove(s)
         else:
@@ -833,6 +907,7 @@ def action(request, s, prefs):
             check(other)
             m.candidate = False
             appoint(s, other.user)
+        m.correspondent = False
         m.roles = []
         m.save()
         log(s, u, "Отставка")
@@ -976,6 +1051,17 @@ def action(request, s, prefs):
                 scary="scary" in d,
             )
             check(len(args["tags"].split(",")) <= 3)
+            if d.get("handle"):
+                import re
+
+                handle = clean(d, "handle", 40).lower()
+                if handle != s.handle:
+                    if not re.fullmatch("[a-z][a-z0-9_]{2,39}", handle):
+                        raise ValueError(
+                            "Логин - от 3 до 40 латинских букв, "
+                            "цифр или _. Начните с буквы."
+                        )
+                    args["handle"] = handle
         elif op in (
             "invite",
             "accept",
@@ -1043,10 +1129,43 @@ def page(request, pk=None):
                     and request.POST.get("op") != "leave"
                 ):
                     tick(s)
+                op = request.POST.get("op")
+                proposed = (
+                    s and op in ACTIONS and s.rules[ACTIONS[op]] == "vote"
+                )
                 new = action(request, s, prefs)
                 if new:
                     return redirect("studio", pk=new)
-                messages.success(request, "Готово")
+                if s and request.POST.get("op") in (
+                    "artist",
+                    "vote",
+                    "elect",
+                    "emergency",
+                ):
+                    messages.success(
+                        request,
+                        (
+                            "Голосование по кандидатам открыто."
+                            if request.POST.get("op") == "artist"
+                            else "Проверьте текущие голосования и результаты."
+                        ),
+                    )
+                    return redirect(request.path + "?tab=polls")
+                if proposed:
+                    messages.success(
+                        request, "Предложение отправлено на голосование."
+                    )
+                    return redirect(request.path + "?tab=polls")
+                messages.success(request, "Изменения сохранены.")
+                if s and "profile" in request.POST:
+                    return redirect(s.profile_url)
+        except PermissionDenied:
+            if "ui" not in request.POST:
+                raise
+            messages.error(
+                request,
+                "Проверьте права, состав команды и срок голосования.",
+            )
         except (ValueError, IntegrityError, ObjectDoesNotExist) as exc:
             messages.error(
                 request,
@@ -1056,7 +1175,7 @@ def page(request, pk=None):
                     else "Запись отсутствует или уже существует."
                 ),
             )
-        return redirect(request.path)
+        return redirect(request.get_full_path())
     ctx = dict(
         prefs=prefs,
         modes=MODES,
@@ -1093,6 +1212,8 @@ def page(request, pk=None):
             raise Http404
         m = s.seat_set.filter(user=u).first() if prefs else None
         inside = m and m.state == "member"
+        if not inside and s.handle:
+            return redirect(s.profile_url)
 
         posts = s.studiopost_set.select_related("author").order_by("-pk")
         works = s.cartoon_set.discoverable().order_by("-pk")
@@ -1100,6 +1221,9 @@ def page(request, pk=None):
             s=s,
             seat=m,
             inside=inside,
+            avatar_choices=works.filter(
+                frame_count__range=(1, 10)
+            ).exclude(preview=""),
             token=uuid.uuid4(),
             artist=posts.filter(
                 kind="history",
@@ -1121,7 +1245,6 @@ def page(request, pk=None):
                 )
             },
             works=works[:80],
-            history=posts.filter(kind="history")[:50],
             pin=posts.filter(kind="pin", cartoon__in=works).first(),
             page_theme="scary" if s.scary else "default",
         )
@@ -1131,25 +1254,36 @@ def page(request, pk=None):
                 following=prefs.following.filter(pk=pk).exists(),
             )
         if inside:
-            stream = (
-                posts.filter(
-                    hidden=False,
-                    kind__in=[
-                        "chat",
-                        "idea",
-                        "reply",
-                        "interest",
-                        "news",
-                        "theme",
-                        "entry",
-                    ],
-                )
-                .exclude(
-                    author_id__in=UserBlock.objects.filter(
-                        blocker=u
-                    ).values("blocked_id")
-                )
-                .exclude(author_id__in=Mute.active().values("user_id"))
+            sections = {
+                "team": "Команда",
+                "polls": "Голосования",
+                "works": "Мульты",
+                "money": "Бюджет",
+                "rules": "Правила",
+                "log": "Журнал",
+                "exit": "Выход",
+            }
+            if "style" in ctx["allowed"]:
+                sections["style"] = "Оформление"
+            current = request.GET.get("tab")
+            ctx.update(
+                sections=sections,
+                current=current if current in sections else "team",
+                emergency=not s.protected
+                and (
+                    not s.director
+                    or max(s.since, s.director.last_login or s.since)
+                    < timezone.now() - 60 * DAY
+                    and not s.director.access_logs.filter(
+                        last_seen__gt=timezone.now() - 60 * DAY
+                    ).exists()
+                ),
+                electoral=not s.protected
+                and s.rules["method"] == "vote"
+                and (u == s.director or s.rules["rules"] == "vote")
+                and not posts.filter(
+                    kind="election", created__gt=timezone.now() - 7 * DAY
+                ).exists(),
             )
             polls = list(
                 posts.filter(
@@ -1159,14 +1293,30 @@ def page(request, pk=None):
             )
             for p in polls:
                 p.counts = dict(Counter(p.data["votes"].values()))
+                p.choice = p.data["votes"].get(str(u.pk))
+                p.choices = [
+                    (k, label, p.counts.get(k, 0))
+                    for k, label in p.data.get("options", {}).items()
+                ]
             ctx.update(
                 form=Rules(initial=s.rules),
                 polls=polls,
-                applications=s.seat_set.filter(state="apply"),
-                stream=stream[:80],
-                themes=stream.filter(
-                    kind="theme", ends__gt=timezone.now()
+                results=posts.filter(
+                    kind__in=["poll", "artist", "contest", "election"],
+                    ends=None,
+                )[:20],
+                can_resign=(
+                    not s.protected and members(s).filter(
+                        candidate=True
+                    ).exclude(user=u).exists()
+                    if s.director_id == u.pk
+                    else bool(m.roles or m.correspondent)
                 ),
+                can_artist=s.director_id == u.pk
+                and not posts.filter(
+                    kind="artist", created__gt=timezone.now() - 30 * DAY
+                ).exists(),
+                applications=s.seat_set.filter(state="apply"),
                 log=posts.filter(kind="log")[:60],
                 ledger=s.leafentry_set.select_related(
                     "actor_user"

@@ -349,6 +349,21 @@ def users(request):
         )
     else:
         qs = people(request.GET.getlist("id")[:60])
+    groups = []
+    if request.GET.get("studios") == "1":
+        from cartoons.models import Studio
+
+        items = Studio.objects.filter(closing=None, muted=False)
+        if q and request.user.is_authenticated:
+            items = items.filter(
+                Q(handle__istartswith=q) | Q(name__istartswith=q)
+            ).order_by("handle")[:8]
+        else:
+            items = items.filter(handle__in=request.GET.getlist("id")[:60])
+        groups = [
+            dict(id=s.handle, name=s.name, url=s.profile_url, badge=False)
+            for s in items
+        ]
     return JsonResponse(
         {
             "users": [
@@ -367,7 +382,7 @@ def users(request):
                     ),
                 }
                 for u in qs
-            ]
+            ] + groups
         }
     )
 

@@ -1,5 +1,6 @@
 {% if sidebar %}
 <aside id="dialogs" class="list-group">
+    {% include "cartoons/_studio_dialogs.html" %}
     {% for chat in dialogs %}
     <div class="list-group-item d-flex gap-2 align-items-center">
         <a class="flex-grow-1 text-break" href="?peer={{ chat.partner|default:'guests' }}">{% if chat.person %}<img class="user-avatar-sm" src="{{ chat.avatar }}" alt="" loading="lazy"> @{{ chat.person.username }}{% else %}Обращения гостей и жалобы{% endif %}</a>

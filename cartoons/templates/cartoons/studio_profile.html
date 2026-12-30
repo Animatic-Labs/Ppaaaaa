@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}{{ s.name }} - Ппааааа{% endblock %}
+{% block content %}
+<div class="row">
+    <aside class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body text-center text-break">
+                {% if s.avatar_id and s.avatar.in_album %}<a href="{% url 'detail' s.avatar_id %}">{% endif %}
+                <img class="user-avatar mb-2" src="{{ s.avatar_url }}" alt="{{ s.name }}">
+                {% if s.avatar_id and s.avatar.in_album %}</a>{% endif %}
+                <h1 class="h4 mt-2 mb-0">{{ s.name }}</h1>
+                <p class="text-muted small mb-1">Студия · @{{ s.handle }}</p>
+                <p class="text-muted small mb-1">Основана {{ s.created|date:"d.m.Y" }}</p>
+                <p class="mb-0">Мультов: {{ total }}</p>
+                <a class="d-block" href="?tab=followers">Подписчики ({{ followers }})</a>
+                <a class="d-block" href="?tab=subscriptions">Подписки ({{ following_count }})</a>
+                {% if user.is_authenticated %}
+                <form action="{% url 'studio' s.pk %}" method="post" class="my-2">{% csrf_token %}<input type="hidden" name="ui" value="1">
+                    <input type="hidden" name="profile" value="1">
+                    {% if request.studio != s and not blocked and request.studio.can_follow or not request.studio and not blocked %}<button class="btn btn-primary btn-sm" name="op" value="follow">{% if following %}Отписаться{% else %}Подписаться{% endif %}</button>{% endif %}
+                    <button class="btn btn-outline-secondary btn-sm" name="op" value="block">{% if blocked %}Разблокировать{% else %}Заблокировать{% endif %}</button>
+                    {% if not inside and s.rules.admission != 'closed' %}
+                        {% if seat.state == 'invite' or not seat and s.rules.admission != 'invite' %}
+                        <button class="btn btn-primary btn-sm mt-2" name="op" value="join">{% if s.rules.admission == 'apply' and not seat %}Подать заявку{% else %}Вступить{% endif %}</button>
+                        {% endif %}
+                        {% if seat %}<button name="op" value="leave" class="btn btn-link btn-sm">Отказаться</button>{% endif %}
+                    {% endif %}
+                </form>
+                {% endif %}
+                {% if user.is_authenticated and not blocked %}<a class="btn btn-outline-primary btn-sm mb-2" href="{% url 'mail' %}?studio={{ s.pk }}">Написать студии</a>{% endif %}
+                {% if inside %}<a class="btn btn-primary btn-sm mb-2" href="{% url 'mail' %}?room={{ s.pk }}">Чат студии</a>
+                <a class="btn btn-outline-secondary btn-sm" href="{% url 'studio' s.pk %}">Управление студией</a>
+                {% if request.studio != s %}<form action="{% url 'studio_switch' %}" method="post">{% csrf_token %}<input type="hidden" name="ui" value="1">
+                    <input type="hidden" name="next" value="{{ s.profile_url }}">
+                    <button class="btn btn-link btn-sm" name="studio" value="{{ s.pk }}">Переключиться на студию</button>
+                </form>{% endif %}
+                {% endif %}
+                <hr>
+                <div class="small">Основатель · {% if s.founder %}<a href="{{ s.founder|profile_url }}">{% decorated_name s.founder %}</a>{% else %}Аккаунт удалён{% endif %}<br>
+                    Директор · {% if s.director %}<a href="{{ s.director|profile_url }}">{% decorated_name s.director %}</a>{% else %}Не назначен{% endif %}</div>
+                {{ s.about|linebreaksbr }}
+                <div class="text-muted">{{ s.tags }}</div>
+                <strong>{{ s.hiring }}</strong>
+            </div>
+        </div>
+    </aside>
+    <div class="col-md-9">
+        {% for message in messages %}<p class="alert alert-info">{{ message }}</p>{% endfor %}
+        <ul class="list-unstyled d-flex flex-wrap gap-2 mb-3">
+            {% for key,title in tabs.items %}
+            <li class="nav-item"><a class="btn btn-sm {% if key == tab %}btn-dark{% else %}btn-outline-dark{% endif %}" href="?tab={{ key }}">{{ title }}</a></li>
+            {% endfor %}
+        </ul>
+        <div class="row g-3">
+        {% for group in groups %}<div class="col-sm-6"><a href="{{ group.profile_url }}"><img class="user-avatar-sm" src="{{ group.avatar_url }}" alt=""> {{ group.name }}</a></div>{% endfor %}
+        {% for item in items %}
+            {% if tab == 'album' or tab == 'all' or tab == 'favorites' %}
+                <div class="col-sm-6 col-lg-4">{% include "cartoons/cartoon_card.html" with cartoon=item show_author=True %}</div>
+            {% elif tab == 'comments' %}
+                <div><article class="card p-3 text-break"><small>{{ item.created_at|date:"d.m.Y H:i" }}</small>
+                {% if item.cartoon_id %}<a href="{% url 'detail' item.cartoon_id %}?comment={{ item.pk }}">{{ item.cartoon.title }}</a>{% else %}{{ item.page }}{% endif %}
+                {{ item.text|linebreaksbr }}</article></div>
+            {% elif tab == 'history' %}
+                <div>{% include "cartoons/_studio_event.html" %}</div>
+            {% elif tab == 'subscriptions' %}
+                <div class="col-sm-6"><a href="{{ item|profile_url }}">{% decorated_name item %}</a></div>
+            {% else %}
+                <div class="col-sm-6">
+                    <div class="studio-line">
+                        <a href="{{ item.user|profile_url }}"><img class="rounded-circle" src="{% member_avatar item.user %}" alt="{{ item.user|display_name }}"></a>
+                        <div><a href="{{ item.user|profile_url }}">{% decorated_name item.user %}</a>
+                            <div>{% if item.user_id == s.director_id %}<span class="badge text-bg-primary">Директор</span>{% endif %}
+                            {% if item.user_id == s.founder_id %}<span class="badge text-bg-secondary">Основатель</span>{% endif %}
+                            {% for key,title in roles.items %}{% if key in item.roles %}<span class="badge text-bg-secondary">{{ title }}</span> {% endif %}{% endfor %}
+                            {% if inside and user != item.user and user == s.director or seat.correspondent and user != item.user %}<a class="d-block" href="{% url 'mail' %}?studio={{ s.pk }}&amp;member={{ item.user_id }}">Написать от студии</a>{% endif %}
+                            {% if item.correspondent %}<span class="badge text-bg-secondary">Переписка</span>{% endif %}</div>
+                            {% if item.craft %}<small class="d-block text-muted">{{ item.craft }}</small>{% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% empty %}{% if not groups %}<p class="text-muted">Здесь пока пусто.</p>{% endif %}
+        {% endfor %}
+        </div>
+        <nav class="mt-3">
+        {% if items.has_previous %}<a href="?tab={{ tab }}&amp;page={{ items.previous_page_number }}">Назад</a>{% endif %}
+        {% if items.has_next %}<a href="?tab={{ tab }}&amp;page={{ items.next_page_number }}">Дальше</a>{% endif %}
+        </nav>
+    </div>
+</div>
+{% endblock %}

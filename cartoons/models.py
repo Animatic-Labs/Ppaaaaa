@@ -342,8 +342,9 @@ class Comment(models.Model):
         return f"Комментарий к «{self.cartoon}»"
 
     def display_author(self):
-        name = self.personal_name()
-        return f"{self.studio.name} ({name})" if self.studio_id else name
+        if self.studio_id:
+            return self.studio.name
+        return self.personal_name()
 
     def personal_name(self):
         if self.author:
@@ -865,6 +866,9 @@ class RemovedRankItem(models.Model):
 
 
 class Notification(models.Model):
+    studio_event = models.ForeignKey(
+        "StudioPost", on_delete=models.CASCADE, null=True, related_name="+",
+    )
     owner = models.ForeignKey(User, on_delete=models.CASCADE)
     actor = models.ForeignKey(
         User, null=True, on_delete=models.SET_NULL, related_name="+",
@@ -1008,6 +1012,38 @@ class MailTyping(models.Model):
 
 
 class Studio(models.Model):
+    scary_allowed = models.BooleanField(default=False)
+
+    def save(self, *args, **kwargs):
+        if not self.scary_allowed:
+            self.scary = False
+        return super().save(*args, **kwargs)
+
+    handle = models.SlugField(max_length=40, unique=True, null=True)
+    favorites = models.ManyToManyField(Cartoon, related_name="+")
+    subscriptions = models.ManyToManyField(User, related_name="+")
+    following = models.ManyToManyField(
+        "self", symmetrical=False, related_name="studio_followers",
+    )
+
+    @property
+    def profile_url(self):
+        from django.urls import reverse
+
+        if self.handle:
+            return reverse("studio_profile", args=[self.handle])
+        return reverse("studio", args=[self.pk])
+
+    @property
+    def avatar_url(self):
+        from .views import _get_user_avatar_url
+
+        c = self.avatar
+        if (c and c.studio_id == self.pk and c.preview
+                and c.in_album and not c.is_draft):
+            return c.preview.url
+        return _get_user_avatar_url(None)
+
     name = models.CharField(max_length=48, unique=True)
     founder = models.ForeignKey(
         User, null=True, on_delete=models.SET_NULL, related_name="+"
@@ -1043,6 +1079,7 @@ class Studio(models.Model):
 
 
 class Seat(models.Model):
+    correspondent = models.BooleanField(default=False)
     studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     state = models.CharField(max_length=12, default="member")
@@ -1058,6 +1095,9 @@ class Seat(models.Model):
 
 
 class StudioPost(models.Model):
+    peer = models.ForeignKey(
+        User, on_delete=models.CASCADE, null=True, related_name="+",
+    )
     studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
     author = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     kind = models.CharField(max_length=24)

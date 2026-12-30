@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -7,6 +9,20 @@ from playwright.sync_api import sync_playwright
 
 from cartoons.leaves import transfer
 from .browser_smoke import launch
+
+
+def seed_history(u):
+    from cartoons.models import Cartoon, Studio
+    from cartoons.studios import log, published
+
+    studio = Studio.objects.get(name="Коты")
+    log(studio, None, "Событие", "history")
+    c = Cartoon.objects.create(
+        title="Наш мульт", author=u, studio=studio,
+        preview="test.gif",
+    )
+    published(c)
+    return c
 
 
 @override_settings(
@@ -32,13 +48,39 @@ class StudioBrowser(StaticLiveServerTestCase):
             page.locator("main input[name=name]").fill("Коты")
             page.locator("button[value=create]").click()
             page.get_by_role("heading", name="Коты").wait_for()
-            page.get_by_text("Чат, объявления и доска идей").click()
+            page.get_by_text("Чат студии").click()
             page.locator("textarea[name=text]").first.fill("Привет!")
             page.locator("button[value=chat]").click()
-            page.get_by_text("Чат, объявления и доска идей").click()
             page.get_by_text("Привет!", exact=True).wait_for()
-            page.get_by_text("Правила и журнал", exact=True).click()
+            page.get_by_text("Управление", exact=True).click()
+            page.locator('a[href="?tab=rules"]').click()
             self.assertTrue(page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"
             ))
+            page.get_by_text("Страница студии", exact=True).first.click()
+            page.get_by_text("Управление студией", exact=True).wait_for()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                c = pool.submit(seed_history, u).result()
+            page.locator('a[href="?tab=team"]').click()
+            avatar = page.locator(".studio-line img")
+            self.assertEqual(avatar.bounding_box()["width"], 50)
+            page.locator('a[href="?tab=history"]').click()
+            icons = page.locator(".studio-line :is(img, svg)")
+            self.assertEqual(icons.count(), 3)
+            for icon in icons.all():
+                self.assertEqual(icon.bounding_box()["width"], 50)
+            link = reverse("detail", args=[c.pk])
+            links = page.locator(f'.studio-line a[href="{link}"]')
+            self.assertEqual(links.count(), 2)
+            self.assertEqual(links.last.inner_text(), c.title)
+            page.get_by_text("Избранное", exact=True).last.click()
+            page.set_viewport_size({"width": 1280, "height": 800})
+            self.assertEqual(page.locator("#userDropdown img").count(), 0)
+            page.locator("#userDropdown").click()
+            accounts = page.locator("#userDropdown + ul button[name=studio]")
+            self.assertEqual(accounts.count(), 2)
+            self.assertEqual(accounts.locator("img").count(), 0)
+            page.locator("#userDropdown + ul button[name=studio]").last.click()
+            self.assertIn("Коты", page.locator("#userDropdown").inner_text())
+            self.assertEqual(page.locator("#userDropdown img").count(), 0)
             browser.close()

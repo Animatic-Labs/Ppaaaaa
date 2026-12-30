@@ -249,6 +249,13 @@ def leaf_balance(user):
 
 
 @register.simple_tag
+def member_avatar(user):
+    from cartoons.views import _get_user_avatar_url
+
+    return _get_user_avatar_url(user)
+
+
+@register.simple_tag
 def publishing_studios(user):
     from cartoons.models import Studio
 

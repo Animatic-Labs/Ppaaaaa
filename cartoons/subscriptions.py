@@ -37,6 +37,19 @@ def blocked_ids(user, ids):
 def change(request, pk):
     user = request.user
     target = get_object_or_404(User, pk=pk)
+    if request.studio:
+        from .identity import manager
+        studio = manager(request)
+        mode = request.POST.get("action")
+        if mode == "unsubscribe" and request.POST.get("confirm") == "yes":
+            studio.subscriptions.remove(target)
+        elif (mode == "subscribe" and target.is_active
+              and not blocked_ids(user, [pk])
+              and not studio.blockers.filter(user=target).exists()):
+            studio.subscriptions.add(target)
+        else:
+            return HttpResponse(status=403)
+        return redirect("user_profile", username=target.username)
     if user == target:
         return HttpResponse(status=400)
     lock_pair(user, target)

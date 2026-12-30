@@ -63,12 +63,13 @@ class Studios(TestCase):
         self.post("chat", text="секрет")
         self.post("invite", username="friend")
         self.client.force_login(self.b)
-        self.assertNotContains(self.client.get(self.url), "секрет")
+        self.assertNotContains(self.client.get(self.s.profile_url), "секрет")
         self.post("join")
-        self.assertContains(self.client.get(self.url), "секрет")
+        room = reverse("mail") + f"?room={self.s.pk}"
+        self.assertContains(self.client.get(room), "секрет")
         self.assertEqual(self.post("close").status_code, 403)
         self.post("leave")
-        self.assertNotContains(self.client.get(self.url), "секрет")
+        self.assertNotContains(self.client.get(self.s.profile_url), "секрет")
 
     def test_joint(self):
         self.post("release", confirm="yes")
@@ -91,7 +92,8 @@ class Studios(TestCase):
     def test_comment(self):
         c = Cartoon.objects.create(author=self.b, title="Пёс")
         url = reverse("add_comment", args=[c.pk])
-        data = dict(text="Привет", studio=self.s.pk)
+        self.client.post(reverse("studio_switch"), {"studio": self.s.pk})
+        data = dict(text="Привет")
         self.client.post(url, data, content_type="application/json")
         self.assertIn("Коты", c.comments.get().display_author())
         UserBlock.objects.create(blocker=self.b, blocked=self.a)
@@ -107,8 +109,9 @@ class Studios(TestCase):
         self.post("follow")
         self.client.force_login(self.a)
         with TemporaryDirectory() as root, self.settings(MEDIA_ROOT=root):
+            self.client.post(reverse("studio_switch"), {"studio": self.s.pk})
             response = self.client.post(
-                reverse("editor_create"), form(studio=self.s.pk), **XHR,
+                reverse("editor_create"), form(), **XHR,
             )
             self.assertEqual(response.status_code, 200)
             c = Cartoon.objects.get(studio=self.s)
@@ -146,6 +149,7 @@ class Studios(TestCase):
         self.client.force_login(self.b)
         self.post("block")
         self.client.force_login(self.a)
+        self.client.post(reverse("studio_switch"), {"studio": self.s.pk})
         response = self.client.post(
             reverse("add_comment", args=[c.pk]),
             dict(text="Привет", studio=self.s.pk),
@@ -222,3 +226,184 @@ class Studios(TestCase):
         tick(self.s)
         ballot = self.s.studiopost_set.get(kind="election")
         self.assertIn(str(self.a.pk), ballot.data["options"])
+
+    def switch(self):
+        self.client.post(reverse("studio_switch"), {"studio": self.s.pk})
+
+    def test_public_identity(self):
+        from cartoons.notifications import serialize
+        from cartoons.models import Notification
+
+        self.s.seat_set.create(user=self.b)
+        self.client.force_login(self.b)
+        self.switch()
+        c = Cartoon.objects.create(
+            author=self.b, title="Проверка", studio=self.s,
+        )
+        self.client.post(reverse("add_comment", args=[c.pk]),
+                         {"text": "Тест"}, content_type="application/json")
+        comment = c.comments.get()
+        row = Notification.objects.create(
+            owner=self.a, actor=self.b, kind="comment",
+            cartoon=c, comment=comment,
+        )
+        self.assertEqual(serialize(row, "")["name"], self.s.name)
+        self.client.logout()
+        for url in (
+            reverse("detail", args=[c.pk]),
+            reverse("get_comments", args=[c.pk]),
+            self.s.profile_url, self.s.profile_url+"?tab=comments",
+        ):
+            response = self.client.get(url)
+            self.assertNotContains(response, "/user/friend/")
+            self.assertNotContains(response, ">friend<")
+        self.assertNotContains(self.client.get(reverse(
+            "user_profile", args=[self.b.username],
+        )+"?tab=album"), c.title)
+        self.assertEqual(self.client.get(
+            self.s.profile_url+"?tab=favorites",
+        ).status_code, 404)
+
+    def test_studio_social(self):
+        c = Cartoon.objects.create(author=self.b, title="Тест")
+        self.switch()
+        self.client.post(reverse("toggle_favorite", args=[c.pk]))
+        self.assertTrue(self.s.favorites.filter(pk=c.pk).exists())
+        self.assertFalse(c.favorited_by.exists())
+        self.assertContains(self.client.get(
+            self.s.profile_url+"?tab=favorites",
+        ), "Тест")
+        self.client.post(reverse("subscription", args=[self.b.pk]),
+                         {"action": "subscribe"})
+        self.assertTrue(self.s.subscriptions.filter(pk=self.b.pk).exists())
+        r = self.client.post(reverse("toggle_cartoon_like", args=[c.pk]))
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(c.likes.exists())
+        self.client.post(reverse("studio_switch"), {"studio": ""})
+        self.client.post(reverse("toggle_cartoon_like", args=[c.pk]))
+        self.assertTrue(c.likes.exists())
+
+    def test_denied_switch(self):
+        self.client.force_login(self.b)
+        r = self.client.post(reverse("studio_switch"), {"studio": self.s.pk})
+        self.assertEqual(r.status_code, 404)
+        self.assertNotIn("active_studio", self.client.session)
+
+    def test_social_medal(self):
+        self.post("donate", amount=1000)
+        self.switch()
+        c = Cartoon.objects.create(author=self.b, title="Тест")
+        self.client.post(reverse("give_medal", args=[c.pk]), {"price": 1000})
+        self.assertEqual(c.medals.get().studio, self.s)
+        self.assertEqual(leaves.balance(self.a), 1000)
+        self.assertEqual(self.s.balance(), 0)
+
+    def test_stale_comment_and_admin(self):
+        c = Cartoon.objects.create(author=self.b, title="Тест")
+        self.switch()
+        url = reverse("add_comment", args=[c.pk])
+        response = self.client.post(
+            url, {"text": "Личное", "expected_account": "personal"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(c.comments.exists())
+        self.client.post(url, {
+            "text": "Студия", "expected_account": str(self.s.pk),
+        }, content_type="application/json")
+        self.b.is_staff = True
+        self.b.save()
+        self.client.force_login(self.b)
+        response = self.client.get(reverse("get_comments", args=[c.pk]))
+        self.assertContains(response, "artist")
+
+    def test_handle_and_avatar(self):
+        self.switch()
+        c = Cartoon.objects.create(
+            author=self.a, studio=self.s, title="Лого",
+            frame_count=2, preview="preview.gif",
+        )
+        self.post("style", name="Коты", handle="kotiki", avatar=c.pk)
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.handle, "kotiki")
+        self.assertEqual(self.s.avatar_id, c.pk)
+        for compact in (True, False):
+            card = render_to_string("cartoons/cartoon_card.html", {
+                "cartoon": c, "show_author": True, "compact": compact,
+            })
+            self.assertIn("Коты", card)
+            self.assertNotIn("user-avatar", card)
+            self.assertNotIn("artist", card)
+        self.assertContains(self.client.get(self.s.profile_url),
+                            "preview.gif")
+        other = Cartoon.objects.create(author=self.a, frame_count=2)
+        self.assertEqual(self.post(
+            "style", name="Коты", avatar=other.pk,
+        ).status_code, 403)
+
+    def test_mail_permissions(self):
+        seat = self.s.seat_set.create(user=self.b)
+        outsider = User.objects.create_user("viewer")
+        url = reverse("mail") + f"?studio={self.s.pk}"
+        box = url + f"&member={outsider.pk}"
+        self.client.force_login(outsider)
+        self.client.post(url, dict(op="send", channel=url, text="Письмо"))
+        self.assertContains(self.client.get(url), "Письмо")
+        self.assertEqual(self.client.get(box).status_code, 403)
+        room = reverse("mail") + f"?room={self.s.pk}"
+        self.assertEqual(self.client.get(room).status_code, 403)
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get(box).status_code, 403)
+        self.assertNotContains(self.client.get(room), "Письмо")
+        self.client.force_login(self.a)
+        self.assertContains(self.client.get(box), "Письмо")
+        self.post("correspondent", id=seat.pk, grant="yes")
+        self.client.force_login(self.b)
+        self.client.post(box, dict(op="send", channel=box, text="Ответ"))
+        self.client.force_login(self.a)
+        self.post("correspondent", id=seat.pk)
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get(box).status_code, 403)
+        self.client.force_login(outsider)
+        self.assertContains(self.client.get(url), "Ответ")
+        self.assertNotContains(self.client.get(url), "/user/friend/")
+
+    def test_artist_notice(self):
+        self.s.seat_set.create(user=self.b)
+        r = self.post("artist")
+        self.assertEqual(r.url, self.url + "?tab=polls")
+        self.assertContains(self.client.get(r.url), "Художник месяца")
+        notice = self.b.notification_set.get(kind="studio")
+        self.assertEqual(notice.studio_event.kind, "artist")
+
+    def test_theme_access_and_blocklist(self):
+        self.assertNotContains(self.client.get(self.url+"?tab=style"),
+                               "Страшная тема")
+        self.assertEqual(self.post(
+            "style", name="Коты", scary="on",
+        ).status_code, 403)
+        self.s.scary_allowed = True
+        self.s.save()
+        self.post("style", name="Коты", scary="on")
+        self.s.refresh_from_db()
+        self.assertTrue(self.s.scary)
+        self.client.force_login(self.b)
+        self.post("block")
+        settings = reverse("account_settings")+"?tab=blocklist"
+        self.assertContains(self.client.get(settings), self.s.profile_url)
+        self.client.post(reverse("studio_unblock", args=[self.s.pk]))
+        self.assertNotContains(self.client.get(settings), self.s.profile_url)
+
+    def test_studio_mentions(self):
+        self.post("style", name="Коты", handle="friend")
+        self.s.refresh_from_db()
+        self.assertNotEqual(self.s.handle, "friend")
+        self.client.post(reverse("update_username"), {
+            "username": self.s.handle.upper(),
+        })
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.username, "artist")
+        r = self.client.get("/wiki/special/users", {
+            "id": self.s.handle, "studios": "1",
+        })
+        self.assertEqual(r.json()["users"][0]["url"], self.s.profile_url)

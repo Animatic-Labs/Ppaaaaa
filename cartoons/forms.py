@@ -34,7 +34,11 @@ trol'}))
         fields = ('username', 'email', 'password1', 'password2')
 
     def clean_username(self):
-        username = self.cleaned_data.get('username', '')
+        from .models import Studio
+
+        username = self.cleaned_data.get("username", "")
+        if Studio.objects.filter(handle__iexact=username).exists():
+            raise ValidationError("Этот C-key уже занят студией.")
         if len(username) > 15:
             raise ValidationError(
                 'C-key не может быть длиннее 15 символов.')

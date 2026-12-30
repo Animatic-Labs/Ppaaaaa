@@ -1,5 +1,13 @@
-{% load cartoon_tags %}
-{% if user.is_authenticated %}{% publishing_studios user as studios %}
-{% if studios %}<label class="my-2">От чьего имени
-<select id="{{ field }}" class="form-select"><option value="">От своего</option>
-{% for s in studios %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}{% endif %}
+<fieldset class="w-100">
+    <legend class="fs-6">Аватарка студии</legend>
+    <label><input type="radio" name="avatar" value="" {% if not s.avatar_id %}checked{% endif %}> Стандартная</label>
+    <div class="d-flex flex-wrap gap-2">
+        {% for work in avatar_choices %}
+        <label class="text-center">
+            <input type="radio" name="avatar" value="{{ work.pk }}" {% if s.avatar_id == work.pk %}checked{% endif %}>
+            <img class="user-avatar-md" src="{{ work.preview.url }}" alt="{{ work.title }}">
+            <small>{{ work.title|truncatechars:18 }}</small>
+        </label>
+        {% empty %}<small>Опубликуйте в альбоме студии мульт длиной от 1 до 10 кадров.</small>{% endfor %}
+    </div>
+</fieldset>

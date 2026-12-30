@@ -113,10 +113,18 @@
                 {% endif %}
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
-                        {% if cartoon.author %}
+                        {% if cartoon.studio_id %}
+                        <a href="{{ cartoon.studio.profile_url }}">
+                            <img src="{{ cartoon.studio.avatar_url }}" class="user-avatar-md" alt="{{ cartoon.studio.name }}">
+                        </a>
+                        <div>
+                            <a href="{{ cartoon.studio.profile_url }}" class="username-link fs-5 d-block lh-1">{{ cartoon.studio.name }}</a>
+                            <small class="text-muted">{{ cartoon.created_at|date:"d.m.Y H:i" }}, {{ cartoon.fps }} FPS</small>
+                            {% if user.is_staff %}<small class="d-block">Опубликовал {{ cartoon.author.username }}</small>{% endif %}
+                            {% for credit in cartoon.credit_set.all %}{% if credit.confirmed %}<small class="d-block">{{ credit.user.username }} - {{ credit.craft }}</small>{% endif %}{% endfor %}
+                        </div>
+                        {% elif cartoon.author %}
                         <a href="{{ author_avatar_link_url }}">
-                            {% if cartoon.studio_id %}<div><a href="{% url 'studio' cartoon.studio_id %}">Студия {{ cartoon.studio.name }}</a>
-                            {% for credit in cartoon.credit_set.all %}{% if credit.confirmed %}<div>{{ credit.user.username }} - {{ credit.craft }}</div>{% endif %}{% endfor %}</div>{% endif %}
                             <img id="author-avatar-img" src="{{ author_avatar_url }}" class="user-avatar-md" alt="{{ cartoon.author|display_name }}">
                         </a>
                         <div>
@@ -138,7 +146,7 @@
                             <i class="bi bi-pencil-fill"></i> Продолжить
                         </a>
                         {% endif %}
-                        {% if not cartoon.is_draft %}
+                        {% if not cartoon.is_draft and not request.studio %}
                         <button id="cartoon-like-btn"
                                 class="btn btn-sm {% if user_liked %}btn-danger{% else %}btn-outline-danger{% endif %}"
                                 data-liked="{{ user_liked|yesno:'true,false' }}">
@@ -148,7 +156,7 @@
                         {% if user.is_authenticated %}
                         {% if can_give %}
                         <form method="post" action="{% url 'give_medal' cartoon.pk %}" class="medal-action"
-                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? Баланс - {% leaf_balance user %} листиков. Отозвать медаль нельзя.">
+                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? {% if request.studio %}Бюджет студии {{ request.studio.name }} - {{ request.studio.balance }} листиков. Обмена нет.{% else %}Баланс - {% leaf_balance user %} листиков.{% endif %} Отозвать медаль нельзя.">
                             {% csrf_token %}
                             <input type="hidden" name="price" value="{{ medal_price }}">
                             <button disabled class="btn btn-sm btn-outline-secondary"><img width="18" src="{% static 'cartoons/medal.png' %}" alt=""> Наградить</button>
@@ -314,7 +322,7 @@
                 <option value="no_anonymous" {% if rec_filter == 'no_anonymous' %}selected{% endif %}>Кроме анонимных</option>
                 <option value="all" {% if rec_filter == 'all' %}selected{% endif %}>Все мульты</option>
                 {% if cartoon.author %}
-                <option value="author" {% if rec_filter == 'author' %}selected{% endif %}>Автор: {{ cartoon.author|display_name }}</option>
+                <option value="author" {% if rec_filter == 'author' %}selected{% endif %}>Автор: {% if cartoon.studio_id %}{{ cartoon.studio.name }}{% else %}{{ cartoon.author|display_name }}{% endif %}</option>
                 {% endif %}
             </select>
             <select id="rec-sort-select" class="form-select form-select-sm">

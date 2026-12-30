@@ -173,6 +173,21 @@ class AccountAccessLogInline(admin.TabularInline):
 
 
 class CustomUserAdmin(AuditMixin, UserAdmin):
+    def get_form(self, request, obj=None, **kwargs):
+        base = super().get_form(request, obj, **kwargs)
+
+        class AccountForm(base):
+            def clean(self):
+                data = super().clean()
+                name = data.get("username")
+                if name and Studio.objects.filter(
+                    handle__iexact=name,
+                ).exists():
+                    self.add_error("username", "Логин занят студией.")
+                return data
+
+        return AccountForm
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         fields = {"groups", "user_permissions"}.intersection(form.changed_data)
@@ -469,7 +484,7 @@ admin.site.register(BannedIdentifier, BannedIdentifierAdmin)
 
 @admin.register(Studio)
 class StudioAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
-    fields = ("name", "muted")
+    fields = ("name", "muted", "scary_allowed")
     readonly_fields = ("name",)
     list_display = ("name", "muted")
 

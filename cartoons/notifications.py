@@ -33,8 +33,26 @@ def serialize(row, fallback):
     avatar = getattr(getattr(actor, "preference", None), "avatar_gif", None)
     item["avatar"] = avatar.url if avatar else fallback
     item["name"] = display_name(actor) or "Удалённый пользователь"
+    studio = None
+    if row.kind == "publish" and row.cartoon_id:
+        studio = row.cartoon.studio
+    if row.kind == "comment" and row.comment_id:
+        studio = row.comment.studio
+    if studio:
+        item["name"] = studio.name
+        item["avatar"] = studio.avatar_url
     if row.kind == "studio":
         item["url"] = reverse("studios")
+        if row.studio_event_id:
+            event = row.studio_event
+            s = event.studio
+            item.update(name=s.name, avatar=s.avatar_url)
+            if event.kind in ("incoming", "outgoing"):
+                suffix = (f"&member={event.peer_id}"
+                          if event.kind == "incoming" else "")
+                item["url"] = reverse("mail") + f"?studio={s.pk}{suffix}"
+            else:
+                item["url"] = reverse("studio", args=[s.pk]) + "?tab=polls"
     elif row.kind == "follow":
         item["url"] = (
             reverse("user_profile", args=[actor.username]) if actor else "/"

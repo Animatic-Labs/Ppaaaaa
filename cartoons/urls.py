@@ -8,9 +8,13 @@ from . import views, frame_uploads, daily_views, trump_views
 from django.conf import settings
 from django.conf.urls import include
 
-from . import studios
+from . import studios, identity
 
 urlpatterns = [
+    path("studios/<int:pk>/unblock/", identity.unblock,
+         name="studio_unblock"),
+    path("studios/switch/", identity.switch, name="studio_switch"),
+    path("studio/<slug:handle>/", identity.profile, name="studio_profile"),
     path("studios/", studios.page, name="studios"),
     path("studios/<int:pk>/", studios.page, name="studio"),
     path("mail/", mail.mailbox, name="mail"),

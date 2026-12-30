@@ -116,6 +116,32 @@ class OpenGraphTagsTests(TestCase):
             result = self.client.get(url, {"group": group})
             self.assertEqual(result.json()["items"], expected)
 
+    def test_favorite_stickers(self):
+        url = reverse("stickers")
+        params = {"group": "favorites"}
+        self.assertEqual(self.client.get(url, params).status_code, 403)
+        viewer = User.objects.create_user("viewer")
+        self.client.force_login(viewer)
+        items = [
+            Cartoon.objects.create(
+                title=str(i), author=self.author, preview=f"{i}.gif",
+            )
+            for i in range(26)
+        ]
+        for item in reversed(items[:25]):
+            item.favorited_by.create(user=viewer)
+        for item in items:
+            item.favorited_by.create(user=self.author)
+        empty = Cartoon.objects.create(title="Empty", author=self.author)
+        empty.favorited_by.create(user=viewer)
+        rows = self.client.get(url, params).json()["items"]
+        self.assertEqual(
+            [row["id"] for row in rows], [c.pk for c in items[:24]],
+        )
+        params["before"] = rows[-1]["cursor"]
+        more = self.client.get(url, params).json()["items"]
+        self.assertEqual([row["id"] for row in more], [items[24].pk])
+
     def test_cleanup_after_delete(self):
         item = self.make_preview()
         names = paths(item)

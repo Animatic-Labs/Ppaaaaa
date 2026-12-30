@@ -107,7 +107,7 @@ def new_cartoon(sender, instance, created, raw, **kwargs):
     from .models import Mute, Subscription
     from .notifications import notify as send_notice
 
-    if instance.is_draft:
+    if instance.is_draft or instance.studio_id:
         return
     if raw or not created or not instance.author_id or not instance.in_album:
         return

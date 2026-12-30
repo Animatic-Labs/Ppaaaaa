@@ -3,6 +3,7 @@ from io import BytesIO
 
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db.models import F
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -92,23 +93,32 @@ def stickers(request):
         "pk", "preview", "title", "created_at",
     )
     group = request.GET.get("group")
-    if group in ("mine", "liked"):
+    order = "-pk"
+    if group in ("mine", "liked", "favorites"):
         if not request.user.is_authenticated:
             return JsonResponse({}, status=403)
         if group == "mine":
             items = items.filter(author=request.user)
-        else:
+        elif group == "liked":
             items = items.filter(likes__user=request.user)
+        else:
+            items = items.filter(favorited_by__user=request.user).annotate(
+                favorite_id=F("favorited_by__pk"),
+            )
+            order = "-favorite_id"
         before = request.GET.get("before", "")
         if before.isdecimal() and len(before) <= 18:
-            items = items.filter(pk__lt=int(before))
+            if group == "favorites":
+                items = items.filter(favorite_id__lt=int(before))
+            else:
+                items = items.filter(pk__lt=int(before))
     else:
         ids = request.GET.get("ids", "").split(",")[:24]
         items = items.filter(pk__in=[
             int(i) for i in ids if i.isdecimal() and len(i) <= 18
         ])
     rows = []
-    for item in items.order_by("-pk")[:24]:
+    for item in items.order_by(order)[:24]:
         small = paths(item)[2]
         storage = item.preview.storage
         rows.append({
@@ -117,4 +127,6 @@ def stickers(request):
             "src": storage.url(small) if storage.exists(small)
             else item.preview.url,
         })
+        if group == "favorites":
+            rows[-1]["cursor"] = str(item.favorite_id)
     return JsonResponse({"items": rows})

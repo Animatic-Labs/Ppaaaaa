@@ -56,6 +56,7 @@ MIDDLEWARE = [
     "cartoons.admin_access.AdminGate",
     'axes.middleware.AxesMiddleware',
     'cartoons.middleware.AccountAccessLogMiddleware',
+    "cartoons.identity.StudioIdentity",
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django.middleware.locale.LocaleMiddleware',

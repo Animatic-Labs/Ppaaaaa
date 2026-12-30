@@ -432,8 +432,10 @@ def search(request):
                 Q(title__icontains=query)
                 | Q(description__icontains=query)
                 | Q(tags__icontains=query)
-                | Q(author__username__icontains=query)
-                | Q(author__preference__display_name__icontains=query)
+                | Q(studio__name__icontains=query)
+                | Q(studio=None, author__username__icontains=query)
+                | Q(studio=None,
+                    author__preference__display_name__icontains=query)
                 | Q(comments__is_deleted=False,
                     comments__text__icontains=query)
             )
@@ -783,8 +785,12 @@ def _render_cartoon(request, cartoon, feed_context=None):
         user_liked = False
 
     comment_sort = _get_comment_sort(request)
-
-    if request.user.is_authenticated:
+    public_name = (cartoon.studio.name if cartoon.studio_id
+                   else _display_name(cartoon.author))
+    if request.studio:
+        user_favorited = request.studio.favorites.filter(pk=pk).exists()
+        user_liked = False
+    elif request.user.is_authenticated:
         user_favorited = cartoon.favorited_by.filter(
             user=request.user).exists()
     else:
@@ -792,6 +798,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
 
     fc = _frames_count(cartoon)
     can_set_as_avatar = (
+        not cartoon.studio_id and not request.studio and
         request.user.is_authenticated
         and cartoon.author == request.user
         and 1 <= fc <= 10
@@ -842,7 +849,10 @@ def _render_cartoon(request, cartoon, feed_context=None):
         'cartoon': cartoon,
         'daily_theme': daily_theme,
         'daily_can_submit': daily_can_submit,
-        'page_theme': _user_theme(cartoon.author),
+        "page_theme": (
+            ("scary" if cartoon.studio.scary else "default")
+            if cartoon.studio_id else _user_theme(cartoon.author)
+        ),
         'likes_count': likes_count,
         'total_views': cartoon.views_count,
         'unique_views': unique_views,
@@ -873,7 +883,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
         ),
         **social_context(cartoon, request),
         "og_description": (
-            f"{_display_name(cartoon.author) or 'Аноним'} · "
+            f"{public_name or 'Аноним'} · "
             f"Лайков - {likes_count} · "
             f"{cartoon.description[:200] or cartoon.title}"
         ),
@@ -904,6 +914,20 @@ def _render_cartoon(request, cartoon, feed_context=None):
         context['sorted_tags'] = sorted(
             t for t in cartoon.tags if isinstance(t, str))
     context.update(medal_context(request.user, cartoon, _get_user_avatar_url))
+    if request.studio:
+        context["medal_price"] = context["medal_value"]
+        context["can_give"] = (
+            request.studio.can_spend
+            and cartoon.studio_id != request.studio.pk
+            and cartoon.author_id != request.user.pk
+            and not cartoon.medals.filter(studio=request.studio).exists()
+        )
+        context["author_action"] = None
+        if cartoon.author and request.studio.can_follow:
+            context["author_action"] = (
+                "unsubscribe" if request.studio.subscriptions.filter(
+                    pk=cartoon.author_id).exists() else "subscribe"
+            )
     if feed_context:
         context.update(feed_context)
     focus = request.GET.get("comment", "")
@@ -997,7 +1021,10 @@ def get_recommendations(request, pk):
 
     qs = Cartoon.objects.discoverable().exclude(pk=pk)
     if author_filter == "author":
-        qs = qs.filter(author=cartoon.author)
+        if cartoon.studio_id:
+            qs = qs.filter(studio=cartoon.studio)
+        else:
+            qs = qs.filter(author=cartoon.author, studio=None)
     elif author_filter == "no_anonymous":
         qs = qs.filter(author__isnull=False)
 
@@ -1092,6 +1119,8 @@ def get_continuations(request, pk):
 @require_POST
 @transaction.atomic
 def toggle_cartoon_like(request, pk):
+    if request.studio:
+        return JsonResponse({"error": "Лайки только личные"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
@@ -1200,6 +1229,10 @@ def _serialize_comment(comment, request, current_level=0,
         display_avatar_url = _get_user_avatar_url(comment.author)
         display_avatar_link_url = _avatar_link_url(comment.author)
 
+    if comment.studio_id and not comment.is_deleted:
+        display_author_url = comment.studio.profile_url
+        display_avatar_url = comment.studio.avatar_url
+        display_avatar_link_url = display_author_url
     is_cartoon_author = (
         request.user.is_authenticated
         and cartoon_author_id is not None
@@ -1224,7 +1257,7 @@ def _serialize_comment(comment, request, current_level=0,
     author_pref = (
         getattr(comment.author, 'preference', None)
         if can_block_author else None)
-    show_block_label = can_block_author and (
+    show_block_label = not comment.studio_id and can_block_author and (
         is_cartoon_author or (author_pref and author_pref.is_troll))
     is_blocked_author = show_block_label and UserBlock.objects.filter(
         blocker=request.user, blocked=comment.author).exists()
@@ -1237,8 +1270,13 @@ def _serialize_comment(comment, request, current_level=0,
     return {
         'id': comment.id,
         'author': '' if comment.is_deleted else comment.display_author(),
-        'author_badge': (not comment.is_deleted
+        'author_badge': (not comment.is_deleted and not comment.studio_id
                          and _profile_badge(comment.author)),
+        "staff_actor": (
+            comment.author.username
+            if request.user.is_staff and comment.studio_id and comment.author
+            else None
+        ),
         'author_url': display_author_url,
         'avatar_url': display_avatar_url,
         'avatar_link_url': display_avatar_link_url,
@@ -1516,8 +1554,9 @@ def _create_comment(request, cartoon=None, page=''):
             return JsonResponse({'error': 'Комментарий не найден'}, status=404)
 
     from .studios import publisher
+    from .identity import selected
     studio = publisher(
-        request.user, body.get("studio"),
+        request.user, selected(request, body),
         cartoon.author_id if cartoon else None,
         parent.author_id if parent else None, comment=True,
     )
@@ -1751,6 +1790,8 @@ def edit_comment(request, comment_pk):
 
 @require_POST
 def toggle_comment_like(request, comment_pk):
+    if request.studio:
+        return JsonResponse({"error": "Лайки только личные"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
@@ -2061,8 +2102,9 @@ def editor(request, pk=None):
                 cartoon.is_draft = draft == "1"
             if not cartoon.is_draft and (not pk or current.is_draft):
                 from .studios import publisher
+                from .identity import selected
                 cartoon.studio = publisher(
-                    request.user, request.POST.get("studio"),
+                    request.user, selected(request, request.POST),
                 )
             if pk and current.is_draft and not cartoon.is_draft:
                 cartoon.created_at = timezone.now()
@@ -2292,7 +2334,9 @@ def user_profile(request, username):
     ):
         tab = 'album'
 
-    total_cartoons = Cartoon.objects.filter(author=profile_user).count()
+    total_cartoons = Cartoon.objects.filter(
+        author=profile_user, studio=None,
+    ).count()
 
     user_note = ''
     if request.user.is_authenticated and request.user != profile_user:
@@ -2334,8 +2378,22 @@ def user_profile(request, username):
     }
 
     context.update(subscriptions.profile(request, profile_user, tab))
+    if request.studio:
+        from .studio_mail import authorized
+        context["studio_contact"] = (
+            authorized(request.studio, request.user)
+            and request.studio.seat_set.filter(
+                user=profile_user, state="member",
+            ).exists()
+        )
+        context["profile_action"] = None
+    if request.studio and request.studio.can_follow:
+        context["profile_action"] = (
+            "unsubscribe" if request.studio.subscriptions.filter(
+                pk=profile_user.pk).exists() else "subscribe"
+        )
     if tab in ("album", "all"):
-        works = Cartoon.objects.filter(author=profile_user)
+        works = Cartoon.objects.filter(author=profile_user, studio=None)
         if tab == "album":
             works = works.filter(in_album=True)
         sort = request.GET.get('sort', 'new')
@@ -2456,6 +2514,15 @@ def toggle_favorite(request, pk):
     cartoon = get_object_or_404(
         Cartoon.objects.select_for_update(), pk=pk, is_draft=False,
     )
+    if request.studio:
+        from .identity import locked
+        favorites = locked(request).favorites
+        exists = favorites.filter(pk=pk).exists()
+        if exists:
+            favorites.remove(cartoon)
+        else:
+            favorites.add(cartoon)
+        return JsonResponse({"favorited": not exists})
     fav, created = Favorite.objects.get_or_create(
         user=request.user, cartoon=cartoon)
     if not created:
@@ -2503,10 +2570,13 @@ def _latest_comments(user):
         items.append({
             "id": c.pk,
             "author": c.display_author(),
-            "badge": _profile_badge(c.author),
-            "profile": _profile_url(c.author) if c.author else None,
-            "avatar": _get_user_avatar_url(c.author, default),
-            "avatar_link": _avatar_link_url(c.author),
+            "badge": not c.studio_id and _profile_badge(c.author),
+            "profile": (c.studio.profile_url if c.studio_id else
+                        _profile_url(c.author) if c.author else None),
+            "avatar": (c.studio.avatar_url if c.studio_id else
+                       _get_user_avatar_url(c.author, default)),
+            "avatar_link": (c.studio.profile_url if c.studio_id else
+                            _avatar_link_url(c.author)),
             "date": c.created_at.strftime("%d.%m.%Y %H:%M"),
             "title": place["cartoon_title"],
             "url": f"{place['cartoon_url']}?comment={c.pk}",
@@ -2562,11 +2632,12 @@ def get_user_profile_comments(request, username):
 
     if comment_type == 'cartoon':
         base_filter = Comment.objects.exclude(cartoon__is_draft=True).filter(
-            cartoon__author=profile_user, is_deleted=False)
+            cartoon__author=profile_user, cartoon__studio=None,
+            is_deleted=False)
         related = ('author', 'author__preference', 'cartoon')
     else:
         base_filter = Comment.objects.exclude(cartoon__is_draft=True).filter(
-            author=profile_user, is_deleted=False,
+            author=profile_user, studio=None, is_deleted=False,
         ).exclude(cartoon__author_id__in=Mute.active().values("user_id"))
         related = ('author', 'author__preference', 'cartoon')
 
@@ -2607,7 +2678,10 @@ def get_user_profile_comments(request, username):
     for c in page_qs:
         user_liked = c.id in liked_ids
 
-        if comment_type == 'cartoon':
+        if c.studio_id:
+            author_url = avatar_link_url = c.studio.profile_url
+            avatar_url = c.studio.avatar_url
+        elif comment_type == "cartoon":
             author_url = _profile_url(c.author) if c.author else None
             avatar_url = _get_user_avatar_url(c.author)
             avatar_link_url = _avatar_link_url(c.author)
@@ -2615,7 +2689,7 @@ def get_user_profile_comments(request, username):
         data.append({
             'id': c.id,
             'author': c.display_author(),
-            'author_badge': _profile_badge(c.author),
+            'author_badge': not c.studio_id and _profile_badge(c.author),
             'author_url': author_url,
             'avatar_url': avatar_url,
             'avatar_link_url': avatar_link_url,
@@ -2640,7 +2714,7 @@ def set_as_avatar(request, pk):
 
     cartoon = get_object_or_404(Cartoon, pk=pk)
 
-    if cartoon.author != request.user:
+    if cartoon.studio_id or cartoon.author != request.user:
         return JsonResponse({'error': 'forbidden'}, status=403)
 
     fc = _frames_count(cartoon)
@@ -2787,7 +2861,7 @@ def get_avatar_cartoons(request):
     offset = _int_param(request, 'offset', 0)
 
     qs = Cartoon.objects.filter(
-        author=request.user).only(
+        author=request.user, studio=None).only(
         'id', 'title', 'preview', 'frame_count')
 
     eligible = [
@@ -2939,7 +3013,21 @@ def blocklist_add(request):
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
 
-    target = _resolve_user_by_identifier(_str_field(body, 'identifier'))
+    from .models import Studio, StudioSettings
+    raw = _str_field(body, "identifier").strip().rstrip("/")
+    handle = raw.split("/")[-1].lstrip("@")
+    studio = Studio.objects.filter(handle__iexact=handle).first()
+    if studio:
+        prefs = StudioSettings.objects.get_or_create(user=request.user)[0]
+        prefs.blocked.add(studio)
+        prefs.following.remove(studio)
+        studio.subscriptions.remove(request.user)
+        return JsonResponse({
+            "username": studio.handle, "display_name": studio.name,
+            "profile_url": studio.profile_url,
+            "block_url": reverse("studio_unblock", args=[studio.pk]),
+        })
+    target = _resolve_user_by_identifier(raw)
     if target is None:
         return JsonResponse(
             {'error': 'Пользователь не найден'}, status=404)
@@ -2987,6 +3075,9 @@ def account_settings(request):
         'current_display_name': pref.display_name,
         'current_description': pref.description,
         'appearance': pref,
+        "blocked_studios": getattr(
+            request.user, "studiosettings", None,
+        ),
         'blocklist': blocklist,
     }
     return render(request, 'cartoons/account_settings.html', context)
@@ -3095,6 +3186,10 @@ def update_username(request):
         messages.error(request, 'Этот C-key уже занят.')
         return redirect(redirect_url)
 
+    from .models import Studio
+    if Studio.objects.filter(handle__iexact=new_username).exists():
+        messages.error(request, "Этот C-key уже занят студией.")
+        return redirect(redirect_url)
     request.user.username = new_username
     request.user.save(update_fields=['username'])
     messages.success(request, 'C-key изменён.')

@@ -1667,3 +1667,39 @@ body.draft-page {
     border-radius: .5rem;
 }
 .draft-card .username-link { color: #fff; }
+
+.studio-line {
+    display: grid;
+    grid-template-columns: 50px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    overflow-wrap: anywhere;
+}
+.studio-line :is(img, svg) {
+    display: block;
+    width: 50px;
+    height: 50px;
+    object-fit: cover;
+}
+.studio-line img.studio-preview { object-fit: contain; }
+
+#studio-settings :is(input, select) { max-width: 100%; }
+#studio-settings :is(label, form, .card) { min-width: 0; }
+#studio-settings .card-body > form + form {
+    border-top: 1px solid var(--bs-border-color);
+    padding-top: .75rem;
+}
+#studio-settings form p:has(select, input) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    align-items: center;
+    gap: .5rem;
+}
+#studio-settings select, #studio-settings input[type=number] {
+    padding: .45rem .7rem;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .45rem;
+}
+#studio-settings article { overflow-wrap: anywhere; }

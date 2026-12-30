@@ -28,7 +28,7 @@
                     {% endif %}
                     <strong>{{ current.cartoon.title }}</strong>
                 </a>
-                <p class="small text-muted mb-2">{% if current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
+                <p class="small text-muted mb-2">{% if current.cartoon.studio_id %}<a href="{{ current.cartoon.studio.profile_url }}">{{ current.cartoon.studio.name }}</a>{% elif current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
                 {% endif %}
                 <p class="mb-1">Текущая ставка: <strong>{{ current.amount }}</strong> листиков</p>
                 <p class="mb-1">Занято до {{ current.expires_at|date:"d.m.Y H:i" }}</p>
@@ -50,6 +50,7 @@
             <h2 class="h5">{% if current %}Перекупить место{% else %}Купить место{% endif %}</h2>
             {% if user.is_authenticated %}
             <p class="mb-2">Минимальная ставка: <strong>{{ minimum }}</strong> · В кошельке: <a href="{% url 'wallet' %}">{{ balance }} листиков</a></p>
+            {% if request.studio and not request.studio.can_spend %}<p>У вас нет права тратить бюджет студии.</p>{% else %}
             <form method="post" action="{% url 'trump_place' %}{% if single %}?slot=1{% endif %}">
                 {% csrf_token %}
                 {{ form.key }}
@@ -78,7 +79,7 @@
                 </details>
                 <p class="small">Вся ставка будет списана сразу. При перекупке листики не возвращаются.</p>
                 <button class="btn btn-primary"{% if balance < minimum or minimum > maximum %} disabled{% endif %}>{% if current %}Перекупить{% else %}Купить{% endif %}</button>
-            </form>
+            </form>{% endif %}
             {% else %}
             <p>Минимальная ставка: <strong>{{ minimum }}</strong> листиков.</p>
             <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Войти, чтобы купить место</a>

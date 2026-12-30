@@ -1,5 +1,5 @@
 {# Блок комментариев + модалка ветки. Скрипт - js/comments.js + initComments() #}
-        {% include "cartoons/_studio.html" with field="comment-studio" %}
+        {% if request.studio %}<div class="small text-muted mb-1" data-studio-comments>Комментарии · {{ request.studio.name }}</div>{% endif %}
         <div class="card">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -13,7 +13,7 @@
                 <div class="mb-4">
                     {% if user.is_authenticated %}
                     <div class="d-flex gap-2">
-                        <textarea id="comment-text" class="form-control" rows="2" placeholder="Написать комментарий..." maxlength="2000"></textarea>
+                        <textarea id="comment-text" data-account="{{ request.studio.pk|default:'personal' }}" class="form-control" rows="2" placeholder="Написать комментарий..." maxlength="2000"></textarea>
                         <button id="submit-comment-btn" class="btn btn-github align-self-end">Отправить</button>
                     </div>
                     <div id="comment-error" class="text-danger small mt-1" style="display:none;"></div>

@@ -16,9 +16,9 @@
     {% endif %}
     <div class="min-w-0">
         <div class="compact-card-title" title="{{ cartoon.title }}">{% if cartoon|is_halloween_event %}<span class="hw-event-mark" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span> {% endif %}{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</div>
-        {% if cartoon.studio_id %}<small>Студия {{ cartoon.studio.name }}</small>{% endif %}{% if show_author %}
+        {% if show_author %}
         <div class="compact-card-author text-muted">
-            {% if cartoon.author %}{% decorated_name cartoon.author %}{% else %}Аноним{% endif %}
+            {% if cartoon.studio_id %}{{ cartoon.studio.name }}{% elif cartoon.author %}{% decorated_name cartoon.author %}{% else %}Аноним{% endif %}
         </div>
         {% endif %}
         <div class="compact-card-stats text-muted">
@@ -63,9 +63,11 @@
                 <span class="hw-event-badge" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span>
                 {% endif %}
                 <h5 class="card-title title-clamp" title="{{ cartoon.title }}">{% if show_pin %}<i class="bi bi-eye-slash"{% if cartoon.in_album %} hidden{% endif %} role="img" aria-label="Доступен по ссылке" title="Доступен по ссылке"></i> {% endif %}{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</h5>
-                {% if cartoon.studio_id %}<small>Студия {{ cartoon.studio.name }}</small>{% endif %}{% if show_author %}
+                {% if show_author %}
                 <p class="card-text small mb-1">
-                    {% if cartoon.author %}
+                    {% if cartoon.studio_id %}
+                    <a class="username-link" href="{{ cartoon.studio.profile_url }}">{{ cartoon.studio.name }}</a>
+                    {% elif cartoon.author %}
                     <a href="{{ cartoon.author|profile_url }}" class="username-link">{% decorated_name cartoon.author %}</a>
                     {% else %}
                     Аноним

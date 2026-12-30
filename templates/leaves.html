@@ -79,9 +79,13 @@
     {{ entry.treasury_reason }} ·
     {% if entry.cartoon_id %}<a href="{% url 'detail' entry.cartoon_id %}">{{ entry.cartoon.title }}</a>{% else %}{{ entry.reward_title }}{% endif %}
     <br>
-    {% if entry.owner %}<a href="{{ entry.owner|profile_url }}">{{ entry.owner.username }}</a>{% else %}Удалённый пользователь{% endif %}
-    {% if entry.kind == "medal" and entry.actor %}
+    {% if entry.studio_id %}<a href="{{ entry.studio.profile_url }}">{{ entry.studio.name }}</a>
+    {% elif public and entry.cartoon.studio_id and entry.kind != "medal" %}<a href="{{ entry.cartoon.studio.profile_url }}">{{ entry.cartoon.studio.name }}</a>
+    {% elif entry.owner %}<a href="{{ entry.owner|profile_url }}">{{ entry.owner.username }}</a>{% else %}Удалённый пользователь{% endif %}
+    {% if entry.kind == "medal" and entry.actor and not entry.cartoon.studio_id %}
         · Автор {% if entry.actor_user_id %}<a href="{{ entry.actor_user|profile_url }}">{{ entry.actor }}</a>{% else %}{{ entry.actor }}{% endif %}
+    {% elif entry.kind == "medal" and entry.cartoon.studio_id %}
+        · Автор <a href="{{ entry.cartoon.studio.profile_url }}">{{ entry.cartoon.studio.name }}</a>
     {% elif entry.kind == "medal" and entry.cartoon.author %}
         · Автор <a href="{{ entry.cartoon.author|profile_url }}">{{ entry.cartoon.author.username }}</a>
     {% elif entry.kind == "medal_reward" and entry.actor %}
@@ -104,7 +108,9 @@
     {{ entry.treasury_reason }}
     {% if public %}
     <br>
-    {% if entry.owner %}
+    {% if entry.cartoon.studio_id %}
+        <a href="{{ entry.cartoon.studio.profile_url }}">{{ entry.cartoon.studio.name }}</a>
+    {% elif entry.owner %}
         <a href="{{ entry.owner|profile_url }}">{% decorated_name entry.owner %}</a>
     {% else %}Удалённый пользователь{% endif %}
     {% endif %}

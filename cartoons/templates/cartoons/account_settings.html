@@ -166,6 +166,12 @@
                 <div id="blocklist-add-error" class="text-danger small mb-2" style="display:none;"></div>
 
                 <ul id="blocklist-items" class="list-group">
+                    {% for group in blocked_studios.blocked.all %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center" data-username="{{ group.handle }}">
+                        <a href="{{ group.profile_url }}">{{ group.name }}</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary blocklist-remove-btn" data-block-url="{% url 'studio_unblock' group.pk %}">Разблокировать</button>
+                    </li>
+                    {% endfor %}
                     {% for blocked_user in blocklist %}
                     <li class="list-group-item d-flex justify-content-between align-items-center" data-username="{{ blocked_user.username }}">
                         <a href="{{ blocked_user|profile_url }}">{% decorated_name blocked_user %}</a>
@@ -175,7 +181,7 @@
                         </button>
                     </li>
                     {% empty %}
-                    <li id="blocklist-empty" class="list-group-item text-muted">Список пуст.</li>
+                    {% if not blocked_studios.blocked.exists %}<li id="blocklist-empty" class="list-group-item text-muted">Список пуст.</li>{% endif %}
                     {% endfor %}
                 </ul>
             </div>
@@ -218,7 +224,8 @@
             const btn = e.target.closest('.blocklist-remove-btn');
             if (!btn) return;
             btn.disabled = true;
-            postJson(btn.dataset.blockUrl, {}).then(() => {
+            postJson(btn.dataset.blockUrl, {}).then(response => {
+                if (!response.ok) { btn.disabled = false; return; }
                 const li = btn.closest('li');
                 if (li) li.remove();
                 if (!list.querySelector('li[data-username]')) {

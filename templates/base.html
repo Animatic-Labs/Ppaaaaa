@@ -85,9 +85,22 @@
                         <li class="nav-item"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                {% decorated_name user %}
+                                {% if request.studio %}{{ request.studio.name }}{% else %}{% decorated_name user %}{% endif %}
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                                {% publishing_studios user as identities %}
+                                {% if identities %}
+                                <li><form method="post" action="{% url 'studio_switch' %}">{% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <div class="dropdown-header">Переключить аккаунт</div>
+                                    <button name="studio" value="" class="dropdown-item {% if not request.studio %}active{% endif %}">{% decorated_name user %}</button>
+                                    {% for identity in identities %}
+                                    <button name="studio" value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{{ identity.name }}</button>
+                                    {% endfor %}
+                                </form></li>
+                                {% if request.studio %}<li><a class="dropdown-item" href="{{ request.studio.profile_url }}">Страница студии</a></li>{% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                {% endif %}
                                 <li><a class="dropdown-item" href="{% url 'user_profile' username=user.username %}">Личная страница</a></li>
                                 <li><a class="dropdown-item" href="{% url 'account_settings' %}">Настройки</a></li>
                                 <li><a class="dropdown-item" href="{% url 'studios' %}">Студии</a></li>
@@ -196,7 +209,7 @@
 
     <!-- Уведомление об использовании cookie -->
     <div id="cookieBanner" class="cookie-banner{% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" or request.path|slice:":8" == "/leaves/" %} cookie-banner--inline{% endif %}" role="region" aria-label="Cookie и условия пользования"
-         data-version="{% include 'cartoons/_terms_version.html' %}">
+         data-version="{% include 'cartoons/_terms_version.html' %}-2">
         <div class="cookie-banner-inner">
             <span>Мы используем <a class="text-white" href="{% url 'privacy_policy' %}" target="_blank" rel="noopener"><u>файлы cookie</u></a>.
                 Продолжая пользоваться сайтом, вы соглашаетесь с их использованием и с

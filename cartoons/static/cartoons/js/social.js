@@ -247,12 +247,20 @@
                     pick.append(image(row, 48));
                     grid.append(pick);
                 }
-                if (rows.length === 24) grid.append(button("Дальше", () => show(group, rows.at(-1).id)));
+                if (rows.length === 24) {
+                    const last = rows.at(-1);
+                    grid.append(button("Дальше", () => show(group, last.cursor ?? last.id)));
+                }
             } catch {
                 if (revision === current) grid.textContent = "Не удалось загрузить мульты";
             }
         }
-        panel.append(button("Мои", () => show("mine")), button("Понравившиеся", () => show("liked")), grid);
+        panel.append(
+            button("Мои", () => show("mine")),
+            button("Понравившиеся", () => show("liked")),
+            button("Избранные", () => show("favorites")),
+            grid
+        );
         const open = button("Вставить мульт", () => {
             panel.hidden = !panel.hidden;
             if (!panel.hidden) show("mine");

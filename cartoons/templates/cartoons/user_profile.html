@@ -35,7 +35,10 @@
                 <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'mute' profile_user.pk %}">Управление мутом</a>
                 {% endif %}
                 {% if user.is_authenticated and user != profile_user %}
-                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?peer={{ profile_user.pk }}">Написать сообщение</a>
+                {% if studio_contact %}
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?studio={{ request.studio.pk }}&amp;member={{ profile_user.pk }}">Написать от студии</a>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?peer={{ profile_user.pk }}">{% if request.studio %}Написать лично{% else %}Написать сообщение{% endif %}</a>
                 {% endif %}
                 {% if can_block %}
                 <button id="block-user-btn"
@@ -587,7 +590,7 @@
         const avatarLink = c.avatar_link_url
             ? '<a href="' + escapeHtml(c.avatar_link_url) + '">' + avatarImg + '</a>'
             : avatarImg;
-        const likeHTML = IS_AUTHENTICATED
+        const likeHTML = IS_AUTHENTICATED && !{{ request.studio|yesno:"true,false" }}
             ? '<button class="btn btn-sm ' + likedClass + ' comment-like-btn" data-comment-id="' + c.id + '">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>'
             : '<span class="text-muted small">' + LIKE_ICON + ' ' + c.likes_count + '</span>';
         return '<div class="comment-item border-bottom py-2" data-comment-id="' + c.id + '">' +

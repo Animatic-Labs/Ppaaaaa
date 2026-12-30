@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}{{ s.name }} · Личные сообщения{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static_v 'cartoons/css/mail.css' %}">
+<script defer src="{% static_v 'cartoons/js/studio-mail.js' %}"></script>
+{% endblock %}
+{% block content %}
+<h2>Личные сообщения</h2>
+{% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
+<div id="mail">
+    <div><a href="{% url 'mail' %}">Все диалоги</a></div>
+    <aside id="dialogs" class="list-group">
+        {% if box %}
+        <div class="list-group-item fw-bold">От имени {{ s.name }}</div>
+        {% for person in contacts %}
+            <a class="list-group-item list-group-item-action {% if person == partner %}active{% endif %}" href="?studio={{ s.pk }}&amp;member={{ person.pk }}">
+                <img class="user-avatar-sm" src="{% member_avatar person %}" alt=""> {% decorated_name person %}
+            </a>
+        {% endfor %}
+        {% endif %}
+        {% include "cartoons/_studio_dialogs.html" %}
+    </aside>
+    <section class="card" id="conversation">
+        <header class="card-header">
+            <img class="user-avatar-sm" src="{{ s.avatar_url }}" alt="">
+            <a href="{{ s.profile_url }}">{{ s.name }}</a>
+            {% if room %} · Чат команды <a class="float-end" href="{% url 'studio' s.pk %}">Управление</a>
+            {% elif box %} · Почта студии {% if partner %} · {% decorated_name partner %}{% endif %}
+            {% else %} · Переписка со студией{% endif %}
+        </header>
+        <div id="letters" class="card-body" data-thread="{{ channel }}">
+            {% if page.has_next %}<a href="?{% if room %}room{% else %}studio{% endif %}={{ s.pk }}{% if box %}&amp;member={{ partner.pk }}{% endif %}&amp;page={{ page.next_page_number }}">Раньше</a>{% endif %}
+            {% for p in stream %}
+            <article data-id="{{ p.pk }}" class="letter studio-letter type-{{ p.kind }} {% if p.mine %}mine{% endif %}">
+                <div class="d-flex align-items-center gap-2 flex-wrap small mb-1">
+                    {% if p.kind == "outgoing" %}
+                    <img class="user-avatar-sm" src="{{ s.avatar_url }}" alt=""> {{ s.name }}
+                    {% else %}
+                    <img class="user-avatar-sm" src="{{ p.face }}" alt="">
+                    {% if p.author %}<a href="{{ p.author|profile_url }}">{% decorated_name p.author %}</a>{% endif %}
+                    {% endif %}
+                    <small class="text-muted">{{ p.created|date:"d.m H:i" }}</small>
+                </div>
+                {% if p.kind == "news" %}<strong>Объявление</strong>
+                {% elif p.kind == "idea" %}<strong>Идея №{{ p.pk }}</strong>
+                {% elif p.kind == "theme" %}<strong>Тема недели · до {{ p.ends|date:"d.m" }}</strong>
+                {% elif p.parent_id %}<small>К сообщению №{{ p.parent_id }}</small>{% endif %}
+                {% if p.cartoon_id %}<div><a href="{% url 'detail' p.cartoon_id %}">{{ p.text }}</a></div>
+                {% else %}<div>{{ p.text|linebreaksbr }}</div>{% endif %}
+                {% if p.kind == 'idea' %}
+                <form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+                    <button class="btn btn-outline-primary btn-sm" name="op" value="interest">Хочу участвовать</button>
+                    <details><summary>Ответить</summary><input class="form-control" name="text" maxlength="1000">
+                    <button class="btn btn-sm btn-primary" name="op" value="reply">Ответить</button></details>
+                </form>
+                {% elif p.kind == 'theme' and p.ends > now %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+                    <select class="form-select" name="cartoon" required><option value="">Мой мульт</option>{% for c in mineworks %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}</select>
+                    <button name="op" class="btn btn-sm btn-primary" value="enter">Добавить работу</button>
+                </form>
+                {% endif %}
+                {% if p.kind != 'entry' %}
+                <details class="small"><summary class="text-muted">Действия</summary>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+                    {% if room and can_hide %}<button class="btn btn-sm btn-outline-secondary" name="op" value="hide">Скрыть</button>{% endif %}
+                    <button class="btn btn-outline-danger btn-sm" name="op" value="report">Пожаловаться</button></form>
+                </details>
+                {% endif %}
+            </article>
+            {% empty %}<p class="text-muted">{% if box and not partner %}Выберите собеседника в списке.{% else %}Здесь пока нет сообщений.{% endif %}</p>{% endfor %}
+            {% if page.has_previous %}<a href="?{% if room %}room{% else %}studio{% endif %}={{ s.pk }}{% if box %}&amp;member={{ partner.pk }}{% endif %}&amp;page={{ page.previous_page_number }}">Позже</a>{% endif %}
+        </div>
+    </section>
+    {% if partner %}
+    <form method="post" id="compose">{% csrf_token %}
+        <input type="hidden" name="channel" value="{{ channel }}">
+        <div class="small mb-2">{% if box %}От имени студии {{ s.name }}{% elif room %}В чат команды как {% decorated_name user %}{% else %}От вашего имени. Сообщения доступны директору и назначенным им участникам.{% endif %}</div>
+        <textarea name="text" class="form-control" rows="2" placeholder="Сообщение" maxlength="{% if room %}1000{% else %}4000{% endif %}" required></textarea>
+        <div class="d-flex gap-2 flex-wrap mt-2">
+        {% if room %}
+            <button class="btn btn-primary" name="op" value="chat">Отправить</button>
+            <button class="btn btn-outline-success" name="op" value="idea">Предложить идею</button>
+            {% if can_news %}<button class="btn btn-outline-warning" name="op" value="news">Объявление</button>{% endif %}
+            {% if can_news or can_theme %}<button class="btn btn-outline-info" name="op" value="theme">Тема недели</button>{% endif %}
+        {% else %}
+            <button class="btn btn-primary" name="op" value="send">Отправить</button>
+        {% endif %}
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

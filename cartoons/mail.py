@@ -312,6 +312,10 @@ def poll_peer(user, peer_id, after, paused):
 @login_required
 @require_http_methods(["GET", "POST"])
 def mailbox(request):
+    from . import studio_mail
+
+    if "room" in request.GET or "studio" in request.GET:
+        return studio_mail.conversation(request)
     user = request.user
     key = request.GET.get("peer", "")
     support = key == "support"
@@ -426,6 +430,7 @@ def mailbox(request):
         "cartoons/" + template + ".html",
         {
             "dialogs": chats,
+            **(studio_mail.sidebar(user) if sidebar else {}),
             "channel": channel,
             "age": age,
             "sidebar": sidebar,
