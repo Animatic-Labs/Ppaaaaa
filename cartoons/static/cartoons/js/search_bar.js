@@ -127,14 +127,33 @@
             fetch(SEARCH_URL + '?' + buildParams(true).toString(), { signal: abortController.signal })
                 .then(async r => {
                     const data = await r.json();
-                    if (!r.ok) throw new Error(data.error || r.statusText);
+                    if (!r.ok) {
+                        const error = new Error(data.error || 'Не удалось обновить результаты');
+                        error.status = r.status;
+                        throw error;
+                    }
                     return data;
                 })
                 .then(data => {
+                    const errorBox = document.getElementById('search-error');
+                    if (errorBox) {
+                        errorBox.hidden = true;
+                        errorBox.textContent = '';
+                    }
                     document.getElementById('search-tag-cloud').innerHTML = data.tags_html;
                     document.getElementById('search-results-wrap').innerHTML = data.results_html;
                 })
-                .catch(err => { if (err.name !== 'AbortError') console.error(err); });
+                .catch(err => {
+                    if (err.name === 'AbortError') return;
+                    const errorBox = document.getElementById('search-error');
+                    if (errorBox) {
+                        errorBox.textContent = err.status === 429
+                            ? err.message
+                            : 'Не удалось обновить результаты. Попробуйте ещё раз.';
+                        errorBox.hidden = false;
+                    }
+                    console.error(err);
+                });
         }
 
         function addTagIn(tag) {
