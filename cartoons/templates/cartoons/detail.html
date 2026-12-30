@@ -270,6 +270,14 @@
         </div>
         {% endif %}
 
+        {% if not user.is_authenticated %}
+        <a class="d-block mb-3" href="{% url 'editor_create' %}">
+            <img class="img-fluid d-block mx-auto" width="350" height="350"
+                 src="{% static_v 'cartoons/images/editor-invite.webp' %}"
+                 alt="Нарисуй свой мульт! Это легко! Открыть редактор">
+        </a>
+        {% endif %}
+
         <div class="d-flex align-items-center mb-2">
             <h6 class="fw-bold mb-0">Рекомендации</h6>
         </div>

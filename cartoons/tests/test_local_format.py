@@ -228,7 +228,10 @@ class LocalFormatTests(TestCase):
                 self.assertEqual(
                     z.namelist(), ['metadata.json', 'frames/000001.png'])
                 metadata = json.loads(z.read('metadata.json'))
-                self.assertEqual(metadata['format_version'], '1.2')
+                self.assertEqual(
+                    metadata["format_version"],
+                    metadata["editor"]["version"].rsplit(".", 1)[0],
+                )
                 lock_path = settings.BASE_DIR / "components.json"
                 lock = json.loads(lock_path.read_text(encoding="utf-8"))
                 self.assertEqual(
@@ -355,7 +358,7 @@ const fs = require('node:fs');
 const codec = require(process.argv[1]);
 (async () => {
     const result = await codec.importFile(new Blob([fs.readFileSync(0)]));
-    assert.equal(result.metadata.format_version, '1.2');
+    assert.equal(result.metadata.format_version, process.argv[2]);
     assert.equal(result.metadata.title, 'Local format');
     assert.equal(result.metadata.fps, 12);
     assert.deepEqual(
@@ -368,7 +371,10 @@ const codec = require(process.argv[1]);
                 codec = finders.find(f'{component}/ppaaaaa.js')
                 self.assertTrue(codec)
                 result = subprocess.run(
-                    [node, '-e', script, str(Path(codec).resolve())],
+                    [
+                        node, "-e", script, str(Path(codec).resolve()),
+                        pinned_editor_version().rsplit(".", 1)[0],
+                    ],
                     input=archive, capture_output=True, timeout=30)
                 self.assertEqual(
                     result.returncode, 0,

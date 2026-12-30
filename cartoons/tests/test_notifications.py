@@ -79,6 +79,12 @@ class InboxTests(TestCase):
         self.client.post(reverse("mute", args=[self.owner.pk]), {
             "reason": "Спам", "duration": 1, "unit": 1,
         })
+        self.assertFalse(Mute.objects.exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.client.force_login(self.other)
+        self.client.post(reverse("mute", args=[self.owner.pk]), {
+            "reason": "Спам", "duration": 1, "unit": 1,
+        })
         rows = Notification.objects.filter(owner=self.owner).order_by("id")
         self.assertEqual([r.kind for r in rows], ["gift", "medal", "mute"])
         self.assertEqual(rows[2].until, Mute.objects.get().expires_at)

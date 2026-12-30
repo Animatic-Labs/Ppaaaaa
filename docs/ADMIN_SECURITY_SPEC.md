@@ -5,7 +5,7 @@
 [строгий режим](OPERATIONS.md#staff-access) и
 [адрес админки](OPERATIONS.md#admin-path). Используются существующие
 RateLimitEvent и RateLimitLock. Проверки хостинга и конкурирующих
-запросов на MySQL отложены. Этап 5 остаётся планом.
+запросов на MySQL отложены. Для этапа 5 добавлены локальные проверки.
 
 ## 1. Цель и границы
 
@@ -233,7 +233,11 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 
 ## 8. Этап 5. Проверки и приёмка
 
-Существующие тесты расширить в cartoons/tests/test_two_factor.py, test_security.py, test_account_settings.py, test_moderation.py, test_mute.py и browser_two_factor.py. Ниже указаны предлагаемые новые модули в cartoons/tests/. Все тесты запускать на изолированной БД с тестовой почтой и фиктивными ключами. Реальные учётные данные не использовать.
+Все тесты запускать на изолированной БД с почтой в памяти и фиктивными
+ключами. Реальные учётные данные не использовать. Матрица задаёт критерии
+приёмки. Тесты расположены в cartoons/tests/, проверки вики - в wiki/tests.py.
+Полный набор также проверяет отзыв сеанса при повышении прав в сценариях
+покупки листьев и выдачи мута.
 
 | ID | Модуль | Сценарий и ожидаемый результат |
 | --- | --- | --- |
@@ -242,8 +246,8 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 | A03 | test_admin_access.py | Проверить каждую роль на индексе, моделях, отчётах, истории, автодополнении, обрезке и сохранении аватара. Запрещённый POST не меняет БД |
 | A04 | test_admin_access.py | Вход с сайта, старая cookie, ручной trust, отсутствие фактора и смена роли во время входа не дают непроверенных прав. Обычное доверие пользователя работает |
 | A05 | test_admin_access.py | Сотрудник без фактора завершает подключение. Потеря ключа не отключает проверку. Последнего администратора нельзя случайно удалить |
-| A06 | test_login_limits.py | Проверить пороги 4/5 и 19/20, другой логин с тем же IP, другой IP, окончание блокировки, оба входа, неверный заголовок прокси и отсутствие двойного учёта |
-| A07 | test_login_limits.py | Распределённые ошибки вызывают одно предупреждение. Правильный вход с другого адреса остаётся доступен. Ошибки TOTP учитываются отдельно |
+| A06 | test_admin_access.py | Проверить пороги 4/5 и 19/20, другой логин с тем же IP, другой IP, окончание блокировки, оба входа, неверный заголовок прокси и отсутствие двойного учёта |
+| A07 | test_admin_access.py | Распределённые ошибки вызывают одно предупреждение. Правильный вход с другого адреса остаётся доступен. Ошибки TOTP учитываются отдельно |
 | A08 | test_staff_sessions.py | Управляемые часы проверяют границы 5 минут, 30 минут и 8 часов. Опросы и просмотр мультов не продлевают доступ. Основная сессия сохраняется |
 | A09 | test_staff_sessions.py | Два браузера, две вкладки, смена VPN, отзыв одного и остальных сеансов, чужой UUID, отсутствие CSRF, параллельный запрос после отзыва |
 | A10 | test_staff_sessions.py, test_two_factor.py | Проверить свежий и просроченный код, резервный код и массовые действия. При отказе нет частичных изменений. Конкурирующий расход одного кода проверить отдельно на MySQL |
@@ -267,13 +271,30 @@ python manage.py check
 python manage.py check --deploy
 python manage.py test cartoons.tests.test_two_factor cartoons.tests.test_account_settings cartoons.tests.test_moderation cartoons.tests.test_mute cartoons.tests.test_security
 python manage.py test
-python manage.py test cartoons.tests.browser_two_factor cartoons.tests.browser_admin_security
+python scripts/manage_components.py verify
+python manage.py test cartoons.tests.browser_two_factor cartoons.tests.browser_admin_security cartoons.tests.browser_pinned_security
 python manage.py cleanup_security_data --dry-run
 git diff --check
 git status --short
 ```
 
-Браузерные проверки требуют Chrome и requirements-browser.txt. Проверить
+Браузерные проверки требуют Chrome и requirements-browser.txt. Запускать
+с локальным DEBUG=True без runlocal. В browser_admin_security вторая
+вкладка проверяет выход и отправку просроченной формы создания группы.
+После reset_2fa владелец повторно подключает фактор. В browser_pinned_security
+автор рисует, публикует мульт, открывает плеер, меняет название через
+редактор и повторно открывает плеер.
+
+Отдельно на изолированной MySQL с InnoDB после сверки движка с сервером
+выполнить следующую команду. Модуль mysql_admin_security запускается
+явно и отклоняет другую СУБД. Для каждого из двух видов кодов должен
+сработать только один из двух запросов с независимых соединений.
+
+```sh
+python manage.py test cartoons.tests.mysql_admin_security cartoons.tests.test_security_notices.QueueWorkers
+```
+
+Проверить
 `python manage.py send_security_notices --limit 20` на тестовой почте
 с повторным запуском. См. [команды этапа 4](OPERATIONS.md#security-events).
 

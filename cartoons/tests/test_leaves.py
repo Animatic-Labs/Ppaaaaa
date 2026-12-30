@@ -93,6 +93,9 @@ class LeavesTests(TestCase):
             "/leaves/buy/").status_code, 403)
         self.artist.is_superuser = True
         self.artist.save()
+        self.client.get("/leaves/buy/")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.client.force_login(self.artist)
         data = dict(key=uuid.uuid4(), amount=999)
         self.assertEqual(self.client.post(
             "/leaves/buy/", data).status_code, 400)

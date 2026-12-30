@@ -87,6 +87,9 @@ class AccessTests(TestCase):
             self.admin, reverse("admin:autocomplete"),
             reverse("admin:password_change"),
             reverse("admin:auth_user_changelist"),
+            reverse("admin:auth_user_history", args=[self.user.pk]),
+            reverse("admin:cartoons_accountaccesslog_shared_ips"),
+            reverse("admin:cartoons_securityevent_changelist"),
             reverse("admin_default_avatar_crop", args=[1]),
             reverse("set_default_avatar", args=[1]),
         ]:
@@ -200,9 +203,19 @@ class AccessTests(TestCase):
 
     def test_ip_limit(self):
         ip = "192.0.2.1"
-        for i in range(20):
+        events = RateLimitEvent.objects
+        blocks = events.filter(key__startswith="login-block:")
+        for i in range(19):
             self.assertEqual(self.wrong(str(i), ip).status_code, 200)
+        self.assertFalse(blocks.exists())
+        self.assertEqual(
+            self.wrong("last", ip, "admin:login").status_code, 200
+        )
+        self.assertEqual(blocks.count(), 1)
+        attempts = events.filter(key__startswith="login-ip:")
+        self.assertEqual(attempts.count(), 20)
         self.assertEqual(self.wrong("new", ip, "admin:login").status_code, 429)
+        self.assertEqual(attempts.count(), 20)
         self.assertEqual(self.wrong("new", "192.0.2.2").status_code, 200)
         RateLimitEvent.objects.update(
             created_at=timezone.now() - timedelta(minutes=11)
@@ -210,11 +223,26 @@ class AccessTests(TestCase):
         self.assertEqual(self.wrong("new", ip).status_code, 200)
 
     def test_distributed_alert(self):
+        self.enroll()
+        self.client.logout()
+        mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
             for i in range(11):
                 self.wrong("owner", f"192.0.2.{i % 3 + 1}")
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
+        response = self.client.post(
+            reverse("admin:login"), self.creds, REMOTE_ADDR="192.0.2.50"
+        )
+        self.assertRedirects(response, self.verify)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        attempts = RateLimitEvent.objects.filter(key__startswith="login-ip:")
+        before = attempts.count()
+        self.client.post(
+            self.verify, {"code": "invalid"}, REMOTE_ADDR="192.0.2.50"
+        )
+        self.assertEqual(SecondFactor.objects.get(user=self.user).failures, 1)
+        self.assertEqual(attempts.count(), before)
 
     def test_reset_response(self):
         url = reverse("password_reset")
