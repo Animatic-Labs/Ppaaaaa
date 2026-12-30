@@ -124,9 +124,8 @@ def session_guard(get_response):
         if request.user.is_authenticated:
             factor = factor_for(request.user)
             request.has_factor = bool(factor)
-            if not factor:
-                request.session.pop("verified", None)
-            if factor and request.session.get("verified") != factor.pk:
+            expected = factor.pk if factor else None
+            if request.session.get("verified") != expected:
                 logout(request)
         return get_response(request)
 
@@ -259,6 +258,7 @@ def security(request):
             ):
                 if action == "disable":
                     factor.delete()
+                    request.session.pop("verified", None)
                     notify(user, "Двухфакторная аутентификация отключена")
                     messages.success(request, "Защита отключена")
                     return redirect("security")

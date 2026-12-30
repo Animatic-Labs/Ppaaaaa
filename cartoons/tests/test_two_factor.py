@@ -1,8 +1,10 @@
 import pyotp
 from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -99,6 +101,53 @@ class FactorTests(TestCase):
         call_command("reset_2fa", self.user.pk, username=self.user.username)
         self.assertFalse(SecondFactor.objects.exists())
 
+    def test_owner_recovery_rehearsal(self):
+        admin = reverse("admin:index")
+        verify = reverse("second_step")
+        browser = Client()
+        browser.post(reverse("admin:login"), self.creds)
+        browser.post(verify, {"code": self.codes[0]})
+        self.assertEqual(browser.get(admin).status_code, 200)
+
+        other = Client()
+        other.post(reverse("admin:login"), self.creds)
+        other.post(verify, {"code": self.codes[0]})
+        self.assertNotIn("_auth_user_id", other.session)
+        with self.assertRaises(CommandError):
+            call_command("reset_2fa", self.user.pk, username="wrong")
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
+        self.assertEqual(browser.get(admin).status_code, 200)
+        keys = [browser.session.session_key, self.client.session.session_key]
+        unrelated = Client()
+        unrelated.force_login(User.objects.create_user("other"))
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command(
+                "reset_2fa", self.user.pk, username=self.user.username
+            )
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[-1].to, [self.user.email])
+        self.assertFalse(SecondFactor.objects.exists())
+        self.assertFalse(Session.objects.filter(pk__in=keys).exists())
+        self.assertEqual(browser.get(admin).status_code, 302)
+        self.assertNotIn("_auth_user_id", browser.session)
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertEqual(unrelated.get(self.url).status_code, 200)
+
+        owner = Client()
+        owner.post(reverse("login"), self.creds)
+        setup = owner.post(self.url, dict(self.creds, action="start"))
+        otp = pyotp.TOTP(setup.context["manual"])
+        result = owner.post(self.url, {"action": "confirm", "code": otp.now()})
+        new_codes = result.context["codes"]
+        self.assertNotIn(self.codes[1], new_codes)
+        self.assertNotEqual(browser.get(admin).status_code, 200)
+        fresh = Client()
+        fresh.post(reverse("admin:login"), self.creds)
+        fresh.post(verify, {"code": self.codes[1]})
+        self.assertNotIn("_auth_user_id", fresh.session)
+        fresh.post(verify, {"code": new_codes[0]})
+        self.assertEqual(fresh.get(admin).status_code, 200)
+
     def test_disable(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(
@@ -107,6 +156,21 @@ class FactorTests(TestCase):
             )
         self.assertFalse(SecondFactor.objects.exists())
         self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_stale_verified_session_after_reset(self):
+        # A concurrent request could save a verified session after the scan.
+        SecondFactor.objects.filter(user=self.user).delete()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
+    def test_reset_requires_supported_sessions(self):
+        with self.assertRaises(CommandError):
+            call_command(
+                "reset_2fa", self.user.pk, username=self.user.username
+            )
+        self.assertTrue(SecondFactor.objects.filter(user=self.user).exists())
 
     def test_admin_delete(self):
         item = Cartoon.objects.create(author=self.user)
