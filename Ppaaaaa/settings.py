@@ -168,6 +168,7 @@ LOGOUT_REDIRECT_URL = 'index'  # опционально, после выхода
 
 # Настройки почты для разработки (письма выводятся в консоль)
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = 'noreply@mycartoon.com'
 
 SITE_URL = 'http://127.0.0.1:8000'  # для разработки

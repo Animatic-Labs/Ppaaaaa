@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from . import ratelimit
 from .models import FrameUpload, UploadedPNG
-from .utils import FRAME_PREFIX, validate_frames
+from .utils import FRAME_PREFIX, MAX_FRAME_BYTES, png_error
 
 
 def limit():
@@ -45,6 +45,14 @@ def data_url(raw):
 
 @require_POST
 def stage(request):
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except (TypeError, ValueError):
+        length = 0
+    # One request carries one PNG. Refuse an oversized multipart before
+    # Django writes it to a temporary file.
+    if length > MAX_FRAME_BYTES + 1024 * 1024:
+        return JsonResponse({"error": "Кадр слишком большой"}, status=413)
     if request.POST.get("action") == "begin":
         limited = ratelimit.hit(request, "cartoon_upload")
         if limited:
@@ -67,16 +75,20 @@ def stage(request):
     file = request.FILES.get("png")
     if not file or not 0 <= index < 5000:
         return JsonResponse({"error": "Не указан кадр"}, status=400)
-    if file.size > limit():
+    if file.size > min(limit(), MAX_FRAME_BYTES):
         return JsonResponse({"error": "Кадр слишком большой"}, status=413)
     if not query.exists():
         return JsonResponse(
             {"error": "Загрузка недоступна или истекла"}, status=404
         )
     raw = file.read()
-    error = validate_frames([data_url(raw)])
+    error = png_error(raw)
     if error:
-        return JsonResponse({"error": error}, status=400)
+        return JsonResponse(
+            {"error": "Кадр слишком большой" if "большой" in error
+             else "Повреждённый кадр"},
+            status=413 if "большой" in error else 400,
+        )
     with transaction.atomic():
         batch = query.select_for_update().first()
         if not batch:

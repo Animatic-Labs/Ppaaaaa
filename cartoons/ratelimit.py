@@ -35,6 +35,10 @@ LIMITS = {
     "otp_confirm": {"user": [(300, 5)]},
     "otp_setup": {"user": [(300, 5)]},
     "leaf_api": {"user": [(60, 6), (3600, 40)]},
+    "leaf_notice": {
+        "user": [(60, 60)],
+        "anon": [(60, 60)],
+    },
     "daily_theme": {"user": [(60, 8), (3600, 40)]},
     "wiki_edit": {"user": [(60, 10), (3600, 100)]},
     "wiki_image": {"user": [(60, 8), (86400, 50)]},
@@ -53,6 +57,53 @@ LIMITS = {
     'comment': {
         'user': [(60, 10), (3600, 120)],
         'anon': [(60, 10), (3600, 120)],
+    },
+    'search': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
+    },
+    'frame_lossless': {
+        'user': [(60, 120)],
+        'anon': [(60, 30)],
+    },
+    'like': {
+        'user': [(60, 120)],
+    },
+    'follow': {
+        'user': [(300, 30)],
+    },
+    'gift': {
+        'user': [(60, 10)],
+    },
+    'avatar': {
+        'user': [(300, 10)],
+    },
+    'daily_submit': {
+        'user': [(60, 10)],
+    },
+    'share_claim': {
+        'user': [(60, 30)],
+        'anon': [(60, 30)],
+    },
+    'thread_read': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'recommendations': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'profile_read': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'wiki_read': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
+    },
+    'treasury_read': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
     },
     'register': {
         'anon': [(3600, 5)],

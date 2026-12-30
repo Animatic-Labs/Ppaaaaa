@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from .notifications import notify
 from .models import Cartoon, LeafEntry
+from . import ratelimit
 
 
 def lock_wallet(pk):
@@ -32,6 +33,10 @@ def candidates(user):
 def gift(request):
     from .leaves import transfer
 
+    limited = ratelimit.hit(request, 'gift')
+    if limited:
+        messages.error(request, limited)
+        return redirect("wallet")
     form = request.POST
     try:
         if "confirm" not in form:
@@ -135,6 +140,9 @@ def confirm_share(request, pk):
         or (request.user.is_anonymous and marker(uid, day) in request.COOKIES)
     ):
         return HttpResponse(status=204)
+    limited = ratelimit.hit(request, 'share_claim')
+    if limited:
+        return HttpResponse(limited, status=429)
     lock_wallet(uid)
     cartoon = Cartoon.objects.filter(pk=pk).first()
     user = User.objects.select_for_update().filter(

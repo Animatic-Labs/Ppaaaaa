@@ -125,7 +125,11 @@
             if (abortController) abortController.abort();
             abortController = new AbortController();
             fetch(SEARCH_URL + '?' + buildParams(true).toString(), { signal: abortController.signal })
-                .then(r => r.json())
+                .then(async r => {
+                    const data = await r.json();
+                    if (!r.ok) throw new Error(data.error || r.statusText);
+                    return data;
+                })
                 .then(data => {
                     document.getElementById('search-tag-cloud').innerHTML = data.tags_html;
                     document.getElementById('search-results-wrap').innerHTML = data.results_html;

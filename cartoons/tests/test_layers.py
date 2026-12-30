@@ -1,8 +1,11 @@
 import json
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import RequestFactory
 
+from cartoons import layers
 from cartoons.ppaaaaa_export import write_cartoon_archive
 
 from . import test_frame_uploads as uploads
@@ -43,3 +46,22 @@ class LayerTests(uploads.TestCase):
         self.item.refresh_from_db()
         self.assertIsNone(self.item.layers)
         self.assertEqual(self.item.title, "old")
+
+    def test_layer_cell_budget(self):
+        first = uploads.url(uploads.png("red"))
+        second = uploads.url(uploads.png("blue"))
+        layer = {
+            "name": "Слой", "visible": True, "locked": False,
+            "opacity": 100, "blend": "source-over",
+        }
+        data = {
+            "stack": [layer],
+            "rows": [[first], [second]],
+        }
+        request = RequestFactory().post("/")
+        request.FILES["layers"] = SimpleUploadedFile(
+            "layers.json", json.dumps(data).encode(),
+        )
+        with patch.object(layers, "MAX_LAYER_CELLS", 1):
+            with self.assertRaisesMessage(ValueError, "Слишком много слоёв"):
+                layers.read(request, [first, second], False)

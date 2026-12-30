@@ -31,6 +31,9 @@ from .models import LeafEntry, LeafOrder
 
 PAY = "https://api.yookassa.ru/v3/payments"
 PRICE = 5000
+# The provider request may last 10 seconds. Keep the duplicate-notice
+# guard longer than that so two workers cannot call the API in parallel.
+NOTICE_LOCK_SECONDS = 30
 
 
 def balance(user):
@@ -74,6 +77,10 @@ def settle_sound(item, sound):
 
 @never_cache
 def treasury(request):
+    if request.method == "GET":
+        limited = ratelimit.hit(request, "treasury_read")
+        if limited:
+            return HttpResponse(limited, status=429)
     if request.method == "POST":
         if not request.user.is_superuser:
             return HttpResponseForbidden()
@@ -288,8 +295,11 @@ def payment_notification(request):
     ).first()
     if not order:
         return HttpResponse()
+    if ratelimit.hit(request, "leaf_notice"):
+        return HttpResponse(status=429)
     # Only the authenticated API response can change an order.
-    if not cache.add("leaf-notice-" + payment, 1, timeout=5):
+    if not cache.add("leaf-notice-" + payment, 1,
+                     timeout=NOTICE_LOCK_SECONDS):
         return HttpResponse(status=503)
     try:
         check_order(order)

@@ -188,6 +188,9 @@ class CartoonFrame(models.Model):
     )
     position = models.PositiveIntegerField()
     png = models.BinaryField()
+    # Cached lossless WebP for the public lossless=1 frame endpoint.
+    # None means not computed yet; b"" means PNG is already smaller.
+    webp = models.BinaryField(null=True, editable=False)
     legacy = models.JSONField(null=True, editable=False)
 
     class Meta:
@@ -334,6 +337,9 @@ class Comment(models.Model):
             models.Index(
                 fields=['cartoon', '-likes_count', '-created_at'],
                 name='comment_cartoon_popular_idx'),
+            models.Index(
+                fields=['-created_at', '-id'],
+                name='comment_recent_idx'),
         ]
 
     def __str__(self):

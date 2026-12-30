@@ -1,9 +1,14 @@
 """Validate the optional editable layer stack before publication."""
 import json
 
-from .ppaaaaa_export import _encode_frame, _frame_dimensions
+from .ppaaaaa_export import _frame_dimensions
+from .utils import validate_frames
 
 LIMIT = 32 * 1024 * 1024
+# A 32 MiB JSON can contain thousands of tiny compressed full-size PNGs.
+# Bound both the number of decodes and their total pixel work.
+MAX_LAYER_CELLS = 4096
+MAX_LAYER_PIXELS = 2_400_000_000
 BLENDS = (
     "source-over", "multiply", "screen", "overlay", "darken", "lighten",
     "difference", "lighter",
@@ -47,6 +52,7 @@ def read(request, frames, previous):
             or not isinstance(rows, list) or len(rows) != len(frames)):
         raise ValueError("Invalid stack")
     size = _frame_dimensions(frames[0])
+    cell_pixels = size[0] * size[1]
     checked = set()
     for row in rows:
         if not isinstance(row, list) or len(row) != len(stack):
@@ -57,6 +63,11 @@ def read(request, frames, previous):
             if not isinstance(cell, str) or _frame_dimensions(cell) != size:
                 raise ValueError("Invalid layer image")
             if cell not in checked:
-                _encode_frame(cell, size)
+                if (len(checked) >= MAX_LAYER_CELLS
+                        or (len(checked) + 1) * cell_pixels
+                        > MAX_LAYER_PIXELS):
+                    raise ValueError("Слишком много слоёв")
+                if validate_frames([cell]):
+                    raise ValueError("Invalid layer image")
                 checked.add(cell)
     return data

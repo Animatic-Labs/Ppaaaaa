@@ -78,6 +78,9 @@ def context(request):
 @never_cache
 @require_GET
 def listing(request, kind):
+    limited = ratelimit.hit(request, "wiki_read")
+    if limited:
+        return fail(limited, 429)
     user = request.user
     ctx = context(request)
     q = request.GET.get("q", "").strip()[:100]
@@ -168,6 +171,10 @@ def fail(message, status=409):
 @require_http_methods(["GET", "POST"])
 def article(request, title="", action="", number="", other=""):
     user = request.user
+    if request.method == "GET":
+        limited = ratelimit.hit(request, "wiki_read")
+        if limited:
+            return fail(limited, 429)
     new = action == "create"
     page = Page() if new else lookup(title)
     if page.deleted and not user.is_staff:

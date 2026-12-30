@@ -172,6 +172,10 @@ def review(request, pk):
 @login_required
 @require_POST
 def submit(request, pk):
+    limited = ratelimit.hit(request, "daily_submit")
+    if limited:
+        messages.error(request, limited)
+        return redirect("detail", pk=pk)
     get_object_or_404(Cartoon, pk=pk, author=request.user)
     try:
         daily.submit(request.user, pk, int(request.POST.get("theme", "")))

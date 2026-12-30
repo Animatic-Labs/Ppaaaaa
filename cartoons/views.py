@@ -39,6 +39,7 @@ from .forms import CustomUserCreationForm
 from django.contrib import messages
 from django.utils import timezone
 from django.core.paginator import Paginator
+from django.core import signing
 import os
 from django.conf import settings
 from django.http import (
@@ -70,6 +71,16 @@ logger = logging.getLogger(__name__)
 # Сохранение мульта дольше этого - предупреждение в лог: на хостинге
 # прокси обрывает долгие запросы (504), а по логу видно реальное время.
 SLOW_SAVE_SECONDS = 10
+JSON_BODY_LIMIT = 32 * 1024
+GUEST_STATE_MAX_AGE = 24 * 60 * 60
+GUEST_SEEN_LIMIT = 200
+GUEST_SEEN_COOKIE = "guest_seen"
+GUEST_FEED_COOKIE = "guest_feed"
+GUEST_SORT_COOKIE = "comment_sort"
+
+
+class JSONBodyTooLarge(Exception):
+    """Тело JSON-ручки больше разрешённого; вызывающий отвечает 413."""
 
 
 def _int_param(request, name, default, minimum=0, maximum=10 ** 6):
@@ -82,14 +93,81 @@ def _int_param(request, name, default, minimum=0, maximum=10 ** 6):
     return max(minimum, min(maximum, value))
 
 
-def _json_body(request):
-    """Тело запроса как JSON-объект (dict) или None, если это не JSON или
-    не объект (список, строка, число) - вызывающий отвечает 400."""
+def _json_body(request, limit=JSON_BODY_LIMIT):
+    """Тело JSON-ручки как объект. Читаем не больше limit байт и не
+    полагаемся на DATA_UPLOAD_MAX_MEMORY_SIZE: оно поднято до 100 МиБ
+    ради редактора, а коротким JSON-ручкам такой запас не нужен."""
     try:
-        body = json.loads(request.body)
-    except (json.JSONDecodeError, ValueError):
+        length = int(request.META.get("CONTENT_LENGTH") or 0)
+    except (TypeError, ValueError):
+        length = 0
+    if length > limit:
+        raise JSONBodyTooLarge
+    raw = request.read(limit + 1)
+    if len(raw) > limit:
+        raise JSONBodyTooLarge
+    try:
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
         return None
     return body if isinstance(body, dict) else None
+
+
+def _json_too_large():
+    return JsonResponse({"error": "Слишком большой запрос"}, status=413)
+
+
+def _signed_cookie(request, name, salt):
+    value = request.COOKIES.get(name)
+    if not value:
+        return None
+    try:
+        return signing.loads(value, salt=salt, max_age=GUEST_STATE_MAX_AGE)
+    except signing.BadSignature:
+        return None
+
+
+def _set_signed_cookie(response, name, value, salt, request):
+    response.set_cookie(
+        name, signing.dumps(value, salt=salt, compress=True),
+        max_age=GUEST_STATE_MAX_AGE, httponly=True,
+        secure=request.is_secure(), samesite="Lax", path="/",
+    )
+
+
+def _guest_seen(request):
+    if request.user.is_authenticated:
+        return []
+    value = _signed_cookie(request, GUEST_SEEN_COOKIE, "guest-seen")
+    if not isinstance(value, list):
+        return []
+    seen = [
+        pk for pk in value if type(pk) is int and pk > 0
+    ]
+    return seen[-GUEST_SEEN_LIMIT:]
+
+
+def _feed_state(request):
+    if request.user.is_authenticated:
+        state = request.session.get("feed_history", {})
+    else:
+        state = _signed_cookie(request, GUEST_FEED_COOKIE, "guest-feed")
+    return state if isinstance(state, dict) else {}
+
+
+def _finish_guest_state(request, response):
+    """Прикрепить гостевые истории к ответу без записи в django_session."""
+    if getattr(request, "_guest_seen_state", None) is not None:
+        _set_signed_cookie(
+            response, GUEST_SEEN_COOKIE, request._guest_seen_state,
+            "guest-seen", request,
+        )
+    if getattr(request, "_guest_feed_state", None) is not None:
+        _set_signed_cookie(
+            response, GUEST_FEED_COOKIE, request._guest_feed_state,
+            "guest-feed", request,
+        )
+    return response
 
 
 def _str_field(body, name):
@@ -268,7 +346,7 @@ def _unseen(request, qs):
         return qs.filter(~Exists(CartoonView.objects.filter(
             cartoon=OuterRef("pk"), user=request.user,
         )))
-    return qs.exclude(pk__in=request.session.get("guest_seen_cartoons", []))
+    return qs.exclude(pk__in=_guest_seen(request))
 
 
 def _record_view(request, cartoon):
@@ -278,9 +356,10 @@ def _record_view(request, cartoon):
     if request.user.is_authenticated:
         CartoonView.objects.get_or_create(cartoon=cartoon, user=request.user)
     else:
-        seen = request.session.get("guest_seen_cartoons", [])
+        seen = _guest_seen(request)
         if cartoon.pk not in seen:
-            request.session["guest_seen_cartoons"] = [*seen, cartoon.pk]
+            request._guest_seen_state = [*seen, cartoon.pk][
+                -GUEST_SEEN_LIMIT:]
 
 
 def _unseen_trump(request):
@@ -409,13 +488,20 @@ def search(request):
     (не миллионы записей) укладывается в доли секунды без отдельного
     полнотекстового движка."""
     query = request.GET.get('q', '').strip()[:100]
-    tags_in = [t.strip() for t in request.GET.getlist('tag')][:20]
+    tags_in = [t.strip()[:30] for t in request.GET.getlist('tag')][:20]
     tags_in = [t for t in tags_in if t]
-    tags_out = [t.strip() for t in request.GET.getlist('extag')][:20]
+    tags_out = [t.strip()[:30] for t in request.GET.getlist('extag')][:20]
     tags_out = [t for t in tags_out if t]
     included = SUPER_TAGS.keys() & request.GET.getlist("super")
     excluded = SUPER_TAGS.keys() & request.GET.getlist("exsuper")
     searching = bool(query or tags_in or tags_out or included or excluded)
+    if searching:
+        limited = ratelimit.hit(request, 'search')
+        if limited:
+            if request.GET.get('ajax') == '1':
+                return JsonResponse({'error': limited}, status=429)
+            return HttpResponse(
+                limited, status=429, content_type='text/plain; charset=utf-8')
     mode = _search_tag_mode(request)
 
     if request.user.is_authenticated and request.GET.get('mode') in (
@@ -428,6 +514,12 @@ def search(request):
     if searching:
         cartoon_list = Cartoon.objects.discoverable()
         if query:
+            # EXISTS не размножает мульт по комментариям, поэтому не нужен
+            # DISTINCT и дорогой JOIN по всей таблице комментариев.
+            comment_match = Exists(Comment.objects.filter(
+                cartoon=OuterRef("pk"), is_deleted=False,
+                text__icontains=query,
+            ))
             cartoon_list = cartoon_list.filter(
                 Q(title__icontains=query)
                 | Q(description__icontains=query)
@@ -436,8 +528,7 @@ def search(request):
                 | Q(studio=None, author__username__icontains=query)
                 | Q(studio=None,
                     author__preference__display_name__icontains=query)
-                | Q(comments__is_deleted=False,
-                    comments__text__icontains=query)
+                | Q(comment_match)
             )
         filters = [_tag_contains_q(t) for t in tags_in]
         filters.extend(SUPER_FILTERS[key] for key in included)
@@ -461,7 +552,6 @@ def search(request):
                     When(title__icontains=query, then=Value(1)),
                     default=Value(0), output_field=IntegerField()),
             )
-            .distinct()
             .order_by('-title_match', '-created_at')
         )
     else:
@@ -546,7 +636,8 @@ def _get_comment_sort(request):
             return request.user.preference.comment_sort
         except UserPreference.DoesNotExist:
             return 'popular'
-    return request.session.get('comment_sort', 'popular')
+    sort = _signed_cookie(request, GUEST_SORT_COOKIE, "comment-sort")
+    return sort if sort in ('popular', 'newest') else 'popular'
 
 
 @require_GET
@@ -593,10 +684,15 @@ def cartoon_frame(request, pk):
     # position disappeared in a shorter revision. Fetch only its own colour.
     image = CartoonFrame.objects.filter(
         cartoon_id=OuterRef("pk"), position=index,
-    ).values("png")
+    )
     cartoon = (
         allowed.only("updated_at", "frame_count")
-        .annotate(png=Subquery(image), color=F(f"frame_backgrounds__{index}"))
+        .annotate(
+            png=Subquery(image.values("png")),
+            cached_webp=Subquery(image.values("webp")),
+            frame_pk=Subquery(image.values("pk")),
+            color=F(f"frame_backgrounds__{index}"),
+        )
         .first()
     )
     if not cartoon:
@@ -613,9 +709,18 @@ def cartoon_frame(request, pk):
         raise Http404
     webp = None
     if params.get("lossless") == "1":
-        from .ppaaaaa_export import lossless_frame
+        webp = cartoon.cached_webp
+        if webp is None:
+            limited = ratelimit.hit(request, 'frame_lossless')
+            if limited:
+                return HttpResponse(limited, status=429)
+            from .ppaaaaa_export import lossless_frame
 
-        webp = lossless_frame(cartoon.png)
+            webp = lossless_frame(cartoon.png)
+            # b"" marks a checked frame for which PNG is already smaller.
+            CartoonFrame.objects.filter(
+                pk=cartoon.frame_pk, webp__isnull=True,
+            ).update(webp=webp or b"")
     response = HttpResponse(
         webp or cartoon.png,
         content_type="image/webp" if webp else "image/png",
@@ -700,10 +805,11 @@ def feed(request):
 
     # Only previously visited feed items can be opened via cartoon=.
     # Changing sort begins a new sequence, without forgetting views.
-    state = request.session.get("feed_history", {})
+    state = _feed_state(request)
     viewer = request.user.pk if request.user.is_authenticated else None
     history = (
-        state.get("ids", [])
+        [pk for pk in state.get("ids", []) if type(pk) is int and pk > 0][
+            -100:]
         if state.get("sort") == sort and state.get("viewer") == viewer
         and state.get("super") == tag
         else []
@@ -726,11 +832,17 @@ def feed(request):
         ).first()
         if cartoon and cartoon.pk not in history:
             history = [*history, cartoon.pk][-100:]
-        request.session["feed_history"] = {
-            "sort": sort, "viewer": viewer, "ids": history, "super": tag,
-        }
         if cartoon:
-            return redirect(feed_url(cartoon.pk))
+            state = {
+                "sort": sort, "viewer": viewer, "ids": history,
+                "super": tag,
+            }
+            if request.user.is_authenticated:
+                request.session["feed_history"] = state
+            else:
+                request._guest_feed_state = state
+            return _finish_guest_state(
+                request, redirect(feed_url(cartoon.pk)))
 
     context = {
         "feed_mode": True, "feed_sort": sort, "sort_labels": SORT_LABELS,
@@ -740,7 +852,8 @@ def feed(request):
     if not cartoon:
         if history:
             context["feed_previous"] = feed_url(history[-1])
-        return render(request, "cartoons/detail.html", context)
+        return _finish_guest_state(
+            request, render(request, "cartoons/detail.html", context))
 
     position = history.index(cartoon.pk)
     if position:
@@ -950,7 +1063,8 @@ def _render_cartoon(request, cartoon, feed_context=None):
             and cartoon.comments.filter(pk=int(focus)).exists()):
         context["focus_comment"] = int(focus)
     response = render(request, "cartoons/detail.html", context)
-    return remember_sender(request, response)
+    return _finish_guest_state(
+        request, remember_sender(request, response))
 
 
 @never_cache
@@ -1014,6 +1128,9 @@ def delete_own_cartoon(request, pk):
 
 @require_GET
 def get_recommendations(request, pk):
+    limited = ratelimit.hit(request, 'recommendations')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
     cartoon = get_object_or_404(Cartoon, pk=pk)
     if cartoon.is_draft:
         return JsonResponse({"html": "", "empty": True, "has_next": False})
@@ -1051,7 +1168,7 @@ def get_recommendations(request, pk):
     else:
         qs = qs.annotate(is_viewed=Case(
             When(
-                pk__in=request.session.get("guest_seen_cartoons", []),
+                pk__in=_guest_seen(request),
                 then=Value(1),
             ),
             default=Value(0), output_field=IntegerField(),
@@ -1095,6 +1212,9 @@ def get_continuations(request, pk):
     """Продолжения этого мульта - отдельный блок на странице мульта,
     между "Оригинал" и "Рекомендации", с пагинацией "Загрузить ещё"
     как у рекомендаций (see get_recommendations)."""
+    limited = ratelimit.hit(request, 'recommendations')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
     get_object_or_404(Cartoon, pk=pk)
     try:
         page = _int_param(request, 'page', 1, minimum=1)
@@ -1138,6 +1258,10 @@ def toggle_cartoon_like(request, pk):
         return JsonResponse({"error": "Лайки только личные"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
+
+    limited = ratelimit.hit(request, 'like')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
 
     cartoon = get_object_or_404(
         Cartoon.objects.select_for_update(), pk=pk, is_draft=False,
@@ -1341,6 +1465,9 @@ def _top_level_comments_response(request, base_qs, cartoon_author_id,
     """Страница верхнеуровневых комментариев из base_qs (комментарии
     одного мульта или одной страницы) - общий ответ для get_comments
     и get_page_comments."""
+    limited = ratelimit.hit(request, 'thread_read')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
     page = _int_param(request, 'page', 1, minimum=1)
     sort = request.GET.get('sort', 'popular')
     per_page = 10
@@ -1393,6 +1520,9 @@ def _top_level_comments_response(request, base_qs, cartoon_author_id,
 
 @require_GET
 def get_replies(request, comment_pk):
+    limited = ratelimit.hit(request, 'thread_read')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
     parent = get_object_or_404(
         Comment.objects.exclude(cartoon__is_draft=True)
         .select_related('cartoon'),
@@ -1450,6 +1580,9 @@ def get_replies(request, comment_pk):
 def get_thread(request, comment_pk):
     """Возвращает ветку для модалки: корневой комментарий +
     постраничные прямые ответы на большой глубине вложенности."""
+    limited = ratelimit.hit(request, 'thread_read')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
     root = get_object_or_404(
         Comment.objects.exclude(cartoon__is_draft=True)
         .select_related('cartoon'),
@@ -1529,7 +1662,17 @@ def _commenting_muted(user):
 def _create_comment(request, cartoon=None, page=''):
     """Создаёт комментарий к мульту (cartoon) или к странице (page) -
     общее для add_comment и add_page_comment."""
-    body = _json_body(request)
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {'error': 'Войдите, чтобы оставить комментарий'}, status=403)
+
+    if _commenting_muted(request.user):
+        return JsonResponse({"error": "Действует мут"}, status=403)
+
+    try:
+        body = _json_body(request)
+    except JSONBodyTooLarge:
+        return _json_too_large()
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
 
@@ -1542,13 +1685,6 @@ def _create_comment(request, cartoon=None, page=''):
             {'error': 'Комментарий слишком длинный (макс. 2000 символов)'},
             status=400
         )
-
-    if not request.user.is_authenticated:
-        return JsonResponse(
-            {'error': 'Войдите, чтобы оставить комментарий'}, status=403)
-
-    if _commenting_muted(request.user):
-        return JsonResponse({"error": "Действует мут"}, status=403)
 
     limited = ratelimit.hit(request, 'comment')
     if limited:
@@ -1789,7 +1925,10 @@ def edit_comment(request, comment_pk):
         return JsonResponse({'error': 'forbidden'}, status=403)
     if comment.is_deleted:
         return JsonResponse({'error': 'Комментарий удалён'}, status=400)
-    body = _json_body(request)
+    try:
+        body = _json_body(request)
+    except JSONBodyTooLarge:
+        return _json_too_large()
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
     text = _str_field(body, 'text')
@@ -1811,6 +1950,10 @@ def toggle_comment_like(request, comment_pk):
         return JsonResponse({"error": "Лайки только личные"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
+
+    limited = ratelimit.hit(request, 'like')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
 
     comment = get_object_or_404(
         Comment.objects.exclude(cartoon__is_draft=True), pk=comment_pk,
@@ -1836,7 +1979,10 @@ def toggle_comment_like(request, comment_pk):
 
 @require_POST
 def set_comment_sort(request):
-    body = _json_body(request)
+    try:
+        body = _json_body(request, limit=1024)
+    except JSONBodyTooLarge:
+        return _json_too_large()
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
 
@@ -1844,14 +1990,16 @@ def set_comment_sort(request):
     if sort not in ('popular', 'newest'):
         return JsonResponse({'error': 'Неверное значение'}, status=400)
 
+    response = JsonResponse({'sort': sort})
     if request.user.is_authenticated:
         pref, _ = UserPreference.objects.get_or_create(user=request.user)
         pref.comment_sort = sort
         pref.save(update_fields=['comment_sort'])
     else:
-        request.session['comment_sort'] = sort
+        _set_signed_cookie(
+            response, GUEST_SORT_COOKIE, sort, "comment-sort", request)
 
-    return JsonResponse({'sort': sort})
+    return response
 
 
 def _is_background_save(request):
@@ -1922,15 +2070,15 @@ def editor(request, pk=None):
             continuation_source = None
 
     if request.method == 'POST':
+        limited = ratelimit.hit(request, 'cartoon_save')
+        if limited:
+            return _editor_error(request, cartoon, limited, status=429)
         draft = request.POST.get("is_draft")
         if draft not in (None, "0", "1"):
             return HttpResponse(status=400)
         if draft == "1" and not request.user.is_authenticated:
             return HttpResponseForbidden()
         save_started = time.monotonic()
-        limited = ratelimit.hit(request, 'cartoon_save')
-        if limited:
-            return _editor_error(request, cartoon, limited, status=429)
         title = request.POST.get("title", "").strip()[:100]
         fps_str = request.POST.get('fps', '10')
         frames_json = request.POST.get('frames')
@@ -1974,7 +2122,7 @@ def editor(request, pk=None):
         try:
             raw_backgrounds = json.loads(
                 request.POST.get('frame_backgrounds', ''))
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             raw_backgrounds = None
 
         errors = []
@@ -1992,7 +2140,7 @@ def editor(request, pk=None):
         # Преобразуем теги из JSON и валидируем содержимое
         try:
             tags = json.loads(tags_json)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             tags = []
         tags = _clean_tags(tags)
 
@@ -2019,7 +2167,7 @@ def editor(request, pk=None):
             size = len(frames_json)
             try:
                 frames_data = json.loads(frames_json)
-            except (json.JSONDecodeError, ValueError):
+            except (ValueError, RecursionError):
                 frames_data = None
 
         if isinstance(frames_data, list) and len(frames_data) > 5000:
@@ -2343,6 +2491,9 @@ def set_album(request, pk):
 
 
 def user_profile(request, username):
+    limited = ratelimit.hit(request, 'profile_read')
+    if limited:
+        return HttpResponse(limited, status=429)
     profile_user = get_object_or_404(User, username=username)
     pref, _ = UserPreference.objects.get_or_create(user=profile_user)
     tab = request.GET.get('tab', 'album')
@@ -2505,7 +2656,10 @@ def save_user_note(request, username):
     if request.user == about_user:
         return JsonResponse({'error': 'forbidden'}, status=400)
 
-    body = _json_body(request)
+    try:
+        body = _json_body(request)
+    except JSONBodyTooLarge:
+        return _json_too_large()
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
 
@@ -2735,6 +2889,10 @@ def set_as_avatar(request, pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
+    limited = ratelimit.hit(request, 'avatar')
+    if limited:
+        return JsonResponse({'error': limited}, status=429)
+
     cartoon = get_object_or_404(Cartoon, pk=pk)
 
     if cartoon.studio_id or cartoon.author != request.user:
@@ -2749,13 +2907,18 @@ def set_as_avatar(request, pk):
     if not cartoon.preview:
         return JsonResponse({'error': 'У мульта нет превью'}, status=400)
 
-    body = _json_body(request) or {}
+    try:
+        body = _json_body(request) or {}
+    except JSONBodyTooLarge:
+        return _json_too_large()
 
     try:
         avatar_content = _build_avatar_gif(cartoon, body)
-    except Exception as e:
+    except Exception:
+        logger.exception(
+            "Не удалось собрать аватар из мульта %s", cartoon.pk)
         return JsonResponse(
-            {'error': f'Ошибка создания аватара: {e}'}, status=500)
+            {'error': 'Не удалось создать аватар'}, status=500)
 
     pref, _ = UserPreference.objects.get_or_create(user=request.user)
     if pref.avatar_gif:
@@ -2849,13 +3012,18 @@ def set_default_avatar(request, pk):
     if not cartoon.preview:
         return JsonResponse({'error': 'У мульта нет превью'}, status=400)
 
-    body = _json_body(request) or {}
+    try:
+        body = _json_body(request) or {}
+    except JSONBodyTooLarge:
+        return _json_too_large()
 
     try:
         avatar_content = _build_avatar_gif(cartoon, body)
-    except Exception as e:
+    except Exception:
+        logger.exception(
+            "Не удалось собрать аватар по умолчанию из мульта %s", cartoon.pk)
         return JsonResponse(
-            {'error': f'Ошибка создания аватара: {e}'}, status=500)
+            {'error': 'Не удалось создать аватар'}, status=500)
 
     site_settings, _ = SiteSettings.objects.get_or_create(pk=1)
     if site_settings.default_avatar_gif:
@@ -3032,7 +3200,10 @@ def toggle_block_user(request, username):
 def blocklist_add(request):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
-    body = _json_body(request)
+    try:
+        body = _json_body(request)
+    except JSONBodyTooLarge:
+        return _json_too_large()
     if body is None:
         return JsonResponse({'error': 'Неверный формат данных'}, status=400)
 

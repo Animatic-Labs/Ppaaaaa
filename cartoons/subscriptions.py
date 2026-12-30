@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 
 from .models import Mute, Subscription, UserBlock
 from .notifications import notify
+from . import ratelimit
 
 
 def lock_pair(user, target):
@@ -36,6 +37,9 @@ def blocked_ids(user, ids):
 @transaction.atomic
 def change(request, pk):
     user = request.user
+    limited = ratelimit.hit(request, 'follow')
+    if limited:
+        return HttpResponse(limited, status=429)
     target = get_object_or_404(User, pk=pk)
     if request.studio:
         from .identity import manager
