@@ -22,6 +22,17 @@ class MailBrowser(StaticLiveServerTestCase):
         movie = Cartoon.objects.create(
             author=owner, title="Funny", preview="funny.gif"
         )
+        Letter.objects.bulk_create([
+            Letter(sender=actor, recipient=owner, body=str(i), read=True)
+            for i in range(65)
+        ])
+        reader = User.objects.create_user("longhistory")
+        history = Client()
+        history.force_login(reader)
+        Letter.objects.bulk_create([
+            Letter(sender=actor, recipient=reader, body=f"Msg {i}")
+            for i in range(65)
+        ])
         notify(owner.pk, "gift", actor, message="test")
         Letter.objects.create(
             sender=actor, recipient=owner,
@@ -63,7 +74,11 @@ class MailBrowser(StaticLiveServerTestCase):
                 self.live_server_url + reverse("mail") + f"?peer={owner.pk}"
             )
             second.fill("#draft", "New")
-            second.click("#compose button[value=send]")
+            expect(page.locator("#typing")).to_have_text("печатает")
+            second.press("#draft", "Shift+Enter")
+            second.keyboard.type("line")
+            second.press("#draft", "Enter")
+            expect(page.locator("#typing")).to_be_empty()
             expect(page.locator("#letters")).to_contain_text(
                 "New", timeout=12000
             )
@@ -88,5 +103,36 @@ class MailBrowser(StaticLiveServerTestCase):
             self.assertTrue(page.evaluate(
                 "document.body.scrollWidth <= window.innerWidth"
             ))
+            second.close()
+            mobile = browser.new_page(is_mobile=True, has_touch=True)
+            mobile.context.add_cookies(page.context.cookies())
+            mobile.goto(page.url)
+            mobile.fill("#draft", "one")
+            mobile.press("#draft", "Enter")
+            mobile.keyboard.type("two")
+            body = mobile.locator("#compose textarea")
+            expect(body).to_have_value("one\ntwo")
+            mobile.close()
+            page.reload()
+            letters = page.locator("#letters article")
+            expect(letters).to_have_count(30)
+            box = page.locator("#letters")
+            box.evaluate("el => el.scrollTop = 0")
+            expect(letters).to_have_count(60)
+            self.assertGreater(box.evaluate("el => el.scrollTop"), 0)
+            page.context.add_cookies([{
+                "name": key, "value": history.cookies[key].value,
+                "url": self.live_server_url,
+            }])
+            page.goto(
+                self.live_server_url + reverse("mail") + f"?peer={actor.pk}"
+            )
+            expect(letters.first).to_contain_text("Msg 0")
+            expect(letters).to_have_count(30)
+            box.evaluate("el => el.scrollTop = el.scrollHeight")
+            expect(letters).to_have_count(60)
+            box.evaluate("el => el.scrollTop = el.scrollHeight")
+            expect(letters).to_have_count(65)
+            expect(letters.last).to_contain_text("Msg 64")
             self.assertFalse(errors)
             browser.close()

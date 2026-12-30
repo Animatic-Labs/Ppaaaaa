@@ -33,7 +33,7 @@
     #letters { height: 40dvh; }
 }
 
-#draft { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 5rem; max-height: 30dvh; overflow: auto; }
-#draft:empty::before { content: "Сообщение"; color: var(--bs-secondary-color); }
-#draft img { cursor: text; }
+#draft { min-height: 5rem; }
 #mail .user-avatar-sm { width: 32px; height: 32px; }
+
+#typing { min-height: 1.5em; }

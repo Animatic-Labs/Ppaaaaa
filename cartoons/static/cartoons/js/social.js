@@ -15,8 +15,8 @@
         document.addEventListener("visibilitychange", confirmVisit);
         confirmVisit();
     }
-    const {url, stickers} = (share || document.getElementById("mail")).dataset;
-    const origin = new URL(url).origin;
+    const {url, stickers} = (share || document.getElementById("mail") || document.getElementById("comments-list")).dataset;
+    const origin = new URL(url || location.href).origin;
     if (share) {
         const status = share.querySelector("[role=status]");
         document.getElementById("copy-link").onclick = async () => {
@@ -125,21 +125,105 @@
         return btn;
     }
 
+    function inlineEditor(input) {
+        const draft = document.createElement("div");
+        if (input.form?.id === "compose") draft.id = "draft";
+        draft.className = "form-control inline-draft";
+        input.draft = draft;
+        draft.field = input;
+        draft.dataset.placeholder = input.placeholder;
+        draft.setAttribute("contenteditable", "plaintext-only");
+        draft.setAttribute("role", "textbox");
+        draft.setAttribute("aria-multiline", "true");
+        draft.setAttribute("aria-label", input.placeholder || "Изменить комментарий");
+        input.before(draft);
+        input.hidden = true;
+
+        // Keep plain links in the form and translate selection offsets through images.
+        function plain(root) {
+            const copy = root.cloneNode(true);
+            copy.querySelectorAll("img").forEach(img => img.replaceWith(img.dataset.link));
+            copy.querySelectorAll("br").forEach(br => br.replaceWith("\n"));
+            return copy.textContent;
+        }
+        function remember() {
+            const selection = getSelection();
+            if (!selection.rangeCount) return;
+            const range = selection.getRangeAt(0);
+            if (!draft.contains(range.commonAncestorContainer)) return;
+            const before = document.createRange();
+            before.selectNodeContents(draft);
+            before.setEnd(range.startContainer, range.startOffset);
+            const start = plain(before.cloneContents()).length;
+            input.setSelectionRange(start, start + plain(range.cloneContents()).length);
+        }
+        draft.addEventListener("focus", () => document.addEventListener("selectionchange", remember));
+        draft.addEventListener("blur", () => document.removeEventListener("selectionchange", remember));
+        function position(offset) {
+            for (const node of draft.childNodes) {
+                const length = node.dataset?.link?.length ?? node.length;
+                if (offset <= length) {
+                    if (node.nodeType === Node.TEXT_NODE) return [node, offset];
+                    return [draft, Array.from(draft.childNodes).indexOf(node) + Number(offset > 0)];
+                }
+                offset -= length;
+            }
+            return [draft, draft.childNodes.length];
+        }
+        let revision = 0;
+        async function paint() {
+            const current = ++revision;
+            const temp = document.createElement("div");
+            await render(temp, input.value);
+            if (current !== revision) return;
+            for (const link of temp.querySelectorAll("a")) {
+                const img = link.firstChild;
+                img.draggable = false;
+                img.onerror = () => img.replaceWith(img.dataset.link);
+                link.replaceWith(img);
+            }
+            draft.replaceChildren(...temp.childNodes);
+            if (document.activeElement === draft) {
+                getSelection().setBaseAndExtent(...position(input.selectionStart),
+                    ...position(input.selectionEnd));
+            }
+        }
+        let timer;
+        draft.addEventListener("input", event => {
+            revision++;
+            clearTimeout(timer);
+            const value = plain(draft);
+            if (input.maxLength >= 0 && value.length > input.maxLength && !event.isComposing) {
+                paint();
+                return;
+            }
+            input.value = value;
+            remember();
+            if (!event.isComposing && /\/cartoon\//i.test(input.value)) {
+                timer = setTimeout(paint, 220);
+            }
+        });
+        input.addEventListener("input", () => {
+            clearTimeout(timer);
+            const start = input.selectionStart;
+            draft.textContent = input.value;
+            if (draft.getClientRects().length && input.value) {
+                draft.focus();
+                getSelection().collapse(...position(start));
+            }
+            paint();
+        });
+        draft.textContent = input.value;
+        input.setSelectionRange(input.value.length, input.value.length);
+        if (input.value && draft.getClientRects().length) paint();
+    }
     function editor(input, anchor = input.parentElement) {
-        const preview = document.createElement("div");
-        preview.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere";
+        inlineEditor(input);
         const panel = document.createElement("div");
         const grid = document.createElement("div");
         grid.style.cssText = "max-height:210px;overflow:auto";
         panel.hidden = true;
-        let timer, revision = 0;
-        if (anchor !== input) input.addEventListener("input", () => {
-            clearTimeout(timer);
-            preview.replaceChildren();
-            if (input.value.includes("/cartoon/")) {
-                timer = setTimeout(() => render(preview, input.value), 220);
-            }
-        });
+        let revision = 0;
         async function show(group, before = "") {
             const current = ++revision;
             grid.textContent = "Загрузка...";
@@ -157,7 +241,7 @@
                         }
                         input.setRangeText(insert, input.selectionStart, input.selectionEnd, "end");
                         input.dispatchEvent(new Event("input"));
-                        input.focus();
+                        input.draft.focus();
                         panel.hidden = true;
                     });
                     pick.append(image(row, 48));
@@ -174,7 +258,6 @@
             if (!panel.hidden) show("mine");
         });
         anchor.after(open, panel);
-        if (anchor !== input) panel.after(preview);
     }
 
     window.cartoonStickers = {render, editor, init(root) {

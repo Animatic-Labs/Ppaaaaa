@@ -41,91 +41,41 @@
     const stickers = window.cartoonStickers;
     const input = byId("compose")?.querySelector("textarea");
     if (input) {
-        const draft = document.createElement("div");
-        draft.id = "draft";
-        draft.className = "form-control";
-        draft.setAttribute("contenteditable", "plaintext-only");
-        draft.setAttribute("role", "textbox");
-        draft.setAttribute("aria-multiline", "true");
-        draft.setAttribute("aria-label", "Сообщение");
-        input.before(draft);
-        input.hidden = true;
         stickers.editor(input, input);
-
-        // Keep plain links in the form and translate selection offsets through images.
-        function plain(root) {
-            const copy = root.cloneNode(true);
-            copy.querySelectorAll("img").forEach(img => img.replaceWith(img.dataset.link));
-            copy.querySelectorAll("br").forEach(br => br.replaceWith("\n"));
-            return copy.textContent;
-        }
-        function remember() {
-            const selection = getSelection();
-            if (!selection.rangeCount) return;
-            const range = selection.getRangeAt(0);
-            if (!draft.contains(range.commonAncestorContainer)) return;
-            const before = document.createRange();
-            before.selectNodeContents(draft);
-            before.setEnd(range.startContainer, range.startOffset);
-            const start = plain(before.cloneContents()).length;
-            input.setSelectionRange(start, start + plain(range.cloneContents()).length);
-        }
-        document.addEventListener("selectionchange", remember);
-        function position(offset) {
-            for (const node of draft.childNodes) {
-                const length = node.dataset?.link?.length ?? node.length;
-                if (offset <= length) {
-                    if (node.nodeType === Node.TEXT_NODE) return [node, offset];
-                    return [draft, Array.from(draft.childNodes).indexOf(node) + Number(offset > 0)];
+        const draft = input.draft;
+        draft.addEventListener("keydown", event => {
+            if (event.key !== "Enter" || event.shiftKey || event.isComposing ||
+                matchMedia("(pointer: coarse)").matches) return;
+            event.preventDefault();
+            if (!event.repeat && (input.value.trim() || input.form.picture.files.length)) {
+                input.form.requestSubmit(input.form.querySelector("[value=send]"));
+            }
+        });
+        if (peer !== "support") {
+            let last = 0, pending, stop;
+            function signal(active) {
+                const now = Date.now();
+                clearTimeout(pending);
+                if (active && now - last < 1100) {
+                    pending = setTimeout(() => signal(true), 1100 - (now - last));
+                    return;
                 }
-                offset -= length;
+                if (!active && !last) return;
+                last = active ? now : 0;
+                fetch(page, {
+                    method: "POST", mode: "same-origin", headers: {"X-CSRFToken": token},
+                    body: new URLSearchParams({action: "typing", active: active ? "1" : "0"})
+                }).catch(() => {});
             }
-            return [draft, draft.childNodes.length];
+            draft.addEventListener("input", () => {
+                clearTimeout(stop);
+                const active = !!input.value.trim();
+                signal(active);
+                if (active) stop = setTimeout(() => signal(false), 3000);
+            });
+            draft.addEventListener("blur", () => signal(false));
+            input.form.addEventListener("submit", () => clearTimeout(pending));
         }
-        let revision = 0;
-        async function paint() {
-            const current = ++revision;
-            const temp = document.createElement("div");
-            await stickers.render(temp, input.value);
-            if (current !== revision) return;
-            for (const link of temp.querySelectorAll("a")) {
-                const img = link.firstChild;
-                img.draggable = false;
-                img.onerror = () => img.replaceWith(img.dataset.link);
-                link.replaceWith(img);
-            }
-            draft.replaceChildren(...temp.childNodes);
-            if (document.activeElement === draft) {
-                getSelection().setBaseAndExtent(...position(input.selectionStart),
-                    ...position(input.selectionEnd));
-            }
-        }
-        let timer;
-        draft.addEventListener("input", event => {
-            revision++;
-            clearTimeout(timer);
-            const value = plain(draft);
-            if (value.length > input.maxLength && !event.isComposing) {
-                paint();
-                return;
-            }
-            input.value = value;
-            remember();
-            if (!event.isComposing && /\/cartoon\//i.test(input.value)) {
-                timer = setTimeout(paint, 220);
-            }
-        });
-        input.addEventListener("input", () => {
-            clearTimeout(timer);
-            const start = input.selectionStart;
-            draft.textContent = input.value;
-            draft.focus();
-            getSelection().collapse(...position(start));
-            paint();
-        });
-        draft.textContent = input.value;
-        input.setSelectionRange(input.value.length, input.value.length);
-        if (input.value) paint();
     }
     mail.addEventListener("submit", event => {
         if (event.submitter?.value === "report" &&
@@ -136,44 +86,117 @@
 
     let busy = false;
     let seen = "0";
-    function bottom() {
-        const box = byId("letters");
-        box.scrollTop = box.scrollHeight;
+    const box = byId("letters");
+    const current = byId("conversation");
+    const typing = byId("typing");
+    let expiry, lastSidebar = 0, loading = false;
+    function nearEnd() {
+        return box.scrollHeight - box.clientHeight - box.scrollTop < 80;
     }
-    async function displayLetters() {
-        const box = byId("letters");
-        if (!past) bottom();
-        const top = box.scrollTop;
-        await Promise.all(Array.from(box.querySelectorAll(".letter-text"),
+    function renderLetters(root) {
+        return Promise.all(Array.from(root.querySelectorAll(".letter-text"),
             target => stickers.render(target, target.textContent)));
-        if (!past && box.scrollTop === top) bottom();
     }
-    displayLetters();
+    async function fragment(params) {
+        const url = new URL(page);
+        for (const [key, value] of Object.entries({partial: 1, ...params})) {
+            url.searchParams.set(key, value);
+        }
+        const response = await fetch(url, {mode: "same-origin", redirect: "error"});
+        if (!response.ok) throw Error();
+        if (response.headers.get("Content-Type")?.includes("application/json")) {
+            const state = await response.json();
+            if (state.owner !== mail.dataset.owner || state.compose !== !!typing) {
+                location.reload();
+                throw Error();
+            }
+            showTyping(state.typing);
+            return null;
+        }
+        const template = document.createElement("template");
+        template.innerHTML = await response.text();
+        const next = template.content.querySelector("#conversation");
+        if (next.dataset.owner !== mail.dataset.owner ||
+            !!next.querySelector("#typing") !== !!typing) {
+            location.reload();
+            throw Error();
+        }
+        return next;
+    }
+    function showTyping(ms) {
+        if (!typing) return;
+        clearTimeout(expiry);
+        typing.textContent = ms ? "печатает" : "";
+        if (ms) expiry = setTimeout(() => typing.textContent = "", ms);
+    }
+    async function previous() {
+        const link = byId("older");
+        if (!link || loading) return;
+        loading = true;
+        try {
+            const anchor = box.querySelector("article");
+            const next = await fragment({before: anchor.dataset.id});
+            await renderLetters(next);
+            const top = anchor.getBoundingClientRect().top;
+            link.replaceWith(...next.querySelectorAll("#older, article"));
+            box.scrollTop += anchor.getBoundingClientRect().top - top;
+        } catch {
+            link.textContent = "Повторить загрузку";
+        } finally {
+            loading = false;
+        }
+    }
+    box.addEventListener("click", event => {
+        if (event.target.id === "older") {
+            event.preventDefault();
+            previous();
+        }
+    });
+    let previousTop = 0;
+    box.addEventListener("scroll", () => {
+        if (box.scrollTop < 60 && box.scrollTop < previousTop) previous();
+        previousTop = box.scrollTop;
+        if (current.dataset.more === "1" && nearEnd()) refresh();
+    });
     async function refresh(initial = false) {
         if (document.hidden || busy) return;
         busy = true;
         try {
             if (!initial) {
-                const url = new URL(page);
-                url.searchParams.set("partial", "1");
-                const response = await fetch(url, {mode: "same-origin", redirect: "error"});
-                if (!response.ok) throw Error();
-                const template = document.createElement("template");
-                template.innerHTML = await response.text();
-                const next = template.content.querySelector("#conversation");
-                const current = byId("conversation");
-                if (next.dataset.owner !== mail.dataset.owner) return location.reload();
-                const sidebar = template.content.querySelector("#dialogs");
-                const old = byId("dialogs");
-                const scroll = old.scrollTop;
-                if (sidebar.querySelector("details")) {
-                    sidebar.querySelector("details").open = !!old.querySelector("details[open]");
+                const params = {poll: 1};
+                if (current.dataset.more === "1" && !nearEnd()) params.paused = 1;
+                if (seen !== current.dataset.latest) params.sidebar = 1;
+                if (peer && !past) params.after = current.dataset.latest;
+                if (Date.now() - lastSidebar > 5000) params.sidebar = 1;
+                const next = await fragment(params);
+                if (!next) {
+                    byId("mail-status").textContent = "";
+                    return;
                 }
-                old.replaceWith(sidebar);
-                sidebar.scrollTop = scroll;
-                if (next.dataset.latest !== current.dataset.latest) {
-                    current.replaceWith(next);
-                    displayLetters();
+                showTyping(Number(next.dataset.typing));
+                const sidebar = next.parentNode.querySelector("#dialogs");
+                if (sidebar) {
+                    lastSidebar = Date.now();
+                    const old = byId("dialogs");
+                    const scroll = old.scrollTop;
+                    if (sidebar.querySelector("details")) {
+                        sidebar.querySelector("details").open = !!old.querySelector("details[open]");
+                    }
+                    old.replaceWith(sidebar);
+                    sidebar.scrollTop = scroll;
+                }
+                if (!past && peer && next.querySelector("article") &&
+                    (current.dataset.more !== "1" || nearEnd())) {
+                    await renderLetters(next);
+                    const follow = nearEnd() && current.dataset.more !== "1" && next.dataset.more !== "1";
+                    if (!box.querySelector("article")) {
+                        box.replaceChildren();
+                        current.querySelector("header").replaceWith(next.querySelector("header"));
+                    }
+                    box.append(...next.querySelectorAll("article"));
+                    current.dataset.latest = next.dataset.latest;
+                    current.dataset.more = next.dataset.more;
+                    if (follow) box.scrollTop = box.scrollHeight;
                 }
             }
             const latest = byId("conversation").dataset.latest;
@@ -186,7 +209,7 @@
                 seen = latest;
                 document.dispatchEvent(new Event("mail-read"));
                 const link = byId("dialogs").querySelector('a[href="?peer=' + peer + '"]');
-                if (link) link.parentElement.querySelectorAll("strong,form").forEach(el => el.remove());
+                if (link && current.dataset.more !== "1") link.parentElement.querySelectorAll("strong,form").forEach(el => el.remove());
             }
             byId("mail-status").textContent = "";
         } catch {
@@ -195,7 +218,18 @@
             busy = false;
         }
     }
+    function position() {
+        const first = current.dataset.first;
+        const unread = first && box.querySelector('article[data-id="' + first + '"]');
+        if (unread) box.scrollTop += unread.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        else if (!past) box.scrollTop = box.scrollHeight;
+    }
+    position();
+    const start = box.scrollTop;
+    renderLetters(box).then(() => {
+        if (box.scrollTop === start) position();
+    });
     refresh(true);
-    setInterval(refresh, 5000);
+    setInterval(refresh, typing && !past ? 1500 : 5000);
     document.addEventListener("visibilitychange", () => refresh());
 })();

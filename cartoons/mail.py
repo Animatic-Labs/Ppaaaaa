@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO
 
 from django import forms
@@ -9,11 +10,12 @@ from django.db.models import Case, Count, F, Max, Prefetch, Q, When
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 from PIL import Image, ImageOps
 
-from .models import Cartoon, Letter, MailIgnore, Mute
+from .models import Cartoon, Letter, MailIgnore, MailTyping, Mute
 from .ratelimit import hit
 
 
@@ -255,6 +257,31 @@ def action(request, peer, support, rows, blocked):
         ]
     )
 
+    if peer:
+        MailTyping.objects.filter(sender=user, recipient=peer).delete()
+
+
+def typing(request, peer):
+    user = request.user
+    state = MailTyping.objects.filter(sender=user, recipient=peer)
+    if request.POST.get("active") != "1":
+        state.delete()
+    elif (
+        peer.is_active
+        and (peer.is_superuser or not Mute.active().filter(user=user).exists())
+        and not MailIgnore.objects.filter(owner=peer, peer=user).exists()
+    ):
+        now = timezone.now()
+        if not state.filter(until__gt=now + timedelta(seconds=2)).exists():
+            MailTyping.objects.update_or_create(
+                sender=user,
+                defaults={
+                    "recipient": peer,
+                    "until": now + timedelta(seconds=3),
+                },
+            )
+    return HttpResponse(status=204)
+
 
 @never_cache
 @login_required
@@ -281,6 +308,8 @@ def mailbox(request):
             raise Http404
         if blocked and op != "restore":
             raise Http404
+        if op == "typing" and peer:
+            return typing(request, peer)
         error = action(request, peer, support, rows, blocked)
         if not error:
             if op == "read" and "auto" in request.POST:
@@ -292,21 +321,65 @@ def mailbox(request):
             )
     items = []
     before = request.GET.get("before")
+    after = request.GET.get("after")
+    first = None
+    forward = False
+    older = newer = False
+    remaining = 0
+    partial = "partial" in request.GET and request.method == "GET"
+    delta = partial and after is not None
     if rows is not None and not blocked:
+        if delta and peer:
+            until = MailTyping.objects.filter(
+                sender=peer, recipient=user, until__gt=timezone.now()
+            ).values_list("until", flat=True).first()
+            if until:
+                remaining = max(0, int(
+                    (until - timezone.now()).total_seconds() * 1000
+                ))
         if before:
             rows = rows.filter(pk__lt=number(before))
+        elif delta:
+            rows = rows.filter(pk__gt=number(after))
+            if "paused" in request.GET:
+                rows = rows.none()
+        else:
+            first = rows.filter(recipient=user, read=False).order_by(
+                "pk"
+            ).values_list("pk", flat=True).first()
+            if first and rows.filter(pk__gte=first).order_by(
+                "pk"
+            )[30:31].exists():
+                forward = True
+                older = rows.filter(pk__lt=first).exists()
+                rows = rows.filter(pk__gte=first)
         rows = history(rows).prefetch_related(
             Prefetch(
                 "evidence",
                 queryset=history(Letter.objects.all()).order_by("id"),
             )
         )
-        items = list(rows.order_by("-id")[:51])
-    partial = "partial" in request.GET and request.method == "GET"
+        forward = delta or forward
+        items = list(rows.order_by("id" if forward else "-id")[:31])
+        if forward:
+            newer = len(items) > 30
+            items = items[:30]
+        else:
+            older = len(items) > 30
+            items = items[:30][::-1]
     from .views import _get_user_avatar_url
 
+    sidebar = not partial or (
+        not before and (not delta or items or "sidebar" in request.GET)
+    )
+    if delta and not sidebar and not items and "poll" in request.GET:
+        return JsonResponse({
+            "owner": str(user.pk),
+            "typing": remaining,
+            "compose": bool(peer and not blocked),
+        })
     fallback = _get_user_avatar_url(None)
-    chats = dialogs(user)
+    chats = dialogs(user) if sidebar else []
     for chat in chats:
         chat["avatar"] = _get_user_avatar_url(chat["person"], fallback)
     for item in items:
@@ -318,6 +391,10 @@ def mailbox(request):
         "cartoons/" + template + ".html",
         {
             "dialogs": chats,
+            "sidebar": sidebar,
+            "first": first or "",
+            "remaining": remaining,
+            "newer": newer,
             "site_url": settings.SITE_URL,
             "peer_avatar": _get_user_avatar_url(peer, fallback),
             "peer": peer,
@@ -326,8 +403,8 @@ def mailbox(request):
             "blocked": blocked,
             "error": error,
             "ignored": User.objects.filter(pk__in=ignored(user)),
-            "items": items[:50][::-1],
-            "older": len(items) > 50,
-            "latest": items[0].pk if items else 0,
+            "items": items,
+            "older": older,
+            "latest": items[-1].pk if items else 0,
         },
     )

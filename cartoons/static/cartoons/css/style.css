@@ -1612,3 +1612,18 @@ a.super-pill::before, .super-pill :is(.tag-pill-label, .search-chip-label)::befo
     30% { transform: rotate(-14deg); }
     70% { transform: rotate(12deg); }
 }
+
+.inline-draft:empty::before {
+    content: attr(data-placeholder);
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+.inline-draft {
+    min-width: 0;
+    min-height: 4rem;
+    max-height: 30dvh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.inline-draft img { cursor: text; }

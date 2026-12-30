@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from PIL import Image
 
-from cartoons.models import Cartoon, Letter, Mute
+from cartoons.models import Cartoon, Letter, MailTyping, Mute
 
 
 class MailTests(TestCase):
@@ -95,3 +95,34 @@ class MailTests(TestCase):
     def test_bad_image(self):
         self.post(self.b, picture=SimpleUploadedFile("x.png", b"<script>"))
         self.assertFalse(Letter.objects.exists())
+
+    def test_pages(self):
+        rows = [
+            Letter.objects.create(
+                sender=self.b, recipient=self.a, read=i < 35
+            )
+            for i in range(70)
+        ]
+        url = self.url(self.b)
+        page = self.client.get(url).context
+        self.assertEqual(page["first"], rows[35].pk)
+        self.assertEqual(page["items"], rows[35:65])
+        self.assertTrue(page["newer"])
+        older = self.client.get(url + f"&partial&before={rows[35].pk}")
+        self.assertEqual(older.context["items"], rows[5:35])
+        newer = self.client.get(url + f"&partial&after={rows[64].pk}")
+        self.assertEqual(newer.context["items"], rows[65:])
+        self.post(self.b, "read", through=rows[-1].pk)
+        self.assertEqual(self.client.get(url).context["items"], rows[-30:])
+
+    def test_typing_is_private(self):
+        result = self.post(self.b, "typing", active=1)
+        self.assertEqual(result.status_code, 204)
+        self.client.force_login(self.c)
+        url = self.url(self.a) + "&partial&after=0&sidebar=1"
+        self.assertEqual(self.client.get(url).context["remaining"], 0)
+        self.client.force_login(self.b)
+        self.assertGreater(self.client.get(url).context["remaining"], 0)
+        self.client.force_login(self.a)
+        self.post(self.b, body="sent")
+        self.assertFalse(MailTyping.objects.filter(sender=self.a).exists())

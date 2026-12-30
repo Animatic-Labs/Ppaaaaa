@@ -1335,7 +1335,7 @@ node --test cartoons/tests/panetix-adapter.test.cjs
 ## Личные сообщения
 
 В рабочих исходниках сделайте резервную копию БД, выполните
-`python manage.py migrate` (включая cartoons.0068_mail), затем на сервере
+`python manage.py migrate` (включая cartoons.0069_mail_typing), затем на сервере
 `python manage.py collectstatic --noinput` и перезапустите приложение.
 Проверьте поддержку WebP командой
 `python -c "from PIL import features; print(features.check('webp'))"`.
@@ -1357,8 +1357,13 @@ node --test cartoons/tests/panetix-adapter.test.cjs
 Из корня сайта запустите
 `python manage.py test cartoons.tests.test_mail cartoons.tests.test_notifications cartoons.tests.test_mute`
 и с Chrome и Playwright
-`python manage.py test cartoons.tests.browser_mail cartoons.tests.browser_notifications`.
-На двух аккаунтах проверьте появление сообщения за 5 секунд в открытой
+`python manage.py test cartoons.tests.browser_mail cartoons.tests.browser_notifications cartoons.tests.browser_social`.
+Проверьте GIF внутри комментария, ответа и правки. В ЛС проверьте Enter,
+Shift+Enter и перенос строки на телефоне. На втором аккаунте проверьте
+“печатает” над полем, исчезновение после паузы и отправки. В диалоге
+с 65 непрочитанными проверьте старт с первого, прокрутку вниз и вверх
+порциями по 30 без скачка. После прочтения откройте диалог снова и
+проверьте переход к концу. Проверьте обновление с шагом 1,5 секунды в открытой
 переписке и обновление счётчиков в шапке за 30 секунд на видимой вкладке.
 Проверьте восстановление переписки после отмены игнорирования.
 После обновления статики проверьте аватарки в списке, шапке и сообщениях.

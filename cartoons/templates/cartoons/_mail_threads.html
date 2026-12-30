@@ -1,3 +1,4 @@
+{% if sidebar %}
 <aside id="dialogs" class="list-group">
     {% for chat in dialogs %}
     <div class="list-group-item d-flex gap-2 align-items-center">
@@ -22,7 +23,8 @@
     </details>
     {% endif %}
 </aside>
-<section id="conversation" class="card" data-latest="{{ latest }}" data-owner="{{ user.pk }}">
+{% endif %}
+<section id="conversation" class="card" data-first="{{ first }}" data-typing="{{ remaining }}" data-more="{{ newer|yesno:'1,0' }}" data-latest="{{ latest }}" data-owner="{{ user.pk }}">
     <header class="card-header d-flex flex-wrap gap-2 align-items-center">
         {% if peer %}
         <a class="me-auto" href="{% url 'user_profile' peer.username %}"><img class="user-avatar-sm" src="{{ peer_avatar }}" alt=""> @{{ peer.username }}</a>
@@ -44,9 +46,9 @@
         {% if support %}Каждый администратор получит обращение в личном диалоге и сможет ответить отдельно.
         {% elif blocked %}Вы игнорируете этого пользователя.
         {% elif key %}
-        {% if older %}<a href="?peer={{ key }}&amp;before={{ items.0.pk }}">Предыдущие сообщения</a>{% endif %}
+        {% if older %}<a id="older" href="?peer={{ key }}&amp;before={{ items.0.pk }}">Предыдущие сообщения</a>{% endif %}
         {% for item in items %}
-        <article class="letter {% if item.sender_id == user.pk %}mine{% endif %}">
+        <article data-id="{{ item.pk }}" class="letter {% if item.sender_id == user.pk %}mine{% endif %}">
             {% include "cartoons/_letter.html" %}
             {% for proof in item.evidence.all %}
                 <blockquote>{% include "cartoons/_letter.html" with item=proof %}</blockquote>
@@ -56,5 +58,6 @@
         {% if request.GET.before %}<a href="?peer={{ key }}">К последним сообщениям</a>{% endif %}
         {% endif %}
     </div>
+    {% if peer and not blocked %}<small id="typing" class="px-3 text-muted" role="status"></small>{% endif %}
     <p id="mail-status" role="status" class="mb-0"></p>
 </section>

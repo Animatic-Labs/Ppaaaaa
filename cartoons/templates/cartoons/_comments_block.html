@@ -22,7 +22,7 @@
                     {% endif %}
                 </div>
 
-                <div id="comments-list"></div>
+                <div id="comments-list" data-stickers="{% url 'stickers' %}" data-url="{{ site_url }}"></div>
 
                 <div class="text-center mt-3" id="load-more-container" style="display:none;">
                     <button id="load-more-btn" class="btn btn-outline-secondary">Загрузить ещё</button>

@@ -68,7 +68,7 @@ window.initComments = function (config) {
             options.remove();
         }
         document.addEventListener("input", event => {
-            const field = event.target;
+            const field = event.target.field || event.target;
             if (!field.matches("#comment-text, .reply-textarea, .edit-textarea")) return;
             closeOptions();
             const end = field.selectionStart;
@@ -79,7 +79,7 @@ window.initComments = function (config) {
                 try {
                     const response = await fetch("/wiki/special/users?q=" + encodeURIComponent(match[1]));
                     const {users} = await response.json();
-                    if (field !== document.activeElement || field.value !== value ||
+                    if ((field.draft || field) !== document.activeElement || field.value !== value ||
                         field.selectionStart !== end || !users.length) return;
                     options.replaceChildren();
                     for (const user of users) {
@@ -94,7 +94,7 @@ window.initComments = function (config) {
                             if (field.value !== value) return closeOptions();
                             field.setRangeText(user.id + " ", end - match[1].length, end, "end");
                             closeOptions();
-                            field.focus();
+                            (field.draft || field).focus();
                             field.dispatchEvent(new Event("input", {bubbles: true}));
                         };
                         options.append(button);
@@ -431,7 +431,7 @@ window.initComments = function (config) {
             if (form) {
                 const visible = form.style.display !== 'none';
                 form.style.display = visible ? 'none' : 'block';
-                if (!visible) form.querySelector('textarea').focus();
+                if (!visible) form.querySelector('.inline-draft, textarea').focus();
             }
             return;
         }
@@ -476,7 +476,7 @@ window.initComments = function (config) {
                 }
                 if (opening) {
                     const input = editForm.querySelector(".edit-textarea");
-                    input.focus();
+                    (input.draft || input).focus();
                     input.dispatchEvent(new Event("input"));
                 }
             }
@@ -824,8 +824,8 @@ window.initComments = function (config) {
                 }
             } finally { submitCommentBtn.disabled = false; }
         });
-        commentText.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitCommentBtn.click(); }
+        (commentText.draft || commentText).addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitCommentBtn.click(); }
         });
     }
 
@@ -840,8 +840,8 @@ window.initComments = function (config) {
 
     // ── Enter в textarea ответов/редактирования ───────────────────────────
     document.addEventListener('keydown', function(e) {
-        if (e.key !== 'Enter' || e.shiftKey) return;
-        const ta = e.target;
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        const ta = e.target.field || e.target;
         if (ta.classList.contains('reply-textarea')) {
             e.preventDefault();
             ta.closest('.reply-form').querySelector('.submit-reply-btn').click();

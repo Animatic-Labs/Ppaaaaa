@@ -937,3 +937,13 @@ class MailIgnore(models.Model):
 
     class Meta:
         unique_together = [("owner", "peer")]
+
+
+class MailTyping(models.Model):
+    sender = models.OneToOneField(
+        User, on_delete=models.CASCADE, primary_key=True
+    )
+    recipient = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="+"
+    )
+    until = models.DateTimeField()
