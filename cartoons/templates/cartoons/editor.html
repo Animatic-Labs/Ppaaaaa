@@ -24,6 +24,7 @@
     <div slot="information" id="afx-information">
         {% include "cartoons/_editor_information.html" %}
         {% if user.is_authenticated %}
+        {% if not cartoon or cartoon.is_draft %}{% include "cartoons/_studio.html" with field="publish-studio" %}{% endif %}
         <label id="draft-option" class="d-flex align-items-center gap-2 mt-3">
             <input type="checkbox" id="publish-draft"{% if cartoon.is_draft %} checked{% endif %}>
             Опубликовать как черновик

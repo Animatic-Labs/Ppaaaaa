@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}{{ s.name|default:"Студии" }} - Ппааааа{% endblock %}
+{% block content %}
+{% for message in messages %}<p class="alert alert-info">{{ message }}</p>{% endfor %}
+<div class="container py-3 text-break" style="max-width:960px">
+{% if not s %}
+<h1>Студии</h1>
+<p>Публикуйте мульты вместе. Студия стоит 10 000 листиков, вступление бесплатно.
+У каждого участника свой личный аккаунт. У студии нет пароля.
+<a href="{% url 'terms' %}">Условия пользования</a></p>
+{% if prefs %}
+<div class="row g-3 mb-3">
+<div class="col-md-6"><h2 class="h5">Мои студии и приглашения</h2>
+{% for i in mine %}<p><a href="{% url 'studio' i.studio_id %}">{{ i.studio.name }}</a> {% if i.state == 'invite' %}Приглашение{% elif i.state == 'apply' %}Заявка{% endif %}</p>{% empty %}Здесь появятся ваши команды.{% endfor %}
+{% for c in credits %}<p>Подтвердите участие в <a href="{% url 'detail' c.cartoon_id %}">{{ c.cartoon.title }}</a> - {{ c.craft }}</p>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ c.pk }}">
+<button class="btn btn-primary" name="yes">Подтвердить</button>
+<input type="hidden" name="op" value="credit">
+<button class="btn btn-sm btn-primary" name="op" value="credit">Отклонить</button>
+</form>
+{% endfor %}
+</div><div class="col-md-6">
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Создать студию</summary>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>Название <input class="form-control form-control-sm" name="name" maxlength="48" value=""></label><select class="form-select" name="mode">{% for k,v in modes.items %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+<p>В первом варианте основатель защищён от смены директора. В остальных готовых вариантах его можно сменить и исключить.</p>
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Только для варианта “Свои правила”</summary>
+<label>
+<input type="checkbox" name="protect" > Защитить основателя при ручной передаче управления</label>{{ form.as_p }}</details>
+<button class="btn btn-sm btn-primary" name="op" value="create">Создать за 10 000 листиков</button>
+</form>
+</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Настройки</summary>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>
+<input type="checkbox" name="invites" {% if prefs.invites %}checked{% endif %}> Получать приглашения</label>
+<label>
+<input type="checkbox" name="alerts" {% if prefs.alerts %}checked{% endif %}> Показывать уведомления</label>
+<button class="btn btn-sm btn-primary" name="op" value="settings">Сохранить</button>
+</form>
+</details>
+
+</div></div>
+<h2 class="h5">Подписки</h2>{% for item in prefs.following.all %}<a class="me-3" href="{% url 'studio' item.pk %}">{{ item.name }}</a>{% empty %}Пока нет подписок{% endfor %}
+{% endif %}
+<form class="input-group my-3">
+<input class="form-control" name="q" value="{{ q }}" placeholder="Название, интересы или набор">
+<button class="btn btn-primary">Найти</button>
+</form>
+<div class="row g-3">{% for item in items %}<div class="col-md-4"><div class="card h-100 p-3"><a class="h5" href="{% url 'studio' item.pk %}">{{ item.name }}</a>{{ item.tags }}<small>{{ item.hiring }}</small></div></div>{% empty %}Студий пока нет.{% endfor %}</div>
+{% else %}
+<a href="{% url 'studios' %}">Все студии</a>
+<div class="card p-3 my-3">
+{% if s.avatar.preview and s.avatar.in_album and not s.avatar.is_draft %}<img width="96" class="rounded-circle" src="{{ s.avatar.preview.url }}" alt="">{% endif %}
+<h1>{{ s.name }}</h1>{% if artist %}<p><span class="badge text-bg-warning">Художник месяца</span> {{ artist.author.username }}</p>{% endif %}<p>{{ s.about }}</p><strong>{{ s.tags }}</strong>{{ s.hiring }}
+<small>Основана {{ s.created|date:"d.m.Y" }} · Основатель {{ s.founder.username }} · Директор {{ s.director.username }} · Подписчиков {{ s.followers.count }}</small>
+{% if s.protected %}Управление закреплено за основателем{% endif %}
+{% if s.muted %}Студия получила мут{% endif %}
+{% if s.closing %}Закрытие {{ s.closing }}{% if user == s.director %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="cancel">Отменить закрытие</button>
+</form>
+{% endif %}{% endif %}
+{% if prefs %}<div class="d-flex flex-wrap gap-2">
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="follow">{% if following %}Отписаться{% else %}Подписаться{% endif %}</button>
+</form>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="block">{% if blocked %}Убрать из ЧС{% else %}В чёрный список{% endif %}</button>
+</form>
+
+{% if not inside and s.rules.admission != 'closed' %}{% if seat.state == 'invite' or not seat and s.rules.admission != 'invite' %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="join">{% if s.rules.admission == 'apply' and not seat %}Подать заявку{% else %}Вступить{% endif %}</button>
+</form>
+{% endif %}{% endif %}
+</div>{% endif %}</div>
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Команда · {{ team|length }}</summary>
+{% for i in team %}<div class="border-bottom py-2">{% decorated_name i.user %} · {{ i.craft }}
+{% for k,v in roles.items %}{% if k in i.roles %}<span class="badge text-bg-secondary">{{ v }}</span> {% endif %}{% endfor %}
+{% if inside %}<details class="card p-3 mb-2" >
+<summary class="fw-bold">Управление участником</summary>
+{% if 'assign' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="username" value="{{ i.user.username }}">
+<label>Творческие роли <input class="form-control form-control-sm" name="craft" maxlength="100" value="{{ i.craft }}"></label>{% for k,v in roles.items %}<label>
+<input type="checkbox" name="roles" value="{{ k }}" {% if k in i.roles %}checked{% endif %}> {{ v }}</label>{% endfor %}<button class="btn btn-sm btn-primary" name="op" value="assign">Назначить</button>
+</form>{% endif %}
+{% if 'mute' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="username" value="{{ i.user.username }}">
+<label>
+<input type="checkbox" name="silent" {% if i.silent %}checked{% endif %}> Запретить чат и комментарии</label>
+<button class="btn btn-sm btn-primary" name="op" value="mute">Применить</button>
+</form>{% endif %}
+{% if 'remove' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="username" value="{{ i.user.username }}">
+<button class="btn btn-sm btn-primary" name="op" value="remove">Исключить</button>
+</form>{% endif %}
+{% if i.candidate %}{% if 'successor' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="username" value="{{ i.user.username }}">
+<button class="btn btn-sm btn-primary" name="op" value="successor">Назначить преемником</button>
+</form>{% endif %}
+{% endif %}</details>
+{% endif %}</div>{% endfor %}</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">История</summary>
+{% for p in history %}<p>{{ p.created|date:"d.m.Y" }} · {{ p.text }}</p>{% endfor %}</details>
+
+{% if inside %}
+<h2 class="h4 mt-4">Внутри студии</h2>
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Предложения и выборы · {{ polls|length }}</summary>
+<p>Голос можно менять до конца срока или пока не проголосуют все. Нужно участие хотя бы половины голосующих.</p>
+{% for p in polls %}<article class="border-top py-2">{{ p.author.username }} · {{ p.text }}<br>До {{ p.ends }} · {{ p.data.votes|length }} из {{ p.data.ids|length }}
+{% if p.kind == "contest" %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}"><select name="cartoon" required><option value="">Мой мульт</option>{% for c in mineworks %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}</select>
+<button class="btn btn-sm btn-primary" name="op" value="enter">Подать новый мульт</button>
+</form>
+
+{% elif user.pk in p.data.ids %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+<input type="hidden" name="op" value="vote">
+{% for k,v in p.data.options.items %}<button class="btn btn-outline-primary" name="choice" value="{{ k }}">{{ v }}</button>{% empty %}<button class="btn btn-success" name="choice" value="yes">За</button> {{ p.counts.yes|default:0 }} <button class="btn btn-danger" name="choice" value="no">Против</button> {{ p.counts.no|default:0 }}{% endfor %}
+</form>{% endif %}</article>{% empty %}Нет открытых голосований{% endfor %}</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Чат, объявления и доска идей</summary>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<textarea name="text" class="form-control" maxlength="1000" required></textarea>
+<button class="btn btn-sm btn-primary" name="op" value="idea">Предложить идею</button>
+<button class="btn btn-sm btn-primary" name="op" value="news">Объявление</button>
+<button class="btn btn-sm btn-primary" name="op" value="theme">Тема недели</button>
+<button class="btn btn-sm btn-primary" name="op" value="chat">Отправить в чат</button>
+</form>
+{% for p in themes %}<strong>{{ p.text }} · до {{ p.ends }}</strong>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}"><select name="cartoon" required><option value="">Мой мульт</option>{% for c in mineworks %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}</select>
+<button class="btn btn-sm btn-primary" name="op" value="enter">Добавить работу</button>
+</form>
+{% endfor %}
+{% for p in stream %}<article class="border-top py-2"><small>{{ p.created }} · {{ p.author.username }} {% if p.parent_id %}к №{{ p.parent_id }}{% endif %} · №{{ p.pk }}</small>
+{% if p.kind == "news" %}<strong>Объявление</strong>{% elif p.kind == "idea" %}<strong>Идея</strong>{% elif p.kind == "theme" %}<strong>Тема</strong>{% endif %}
+{% if p.cartoon_id %}<a href="{% url 'detail' p.cartoon_id %}">{{ p.text }}</a>{% else %}<div>{{ p.text|linebreaksbr }}</div>{% endif %}
+{% if p.kind == "idea" %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+<button class="btn btn-sm btn-primary" name="op" value="interest">Хочу участвовать</button>
+</form>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">
+<label>Ответ <input class="form-control form-control-sm" name="text" maxlength="1000" value=""></label>
+<button class="btn btn-sm btn-primary" name="op" value="reply">Ответить</button>
+</form>
+{% endif %}
+{% if p.kind == "chat" or p.kind == "idea" or p.kind == "reply" or p.kind == "news" %}<details>
+<summary>Действия</summary>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ p.pk }}">{% if 'hide' in allowed %}<button class="btn btn-sm btn-primary" name="op" value="hide">Скрыть</button>{% endif %}<button class="btn btn-sm btn-primary" name="op" value="report">Пожаловаться</button>
+</form>
+</details>{% endif %}</article>{% endfor %}</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Участники и соавторы</summary>
+{% if 'invite' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>Логин <input class="form-control form-control-sm" name="username" maxlength="150" value=""></label>
+<button class="btn btn-sm btn-primary" name="op" value="invite">Пригласить</button>
+</form>{% endif %}
+{% for i in applications %}{% if 'accept' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="username" value="{{ i.user.username }}">
+<button class="btn btn-sm btn-primary" name="op" value="accept">Принять {{ i.user.username }}</button>
+</form>{% endif %}
+{% endfor %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<select name="cartoon" required><option value="">Мой мульт</option>{% for c in mineworks %}<option value="{{ c.pk }}">{{ c.title }}</option>{% endfor %}</select>
+<label>Логин <input class="form-control form-control-sm" name="username" maxlength="150" value=""></label>
+<label>Вклад в мульт <input class="form-control form-control-sm" name="craft" maxlength="100" value=""></label>
+<button class="btn btn-sm btn-primary" name="op" value="author">Запросить подтверждение</button>
+</form>
+</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Оформление</summary>
+{% if 'style' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>Название <input class="form-control form-control-sm" name="name" maxlength="48" value="{{ s.name }}"></label>
+<label>Описание <input class="form-control form-control-sm" name="about" maxlength="500" value="{{ s.about }}"></label>
+<label>До трёх интересов через запятую <input class="form-control form-control-sm" name="tags" maxlength="100" value="{{ s.tags }}"></label>
+<label>Кого ищем <input class="form-control form-control-sm" name="hiring" maxlength="100" value="{{ s.hiring }}"></label>
+<label>№ мульта для аватарки <input class="form-control form-control-sm" name="avatar" maxlength="12" value="{{ s.avatar_id|default:'' }}"></label>
+<label>
+<input type="checkbox" name="scary" {% if s.scary %}checked{% endif %}> Страшная тема</label>
+<button class="btn btn-sm btn-primary" name="op" value="style">Обновить</button>
+</form>{% endif %}
+</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Бюджет · {{ s.balance }} листиков</summary>
+<p>Лимит за 7 дней - {{ s.rules.limit }} (-1 без ограничений). Взносы без возврата.</p>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>Листики <input class="form-control form-control-sm" name="amount" maxlength="7" value=""></label>
+<input type="hidden" name="token" value="{{ token }}">
+<button class="btn btn-sm btn-primary" name="op" value="donate">Внести из личного баланса</button>
+</form>
+{% if 'medal' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>№ мульта <input class="form-control form-control-sm" name="id" maxlength="12" value=""></label>
+<button class="btn btn-sm btn-primary" name="op" value="medal">Выдать медаль за 1000 без обмена</button>
+</form>{% endif %}
+{% if 'promote' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>№ мульта <input class="form-control form-control-sm" name="id" maxlength="12" value=""></label>
+<label>Листики <input class="form-control form-control-sm" name="amount" maxlength="7" value=""></label>
+<label>
+<input type="checkbox" name="single" > Один кадр</label>
+<button class="btn btn-sm btn-primary" name="op" value="promote">Козырное место</button>
+</form>{% endif %}
+{% for l in ledger %}<p>{{ l.created }} · {{ l.actor_user.username }} · {{ l.reason }} · {{ l.amount }}</p>{% endfor %}</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Правила и журнал</summary>
+<p>При открытом наборе голосуют со стажем от 7 дней. В голосованиях участвуют активные за 30 дней. Смена правил или директора отменяет старые предложения.</p>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>
+<input type="checkbox" name="voting" {% if seat.voting %}checked{% endif %}> Голосую</label>
+<label>
+<input type="checkbox" name="candidate" {% if seat.candidate %}checked{% endif %}> Готов стать директором</label>
+<button class="btn btn-sm btn-primary" name="op" value="preferences">Сохранить участие</button>
+</form>
+{% if 'rules' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<div class="w-100">{{ form.as_p }}</div>
+<button class="btn btn-sm btn-primary" name="op" value="rules">Изменить правила</button>
+</form>{% endif %}
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}{% if user == s.director %}<button class="btn btn-sm btn-primary" name="op" value="artist">Выбрать художника месяца</button>{% endif %}
+</form>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="emergency">Выборы после 60 дней отсутствия директора</button>
+</form>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="elect">Начать выборы директора</button>
+</form>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="resign">Сложить полномочия</button>
+</form>
+{% if s.protected and user == s.founder %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<label>
+<input name="confirm" type="checkbox" value="yes" required> Я понимаю, что меня смогут исключить и защиту не вернуть</label>
+<button class="btn btn-sm btn-primary" name="op" value="release">Отказаться от защиты</button>
+</form>
+{% endif %}{% if 'close' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<button class="btn btn-sm btn-primary" name="op" value="close">Закрыть студию через 7 дней</button>
+</form>{% endif %}
+{% for p in log %}<p>{{ p.created }} · {{ p.author.username }} · {{ p.text }}</p>{% endfor %}</details>
+
+<details class="card p-3 mb-2" >
+<summary class="fw-bold">Архив</summary>
+{% for c in archive %}{% if 'restore' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ c.pk }}">
+<button class="btn btn-sm btn-primary" name="op" value="restore">Вернуть в альбом · {{ c.title }}</button>
+</form>{% endif %}
+{% endfor %}</details>
+
+{% endif %}
+{% if seat %}<details class="card p-3 mb-2" >
+<summary class="fw-bold">Выход</summary>
+<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<p>При выходе директора управление перейдёт другому участнику. Пустая студия закроется через неделю.</p>
+<button class="btn btn-sm btn-primary" name="op" value="leave">Покинуть студию или отменить заявку</button>
+</form>
+</details>
+{% endif %}
+<h2 class="h4 mt-4">Мульты</h2>
+{% if pin %}Закреплено · <a href="{% url 'detail' pin.cartoon_id %}">{{ pin.cartoon.title }}</a>{% endif %}
+<div class="row g-3">{% for c in works %}<div class="col-sm-6 col-lg-4"><a class="card p-2" href="{% url 'detail' c.pk %}">{% if c.preview %}<img class="img-fluid" src="{{ c.preview.url }}" alt="">{% endif %}№{{ c.pk }} · {{ c.title }}</a>
+{% if inside %}{% if 'archive' in allowed %}<form method="post" class="d-flex flex-wrap gap-2 my-2 align-items-center">{% csrf_token %}<input type="hidden" name="id" value="{{ c.pk }}">
+<button class="btn btn-sm btn-primary" name="op" value="pin">Закрепить</button>
+<button class="btn btn-sm btn-primary" name="op" value="archive">В архив</button>
+</form>{% endif %}
+{% endif %}</div>{% empty %}<p>Выберите студию при публикации первого мульта.</p>{% endfor %}</div>
+{% endif %}</div>
+{% endblock %}

@@ -103,7 +103,7 @@ def treasury(request):
         return redirect("treasury")
     entries = LeafEntry.objects
     issued = entries.filter(kind="issue").aggregate(n=Sum("amount"))["n"] or 0
-    held = entries.filter(owner__isnull=False).aggregate(
+    held = entries.exclude(owner=None, studio=None).aggregate(
         n=Sum("amount"))["n"] or 0
     entries = entries.exclude(
         kind__in=["gift_in", "gift_out"],

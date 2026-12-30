@@ -8,7 +8,11 @@ from . import views, frame_uploads, daily_views, trump_views
 from django.conf import settings
 from django.conf.urls import include
 
+from . import studios
+
 urlpatterns = [
+    path("studios/", studios.page, name="studios"),
+    path("studios/<int:pk>/", studios.page, name="studio"),
     path("mail/", mail.mailbox, name="mail"),
     path("mail/find/", mail.find, name="mail_find"),
     path("mail/image/<str:pk>/", mail.picture, name="mail_picture"),

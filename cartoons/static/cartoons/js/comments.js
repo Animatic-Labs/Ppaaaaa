@@ -575,7 +575,7 @@ window.initComments = function (config) {
         errorEl.style.display = 'none';
         submitBtn.disabled = true;
         try {
-            const resp = await postJson(ADD_COMMENT_URL, {text: text, parent_id: parseInt(commentId)});
+            const resp = await postJson(ADD_COMMENT_URL, {studio: document.getElementById("comment-studio")?.value, text: text, parent_id: parseInt(commentId)});
             const d    = await resp.json();
             if (!resp.ok) { errorEl.textContent = d.error || 'Ошибка'; errorEl.style.display = 'block'; }
             else {
@@ -813,7 +813,7 @@ window.initComments = function (config) {
             commentError.style.display = 'none';
             submitCommentBtn.disabled = true;
             try {
-                const resp = await postJson(ADD_COMMENT_URL, {text: text});
+                const resp = await postJson(ADD_COMMENT_URL, {studio: document.getElementById("comment-studio")?.value, text: text});
                 const d    = await resp.json();
                 if (!resp.ok) { commentError.textContent = d.error || 'Ошибка'; commentError.style.display = 'block'; }
                 else {

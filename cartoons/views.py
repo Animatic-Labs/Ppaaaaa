@@ -1515,7 +1515,14 @@ def _create_comment(request, cartoon=None, page=''):
         except (Comment.DoesNotExist, TypeError, ValueError, OverflowError):
             return JsonResponse({'error': 'Комментарий не найден'}, status=404)
 
+    from .studios import publisher
+    studio = publisher(
+        request.user, body.get("studio"),
+        cartoon.author_id if cartoon else None,
+        parent.author_id if parent else None, comment=True,
+    )
     comment = Comment.objects.create(
+        studio=studio,
         cartoon=cartoon,
         page=page,
         author=request.user,
@@ -2052,6 +2059,11 @@ def editor(request, pk=None):
                     return HttpResponseForbidden()
             if draft is not None:
                 cartoon.is_draft = draft == "1"
+            if not cartoon.is_draft and (not pk or current.is_draft):
+                from .studios import publisher
+                cartoon.studio = publisher(
+                    request.user, request.POST.get("studio"),
+                )
             if pk and current.is_draft and not cartoon.is_draft:
                 cartoon.created_at = timezone.now()
             sound_entry = None
@@ -2070,6 +2082,9 @@ def editor(request, pk=None):
             if soundtrack is not None:
                 cartoon.sound = soundtrack[0]
             cartoon.save()
+            if cartoon.studio_id and (not pk or current.is_draft):
+                from .studios import published
+                published(cartoon)
             if sound_entry:
                 sound_entry.cartoon = cartoon
                 sound_entry.save(update_fields=["cartoon"])
@@ -2398,6 +2413,9 @@ def user_profile(request, username):
         paginator = Paginator(fav_list.select_related('daily_entry'), 12)
         context['cartoons'] = paginator.get_page(request.GET.get('page'))
 
+    context["shared"] = Cartoon.objects.discoverable().filter(
+        credit__user=profile_user, credit__confirmed=True,
+    )
     return render(request, 'cartoons/user_profile.html', context)
 
 

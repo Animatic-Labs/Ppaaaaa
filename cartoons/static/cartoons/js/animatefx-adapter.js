@@ -142,6 +142,8 @@
             data.set("batch",batch);
             data.set("frame_plan",JSON.stringify(frames));
             data.set("revision",revision);
+            const studio = document.getElementById("publish-studio");
+            if (studio && studio.value) data.set("studio", studio.value);
             const draft = document.getElementById("publish-draft");
             if (draft) data.set("is_draft", draft.checked ? "1" : "0");
             data.set("title",metadata.title);

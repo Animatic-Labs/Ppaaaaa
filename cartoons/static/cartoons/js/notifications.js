@@ -71,7 +71,7 @@
             const name = document.createElement("b");
             name.textContent = item.name;
             const label = {
-                follow: "Новый подписчик - ",
+                follow: "Новый подписчик - ", studio: "Студии · ",
                 publish: "Новый мульт от ",
                 gift: "Подарок от ", medal: "Медаль от ", comment: "Комментарий от "};
             preview.className = "preview";

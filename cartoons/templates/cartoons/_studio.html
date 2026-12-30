@@ -1,0 +1,5 @@
+{% load cartoon_tags %}
+{% if user.is_authenticated %}{% publishing_studios user as studios %}
+{% if studios %}<label class="my-2">От чьего имени
+<select id="{{ field }}" class="form-select"><option value="">От своего</option>
+{% for s in studios %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}{% endif %}

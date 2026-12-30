@@ -25,6 +25,7 @@
                 {% endif %}
                 <h2 class="h4 mb-0 mt-2">{% decorated_name profile_user %}</h2>
                 <p class="text-muted small mb-1">@{{ profile_user.username }}</p>
+                {% if shared %}<details><summary>Совместные работы</summary>{% for work in shared %}<p><a href="{% url 'detail' work.pk %}">{{ work.title }}</a></p>{% endfor %}</details>{% endif %}
                 <p class="text-muted small mb-1">Зарегистрирован: {{ profile_user.date_joined|date:"d.m.Y" }}</p>
                 <p class="mb-0">Мультов: {{ total_cartoons }}</p>
                 <a class="d-block" href="?tab=subscriptions">Подписчики ({{ followers_count }})</a>

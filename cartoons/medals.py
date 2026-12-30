@@ -84,6 +84,7 @@ def redeem(request, pk, medal_id):
     )
     medal = get_object_or_404(
         Medal.objects.select_for_update(), cartoon=cartoon, pk=medal_id,
+        studio__isnull=True,
     )
     medal.delete()
     leaves.transfer(

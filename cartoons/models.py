@@ -74,6 +74,9 @@ class CartoonQuerySet(models.QuerySet):
 
 
 class Cartoon(models.Model):
+    studio = models.ForeignKey(
+        "Studio", null=True, blank=True, on_delete=models.PROTECT,
+    )
     is_draft = models.BooleanField(default=False, verbose_name="Черновик")
     in_album = models.BooleanField(default=True, verbose_name="В альбоме")
     objects = CartoonQuerySet.as_manager()
@@ -299,6 +302,9 @@ class CartoonLike(models.Model):
 
 
 class Comment(models.Model):
+    studio = models.ForeignKey(
+        "Studio", null=True, blank=True, on_delete=models.PROTECT,
+    )
     # Комментарий относится либо к мульту (cartoon), либо к отдельной
     # странице сайта - сейчас это страницы конкурсов (page = имя конкурса,
     # см. views.contest). Ровно одно из двух заполнено.
@@ -336,6 +342,10 @@ class Comment(models.Model):
         return f"Комментарий к «{self.cartoon}»"
 
     def display_author(self):
+        name = self.personal_name()
+        return f"{self.studio.name} ({name})" if self.studio_id else name
+
+    def personal_name(self):
         if self.author:
             pref = getattr(self.author, 'preference', None)
             if pref and pref.display_name:
@@ -723,6 +733,9 @@ class DailyEntry(models.Model):
 
 
 class LeafEntry(models.Model):
+    studio = models.ForeignKey(
+        "Studio", null=True, blank=True, on_delete=models.PROTECT,
+    )
     actor_user = models.ForeignKey(
         User, null=True, on_delete=models.SET_NULL, related_name="+",
     )
@@ -820,6 +833,9 @@ class TrumpSlot(models.Model):
 
 
 class Medal(models.Model):
+    studio = models.ForeignKey(
+        "Studio", null=True, blank=True, on_delete=models.PROTECT,
+    )
     cartoon = models.ForeignKey(
         Cartoon, on_delete=models.CASCADE, related_name="medals",
     )
@@ -989,3 +1005,88 @@ class MailTyping(models.Model):
         User, on_delete=models.CASCADE, related_name="+"
     )
     until = models.DateTimeField()
+
+
+class Studio(models.Model):
+    name = models.CharField(max_length=48, unique=True)
+    founder = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    director = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    since = models.DateTimeField(default=timezone.now)
+    protected = models.BooleanField(default=True)
+    muted = models.BooleanField(default=False)
+    closing = models.DateTimeField(null=True)
+    rules = models.JSONField(default=dict)
+    about = models.CharField(max_length=500, blank=True)
+    tags = models.CharField(max_length=100, blank=True)
+    hiring = models.CharField(max_length=100, blank=True)
+    avatar = models.ForeignKey(
+        Cartoon, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    scary = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return self.name
+
+    def balance(self):
+        return (
+            self.leafentry_set.aggregate(total=models.Sum("amount"))[
+                "total"
+            ]
+            or 0
+        )
+
+
+class Seat(models.Model):
+    studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    state = models.CharField(max_length=12, default="member")
+    joined = models.DateTimeField(default=timezone.now)
+    roles = models.JSONField(default=list)
+    craft = models.CharField(max_length=100, blank=True)
+    voting = models.BooleanField(default=True)
+    candidate = models.BooleanField(default=False)
+    silent = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = [("studio", "user")]
+
+
+class StudioPost(models.Model):
+    studio = models.ForeignKey(Studio, on_delete=models.CASCADE)
+    author = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    kind = models.CharField(max_length=24)
+    text = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)
+    ends = models.DateTimeField(null=True)
+    data = models.JSONField(default=dict)
+    parent = models.ForeignKey(
+        "self", null=True, on_delete=models.CASCADE
+    )
+    cartoon = models.ForeignKey(
+        Cartoon, null=True, on_delete=models.CASCADE
+    )
+    hidden = models.BooleanField(default=False)
+
+
+class Credit(models.Model):
+    cartoon = models.ForeignKey(Cartoon, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    craft = models.CharField(max_length=100)
+    confirmed = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = [("cartoon", "user")]
+
+
+class StudioSettings(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    blocked = models.ManyToManyField(Studio, related_name="blockers")
+    following = models.ManyToManyField(Studio, related_name="followers")
+    invites = models.BooleanField(default=True)
+    alerts = models.BooleanField(default=True)

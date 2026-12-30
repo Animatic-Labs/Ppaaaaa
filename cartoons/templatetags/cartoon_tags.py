@@ -246,3 +246,12 @@ def time_ago(dt):
 def leaf_balance(user):
     from cartoons.leaves import balance
     return balance(user)
+
+
+@register.simple_tag
+def publishing_studios(user):
+    from cartoons.models import Studio
+
+    return Studio.objects.filter(
+        seat__user=user, seat__state="member", muted=False, closing=None,
+    )

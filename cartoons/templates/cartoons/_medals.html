@@ -2,17 +2,17 @@
 {% if medals %}
 <div id="medals" class="medal-row mt-2" aria-label="Медали">
     {% for medal in medals %}
-    <form class="medal-action" {% if user == cartoon.author %}method="post" action="{% url 'redeem_medal' cartoon.pk medal.pk %}"
+    <form class="medal-action" {% if user == cartoon.author and not medal.studio_id %}method="post" action="{% url 'redeem_medal' cartoon.pk medal.pk %}"
           data-confirm="Удалить медаль и получить {{ medal_value }} листиков?"{% endif %}>
-        {% if user == cartoon.author %}{% csrf_token %}{% endif %}
-        <button type="{% if user == cartoon.author %}submit{% else %}button{% endif %}" {% if user == cartoon.author %}disabled{% endif %} class="medal-icon"
-                aria-label="Медаль от {{ medal.giver|display_name|default:'Удалённый пользователь' }}{% if user == cartoon.author %}. Обменять на листики{% endif %}">
+        {% if user == cartoon.author and not medal.studio_id %}{% csrf_token %}{% endif %}
+        <button type="{% if user == cartoon.author and not medal.studio_id %}submit{% else %}button{% endif %}" {% if user == cartoon.author and not medal.studio_id %}disabled{% endif %} class="medal-icon"
+                aria-label="Медаль от {% if medal.studio_id %}{{ medal.studio.name }} (без обмена){% else %}{{ medal.giver|display_name|default:'Удалённый пользователь' }}{% endif %}{% if user == cartoon.author and not medal.studio_id %}. Обменять на листики{% endif %}">
             <img width="32" src="{% static 'cartoons/medal.png' %}" alt="">
         </button>
         <template>
             <div class="d-flex align-items-center gap-2">
                 <img width="36" height="36" class="rounded-circle" src="{{ medal.avatar }}" alt="">
-                <div>{{ medal.giver|display_name|default:"Удалённый пользователь" }}<br>
+                <div>{% if medal.studio_id %}{{ medal.studio.name }} (без обмена){% else %}{{ medal.giver|display_name|default:"Удалённый пользователь" }}{% endif %}<br>
                     <small>{{ medal.created|timezone:"Europe/Moscow"|date:"d.m.Y H:i" }} МСК</small>
                 </div>
             </div>

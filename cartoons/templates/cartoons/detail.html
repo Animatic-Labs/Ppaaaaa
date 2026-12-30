@@ -115,6 +115,8 @@
                     <div class="d-flex align-items-center gap-2">
                         {% if cartoon.author %}
                         <a href="{{ author_avatar_link_url }}">
+                            {% if cartoon.studio_id %}<div><a href="{% url 'studio' cartoon.studio_id %}">Студия {{ cartoon.studio.name }}</a>
+                            {% for credit in cartoon.credit_set.all %}{% if credit.confirmed %}<div>{{ credit.user.username }} - {{ credit.craft }}</div>{% endif %}{% endfor %}</div>{% endif %}
                             <img id="author-avatar-img" src="{{ author_avatar_url }}" class="user-avatar-md" alt="{{ cartoon.author|display_name }}">
                         </a>
                         <div>

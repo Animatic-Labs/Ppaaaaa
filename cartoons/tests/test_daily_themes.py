@@ -196,6 +196,23 @@ class DailyThemeTests(TestCase):
         self.assertTrue(entry.excluded)
         self.assertNotContains(self.client.get(detail), "Зачтено лайков:")
 
+    def test_studio_prize_only_once(self):
+        from cartoons.models import Studio
+
+        studio = Studio.objects.create(name="Студия")
+        theme = self.start(2)
+        c = self.cartoon()
+        c.studio = studio
+        c.save()
+        self.now += timedelta(seconds=1)
+        daily.submit(self.artist, c.pk, theme.pk)
+        self.vote(c, self.other)
+        self.now = daily.start_of(theme.day + timedelta(days=2))
+        daily.advance()
+        daily.advance()
+        self.assertEqual(studio.balance(), theme.fund)
+        self.assertEqual(leaves.balance(self.artist), 2998)
+
     def test_distribution_snapshot_and_idempotence(self):
         theme = self.start(2)
         first = self.cartoon()

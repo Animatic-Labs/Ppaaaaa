@@ -14,6 +14,7 @@ from .admin_access import (
     ConfirmationRequired, needs_code, owner, protect_owners,
 )
 from .models import (
+    Studio, StudioPost,
     Cartoon, UserPreference, SiteSettings, AccountAccessLog,
     BannedIdentifier, SecurityEvent, SecurityNotice,
 )
@@ -145,7 +146,7 @@ class CartoonAdmin(AuditMixin, admin.ModelAdmin):
             self._confirm(request)
         return super().changelist_view(request, extra_context)
 
-    readonly_fields = ("sound", "sound_paid", "author")
+    readonly_fields = ("sound", "sound_paid", "author", "studio")
     list_display = ('title', 'author', 'created_at')
 
 
@@ -464,3 +465,25 @@ class BannedIdentifierAdmin(
 
 
 admin.site.register(BannedIdentifier, BannedIdentifierAdmin)
+
+
+@admin.register(Studio)
+class StudioAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    fields = ("name", "muted")
+    readonly_fields = ("name",)
+    list_display = ("name", "muted")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StudioPost)
+class ReportAdmin(ReadOnlySecurityAdmin):
+    fields = ("studio", "author", "created", "text", "parent")
+    list_display = ("studio", "author", "created", "text")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(kind="report")

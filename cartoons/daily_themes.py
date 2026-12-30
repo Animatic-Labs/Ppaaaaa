@@ -220,7 +220,15 @@ def settle_due(clock, now):
         if distribute(theme.fund, entries):
             # User locks are acquired in the same order across payouts.
             for entry in sorted(entries, key=lambda item: item.author_id):
-                if entry.prize:
+                if entry.prize and entry.cartoon.studio_id:
+                    LeafEntry.objects.create(
+                        studio_id=entry.cartoon.studio_id,
+                        amount=entry.prize, kind="daily_prize",
+                        reason="Приз за тему дня", daily_theme=theme,
+                        cartoon_id=entry.cartoon_id,
+                        key=f"daily-prize:{entry.pk}",
+                    )
+                elif entry.prize:
                     leaves.transfer(
                         entry.author, entry.prize, "daily_prize",
                         "Приз за тему дня", daily_theme=theme,

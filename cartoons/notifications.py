@@ -33,7 +33,9 @@ def serialize(row, fallback):
     avatar = getattr(getattr(actor, "preference", None), "avatar_gif", None)
     item["avatar"] = avatar.url if avatar else fallback
     item["name"] = display_name(actor) or "Удалённый пользователь"
-    if row.kind == "follow":
+    if row.kind == "studio":
+        item["url"] = reverse("studios")
+    elif row.kind == "follow":
         item["url"] = (
             reverse("user_profile", args=[actor.username]) if actor else "/"
         )

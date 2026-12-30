@@ -53,7 +53,7 @@ def minimum(bid):
 
 
 @transaction.atomic
-def purchase(user, cartoon_id, amount, key, *, single=False):
+def purchase(user, cartoon_id, amount, key, *, single=False, studio=None):
     slot = lock_slot(single)
     previous = TrumpBid.objects.filter(request_key=key).first()
     if previous:
@@ -74,10 +74,16 @@ def purchase(user, cartoon_id, amount, key, *, single=False):
         raise BidError("Мульт не найден.")
     if single and cartoon.frame_count != 1:
         raise BidError("Для этого места нужен мульт с одним кадром.")
-    charge = leaves.transfer(
-        user, -amount, "trump", "Оплата козырного места",
-        cartoon=cartoon, key=f"trump:{key}",
-    )
+    if studio:
+        from .studios import spend
+        charge = spend(
+            studio, user, amount, "trump", cartoon, f"trump:{key}",
+        )
+    else:
+        charge = leaves.transfer(
+            user, -amount, "trump", "Оплата козырного места",
+            cartoon=cartoon, key=f"trump:{key}",
+        )
     if not charge:
         raise BidError("Недостаточно листиков.")
     bid = TrumpBid.objects.create(
