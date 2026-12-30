@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from . import two_factor
 from .notifications import notify
 from .models import Comment, Mute
 
@@ -74,6 +75,8 @@ def mute(request, user_id=None, comment_id=None):
         if request.POST.get("action") == "remove" and not comment:
             Mute.objects.filter(user=target).delete()
             return redirect("user_profile", username=target.username)
+        if form.is_valid() and not two_factor.action_allowed(request):
+            form.add_error(None, two_factor.ERROR)
         if form.is_valid():
             Mute.objects.update_or_create(user=target, defaults={
                 "reason": form.cleaned_data["reason"],

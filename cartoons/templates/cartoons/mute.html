@@ -20,6 +20,7 @@
     {% endif %}
     <form method="post">{% csrf_token %}
         {{ form.as_p }}
+        {% if request.has_factor %}{% include "cartoons/otp_field.html" %}{% endif %}
         <button class="btn btn-danger">{% if comment %}Удалить комментарий и выдать мут{% elif current %}Заменить мут{% else %}Выдать мут{% endif %}</button>
         <a class="btn btn-link" href="{% url 'user_profile' target.username %}">Отмена</a>
     </form>

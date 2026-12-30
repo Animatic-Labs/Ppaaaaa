@@ -23,6 +23,7 @@ import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
 from .models import Mute
+from . import two_factor
 from . import ratelimit, frame_uploads, sound, layers, daily_themes, trump
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
@@ -937,6 +938,8 @@ def delete_cartoon(request, pk):
     if not request.user.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
     cartoon = get_object_or_404(Cartoon, pk=pk)
+    if not two_factor.action_allowed(request):
+        return two_factor.denied()
     cartoon.delete()
     return JsonResponse({'ok': True, 'redirect_url': reverse('index')})
 
@@ -948,6 +951,8 @@ def delete_own_cartoon(request, pk):
     cartoon = get_object_or_404(Cartoon, pk=pk)
     if cartoon.author != request.user:
         return JsonResponse({'error': 'forbidden'}, status=403)
+    if not two_factor.action_allowed(request):
+        return two_factor.denied()
     cartoon.delete()
     return JsonResponse({'ok': True, 'redirect_url': reverse('index')})
 
@@ -1644,6 +1649,8 @@ def delete_comment(request, comment_pk):
     if not request.user.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
     comment = get_object_or_404(Comment, pk=comment_pk)
+    if not two_factor.action_allowed(request):
+        return two_factor.denied()
     comment.delete()
     return JsonResponse({'ok': True})
 
@@ -1660,6 +1667,8 @@ def delete_own_comment(request, comment_pk):
         return JsonResponse({'error': 'forbidden'}, status=403)
     if comment.is_deleted:
         return JsonResponse({'error': 'Комментарий уже удалён'}, status=400)
+    if not two_factor.action_allowed(request):
+        return two_factor.denied()
     # Не удаляем саму запись - иначе пропали бы ответы под ней
     # (Comment.parent -> on_delete=CASCADE). Просто прячем текст и
     # авторство, оставляя лайки/закреп/ответы рабочими.
@@ -2707,6 +2716,8 @@ def verify_email(request, token):
     # Автоматически входим пользователя (опционально)
     editor_return = request.session.get("pending_editor_return", {})
     cartoon_return = request.session.get("pending_cartoon_return", {})
+    if two_factor.factor_for(user):
+        return redirect("login")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     if editor_return.get("user") == user.pk:
         request.session.pop("pending_editor_return", None)

@@ -682,12 +682,14 @@ window.initComments = function (config) {
 
             if (!confirm(confirmMessage)) return;
 
-            const resp = await postJson('/comment/' + commentId + '/delete/', {});
+            const resp = await window.postDeletion('/comment/' + commentId + '/delete/', getCsrf());
+            if (!resp) return;
             if (resp.ok) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + commentId + '"]');
                 if (commentEl) commentEl.remove();
             } else {
-                alert('Не удалось удалить комментарий.');
+                const result = await resp.json().catch(() => ({}));
+                alert(result.otp ? result.error : "Не удалось удалить комментарий.");
             }
         } finally { delete deleteBtn.dataset.loading; }
     }
@@ -701,7 +703,8 @@ window.initComments = function (config) {
         deleteBtn.dataset.loading = '1';
         try {
             const commentId = deleteBtn.dataset.commentId;
-            const resp = await postJson('/comment/' + commentId + '/delete-own/', {});
+            const resp = await window.postDeletion('/comment/' + commentId + '/delete-own/', getCsrf());
+            if (!resp) return;
             if (resp.ok) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + commentId + '"]');
                 if (commentEl) applyDeletedCommentUI(commentEl);

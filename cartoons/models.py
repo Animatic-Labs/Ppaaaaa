@@ -821,3 +821,13 @@ class Notification(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["owner", "-id"])]
+
+
+class SecondFactor(models.Model):
+    user = models.OneToOneField("auth.User", on_delete=models.CASCADE)
+    secret = models.TextField()
+    recovery = models.JSONField(default=list)
+    last_step = models.BigIntegerField()
+    failures = models.PositiveIntegerField(default=0)
+    retry_at = models.DateTimeField(null=True)
+    revision = models.CharField(max_length=32)

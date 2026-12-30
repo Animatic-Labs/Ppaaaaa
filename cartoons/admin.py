@@ -2,11 +2,13 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils.html import format_html
+from . import two_factor
 from .models import (
     Cartoon, UserPreference, SiteSettings, AccountAccessLog,
     BannedIdentifier,
@@ -35,6 +37,20 @@ class SuperuserOnlyAdminMixin:
 
 @admin.register(Cartoon)
 class CartoonAdmin(admin.ModelAdmin):
+    def _confirm(self, request):
+        if not two_factor.action_allowed(request):
+            raise PermissionDenied(two_factor.ERROR)
+
+    def delete_view(self, request, object_id, extra_context=None):
+        if request.method == "POST":
+            self._confirm(request)
+        return super().delete_view(request, object_id, extra_context)
+
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "POST" and request.POST.get("post"):
+            self._confirm(request)
+        return super().changelist_view(request, extra_context)
+
     readonly_fields = ("sound", "sound_paid", "author")
     list_display = ('title', 'author', 'created_at')
 

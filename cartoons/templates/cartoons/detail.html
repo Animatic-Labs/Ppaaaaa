@@ -407,12 +407,14 @@
             if (!confirm('Удалить этот мульт без возможности восстановления?')) return;
             deletingCartoon = true;
             try {
-                const resp = await postJson(deleteCartoonBtn.dataset.url, {});
+                const resp = await window.postDeletion(deleteCartoonBtn.dataset.url, getCsrf());
+                if (!resp) return;
                 if (resp.ok) {
                     const d = await resp.json();
                     window.location.href = d.redirect_url || INDEX_URL;
                 } else {
-                    alert('Не удалось удалить мульт.');
+                    const result = await resp.json().catch(() => ({}));
+                    alert(result.otp ? result.error : "Не удалось удалить мульт.");
                 }
             } finally { deletingCartoon = false; }
         });

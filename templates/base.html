@@ -22,6 +22,19 @@
     {% endif %}
 </head>
 <body>
+    {% if request.has_factor %}
+    <dialog id="factor-dialog" class="rounded border bg-body text-body" aria-labelledby="factor-title">
+        <form method="dialog">
+            <h2 class="h5" id="factor-title">Подтвердите удаление</h2>
+            {% include "cartoons/otp_field.html" with dialog=True only %}
+            <div class="d-flex gap-2 justify-content-end">
+                <button class="btn btn-danger" value="confirm">Удалить</button>
+                <button class="btn btn-outline-secondary" value="cancel" formnovalidate>Отмена</button>
+            </div>
+        </form>
+    </dialog>
+    {% endif %}
+    <script src="{% static_v 'cartoons/js/deletion.js' %}"></script>
     {% if request.META.runlocal.label %}
         <div class="bg-warning text-dark text-center small">{{ request.META.runlocal.label }}</div>
     {% endif %}

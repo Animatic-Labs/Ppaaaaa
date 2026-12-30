@@ -1,0 +1,14 @@
+  {% if request.has_factor %}
+    <script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const submit = document.querySelector("#content form input[type=submit]");
+        if (!submit) return;
+        const field = document.createElement("input");
+        field.required = true;
+        field.name = "code";
+        field.autocomplete = "one-time-code";
+        field.placeholder = "Код 2FA или резервный код";
+        submit.before(field);
+    });
+    </script>
+  {% endif %}

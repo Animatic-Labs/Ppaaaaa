@@ -50,6 +50,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    "cartoons.two_factor.session_guard",
     'axes.middleware.AxesMiddleware',
     'cartoons.middleware.AccountAccessLogMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -59,6 +60,7 @@ MIDDLEWARE = [
 
 # Безопасное значение по умолчанию, если local_settings.py его не переопределит
 DEBUG = False
+TOTP_KEY = os.environ.get("TOTP_KEY", "")
 
 ROOT_URLCONF = 'Ppaaaaa.urls'
 

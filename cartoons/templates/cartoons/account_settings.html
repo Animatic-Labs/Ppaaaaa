@@ -11,6 +11,7 @@
 
         <div class="d-flex gap-1 mb-3 flex-wrap">
             <a href="?tab=password" class="btn btn-sm {% if active_tab == 'password' %}btn-dark{% else %}btn-outline-dark{% endif %}">Пароль</a>
+            <a href="{% url 'security' %}" class="btn btn-sm btn-outline-dark">Безопасность</a>
             <a href="?tab=profile" class="btn btn-sm {% if active_tab == 'profile' %}btn-dark{% else %}btn-outline-dark{% endif %}">C-key и имя</a>
             <a href="?tab=description" class="btn btn-sm {% if active_tab == 'description' %}btn-dark{% else %}btn-outline-dark{% endif %}">О себе</a>
             <a href="?tab=appearance" class="btn btn-sm {% if active_tab == 'appearance' %}btn-dark{% else %}btn-outline-dark{% endif %}">Оформление</a>
