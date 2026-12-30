@@ -70,6 +70,7 @@
             draft.addEventListener("input", () => {
                 clearTimeout(stop);
                 const active = !!input.value.trim();
+                if (active) activity(true);
                 signal(active);
                 if (active) stop = setTimeout(() => signal(false), 3000);
             });
@@ -89,7 +90,65 @@
     const box = byId("letters");
     const current = byId("conversation");
     const typing = byId("typing");
-    let expiry, lastSidebar = 0, loading = false;
+    let expiry, lastSidebar = Date.now(), loading = false;
+    let lastActivity = Date.now() - Number(mail.dataset.age) * 1000;
+    let timer, due = Infinity;
+    const live = !!typing && !past;
+    const scope = ["mail", mail.dataset.channel, mail.dataset.owner, peer].join(":");
+    const channel = live && mail.dataset.channel && navigator.locks && window.BroadcastChannel
+        ? new BroadcastChannel(scope) : null;
+
+    function delay() {
+        if (!live) return 5000;
+        if (typing.textContent) return 1500;
+        const idle = Date.now() - lastActivity;
+        return idle < 60000 ? 2000 : idle < 300000 ? 5000 : 15000;
+    }
+    function schedule(wait = delay()) {
+        clearTimeout(timer);
+        due = Infinity;
+        if (document.hidden) return;
+        due = Date.now() + wait;
+        timer = setTimeout(poll, wait);
+    }
+    function activity(local = false) {
+        lastActivity = Date.now();
+        if (local && due > lastActivity + delay()) {
+            schedule();
+            channel?.postMessage({active: true});
+        }
+    }
+    function cursor() {
+        return current.dataset.latest + ":" + (current.dataset.more === "1" && !nearEnd());
+    }
+    async function poll() {
+        if (busy || document.hidden) return;
+        if (!channel) return refresh();
+        const key = cursor();
+        await navigator.locks.request(scope + ":" + key, {ifAvailable: true}, lock => {
+            if (!lock) return schedule();
+            if (key === cursor()) return refresh();
+            schedule();
+        });
+    }
+    function markRead(latest) {
+        seen = latest;
+        const link = byId("dialogs").querySelector('a[href="?peer=' + peer + '"]');
+        if (link && current.dataset.more !== "1" && current.dataset.latest === latest) {
+            link.parentElement.querySelectorAll("strong,form").forEach(el => el.remove());
+        }
+    }
+    if (channel) channel.onmessage = ({data}) => {
+        if (document.hidden) return;
+        if (data.read) {
+            if (data.read === current.dataset.latest) markRead(data.read);
+        } else if (data.active) {
+            activity();
+            if (due > Date.now() + delay()) schedule();
+        } else if (data.key === cursor() && !busy) {
+            refresh(false, data);
+        }
+    };
     function nearEnd() {
         return box.scrollHeight - box.clientHeight - box.scrollTop < 80;
     }
@@ -97,15 +156,19 @@
         return Promise.all(Array.from(root.querySelectorAll(".letter-text"),
             target => stickers.render(target, target.textContent)));
     }
-    async function fragment(params) {
+    async function fetchFragment(params) {
         const url = new URL(page);
         for (const [key, value] of Object.entries({partial: 1, ...params})) {
             url.searchParams.set(key, value);
         }
         const response = await fetch(url, {mode: "same-origin", redirect: "error"});
         if (!response.ok) throw Error();
-        if (response.headers.get("Content-Type")?.includes("application/json")) {
-            const state = await response.json();
+        const json = response.headers.get("Content-Type")?.includes("application/json");
+        return {json, body: await response.text()};
+    }
+    function parseFragment({json, body}) {
+        if (json) {
+            const state = JSON.parse(body);
             if (state.owner !== mail.dataset.owner || state.compose !== !!typing) {
                 location.reload();
                 throw Error();
@@ -114,7 +177,7 @@
             return null;
         }
         const template = document.createElement("template");
-        template.innerHTML = await response.text();
+        template.innerHTML = body;
         const next = template.content.querySelector("#conversation");
         if (next.dataset.owner !== mail.dataset.owner ||
             !!next.querySelector("#typing") !== !!typing) {
@@ -135,7 +198,7 @@
         loading = true;
         try {
             const anchor = box.querySelector("article");
-            const next = await fragment({before: anchor.dataset.id});
+            const next = parseFragment(await fetchFragment({before: anchor.dataset.id}));
             await renderLetters(next);
             const top = anchor.getBoundingClientRect().top;
             link.replaceWith(...next.querySelectorAll("#older, article"));
@@ -156,19 +219,23 @@
     box.addEventListener("scroll", () => {
         if (box.scrollTop < 60 && box.scrollTop < previousTop) previous();
         previousTop = box.scrollTop;
-        if (current.dataset.more === "1" && nearEnd()) refresh();
+        if (current.dataset.more === "1" && nearEnd()) poll();
     });
-    async function refresh(initial = false) {
+    async function refresh(initial = false, shared = null) {
         if (document.hidden || busy) return;
         busy = true;
+        clearTimeout(timer);
         try {
             if (!initial) {
                 const params = {poll: 1};
                 if (current.dataset.more === "1" && !nearEnd()) params.paused = 1;
                 if (seen !== current.dataset.latest) params.sidebar = 1;
                 if (peer && !past) params.after = current.dataset.latest;
-                if (Date.now() - lastSidebar > 5000) params.sidebar = 1;
-                const next = await fragment(params);
+                if (Date.now() - lastSidebar >= 30000) params.sidebar = 1;
+                const key = cursor();
+                const result = shared || await fetchFragment(params);
+                const next = parseFragment(result);
+                if (!shared) channel?.postMessage({...result, key});
                 if (!next) {
                     byId("mail-status").textContent = "";
                     return;
@@ -193,6 +260,7 @@
                         box.replaceChildren();
                         current.querySelector("header").replaceWith(next.querySelector("header"));
                     }
+                    if (current.dataset.more !== "1") activity();
                     box.append(...next.querySelectorAll("article"));
                     current.dataset.latest = next.dataset.latest;
                     current.dataset.more = next.dataset.more;
@@ -200,22 +268,27 @@
                 }
             }
             const latest = byId("conversation").dataset.latest;
+            if (initial && !current.dataset.first) seen = latest;
+            if (shared) {
+                byId("mail-status").textContent = "";
+                return;
+            }
             if (peer && !past && latest !== seen && !document.hidden) {
                 const response = await fetch(page, {
                     method: "POST", mode: "same-origin", headers: {"X-CSRFToken": token},
                     body: new URLSearchParams({action: "read", auto: "1", through: latest})
                 });
                 if (response.status !== 204) throw Error();
-                seen = latest;
+                markRead(latest);
+                channel?.postMessage({read: latest});
                 document.dispatchEvent(new Event("mail-read"));
-                const link = byId("dialogs").querySelector('a[href="?peer=' + peer + '"]');
-                if (link && current.dataset.more !== "1") link.parentElement.querySelectorAll("strong,form").forEach(el => el.remove());
             }
             byId("mail-status").textContent = "";
         } catch {
             byId("mail-status").textContent = "Не удалось обновить переписку. Повторяем попытку…";
         } finally {
             busy = false;
+            schedule();
         }
     }
     function position() {
@@ -230,6 +303,11 @@
         if (box.scrollTop === start) position();
     });
     refresh(true);
-    setInterval(refresh, typing && !past ? 1500 : 5000);
-    document.addEventListener("visibilitychange", () => refresh());
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) clearTimeout(timer);
+        else poll();
+    });
+    window.addEventListener("pageshow", event => {
+        if (event.persisted) poll();
+    });
 })();

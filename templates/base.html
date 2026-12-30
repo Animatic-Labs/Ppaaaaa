@@ -145,7 +145,7 @@
         {% endblock %}
     </main>
     <footer class="container text-center small pb-3">
-        <p><a href="{% url 'contact' %}">Написать обращение</a></p>
+        <p><a href="{% url 'contact' %}">Связаться с нами</a></p>
         {% shop_details as seller %}
         <nav class="d-flex flex-wrap justify-content-center gap-3 mb-2" aria-label="Услуги">
             <a href="{% url 'leaf_services' %}">Услуги и цены</a>
@@ -189,7 +189,7 @@
     </div>
 
     <!-- Уведомление об использовании cookie -->
-    <div id="cookieBanner" class="cookie-banner" role="region" aria-label="Cookie и условия пользования"
+    <div id="cookieBanner" class="cookie-banner{% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" or request.path|slice:":8" == "/leaves/" %} cookie-banner--inline{% endif %}" role="region" aria-label="Cookie и условия пользования"
          data-version="{% include 'cartoons/_terms_version.html' %}">
         <div class="cookie-banner-inner">
             <span>Мы используем <a class="text-white" href="{% url 'privacy_policy' %}" target="_blank" rel="noopener"><u>файлы cookie</u></a>.
@@ -210,12 +210,10 @@
             color: #fff;
             padding: 12px 16px;
         }
-        {% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" or request.path|slice:":8" == "/leaves/" %}
-        .cookie-banner {
+        .cookie-banner--inline {
             position: sticky;
             margin-top: auto;
         }
-        {% endif %}
         .cookie-banner-inner {
             max-width: 960px;
             margin: 0 auto;

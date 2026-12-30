@@ -2,10 +2,11 @@ from io import BytesIO
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from PIL import Image
 
+from cartoons.mail import mailbox
 from cartoons.models import Cartoon, Letter, MailTyping, Mute
 
 
@@ -126,3 +127,18 @@ class MailTests(TestCase):
         self.client.force_login(self.a)
         self.post(self.b, body="sent")
         self.assertFalse(MailTyping.objects.filter(sender=self.a).exists())
+
+    def test_idle_poll_query_budget(self):
+        old = Letter.objects.create(sender=self.b, recipient=self.a)
+        Letter.objects.create(sender=self.c, recipient=self.a)
+        url = self.url(self.b) + f"&partial=1&poll=1&after={old.pk}"
+        request = RequestFactory().get(url)
+        request.user = self.a
+        with self.assertNumQueries(1):
+            response = mailbox(request)
+        self.assertEqual(response["Content-Type"], "application/json")
+        self.post(self.b, "ignore")
+        Letter.objects.create(sender=self.b, recipient=self.a)
+        state = self.client.get(url).json()
+        self.assertFalse(state["compose"])
+        self.assertEqual(state["typing"], 0)

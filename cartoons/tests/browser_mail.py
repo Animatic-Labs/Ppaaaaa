@@ -15,6 +15,18 @@ from .browser_smoke import launch
     INTERNAL_IPS=[], SESSION_COOKIE_SECURE=False, CSRF_COOKIE_SECURE=False,
 )
 class MailBrowser(StaticLiveServerTestCase):
+    def track_interval(self, page):
+        page.add_init_script("""
+            const now = Date.now;
+            window.offset = 0;
+            Date.now = () => now() + window.offset;
+            const later = window.setTimeout;
+            window.setTimeout = (fn, ms, ...args) => {
+                if (fn.name === "poll") window.interval = ms;
+                return later(fn, ms, ...args);
+            };
+        """)
+
     def test_mail(self):
         owner = User.objects.create_user("artist")
         actor = User.objects.create_user("reader")
@@ -42,7 +54,11 @@ class MailBrowser(StaticLiveServerTestCase):
         other.force_login(actor)
         with sync_playwright() as pw:
             browser = launch(pw)
-            page = browser.new_page(viewport={"width": 1280, "height": 780})
+            context = browser.new_context(
+                viewport={"width": 1280, "height": 780}
+            )
+            page = context.new_page()
+            self.track_interval(page)
             page.route("**/funny.gif", lambda route: route.fulfill(
                 content_type="image/gif",
                 body=bytes.fromhex(
@@ -65,6 +81,14 @@ class MailBrowser(StaticLiveServerTestCase):
             expect(page.locator("#letters")).to_contain_text("Hello")
             expect(page.locator("#letter-count")).to_have_text("")
             page.fill("#draft", "My draft")
+            twin = context.new_page()
+            twin.goto(page.url)
+            polls = []
+            page.context.on(
+                "request",
+                lambda req: polls.append(req.url) if "poll=1" in req.url
+                else None,
+            )
             second = browser.new_page()
             second.context.add_cookies([{
                 "name": key, "value": other.cookies[key].value,
@@ -75,6 +99,11 @@ class MailBrowser(StaticLiveServerTestCase):
             )
             second.fill("#draft", "New")
             expect(page.locator("#typing")).to_have_text("печатает")
+            expect(twin.locator("#typing")).to_have_text("печатает")
+            self.assertEqual(len(polls), 1)
+            page.wait_for_function(
+                "window.interval === 1500", timeout=2500
+            )
             second.press("#draft", "Shift+Enter")
             second.keyboard.type("line")
             second.press("#draft", "Enter")
@@ -82,6 +111,8 @@ class MailBrowser(StaticLiveServerTestCase):
             expect(page.locator("#letters")).to_contain_text(
                 "New", timeout=12000
             )
+            expect(twin.locator("#letters")).to_contain_text("New")
+            twin.close()
             expect(page.locator("#dialogs img")).to_have_count(1)
             avatar = page.locator("#conversation header img")
             expect(avatar).to_be_visible()
@@ -135,4 +166,34 @@ class MailBrowser(StaticLiveServerTestCase):
             expect(letters).to_have_count(65)
             expect(letters.last).to_contain_text("Msg 64")
             self.assertFalse(errors)
+            browser.close()
+
+    def test_intervals(self):
+        owner = User.objects.create_user("writer")
+        actor = User.objects.create_user("artist")
+        self.client.force_login(owner)
+        Letter.objects.create(sender=owner, recipient=actor, body="hi")
+        with sync_playwright() as pw:
+            browser = launch(pw)
+            page = browser.new_page()
+            key = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies([{
+                "name": key, "value": self.client.cookies[key].value,
+                "url": self.live_server_url,
+            }])
+            self.track_interval(page)
+            page.goto(
+                self.live_server_url + reverse("mail") + f"?peer={actor.pk}"
+            )
+            self.assertEqual(page.evaluate("window.interval"), 2000)
+            for age, delay in [(61, 5000), (301, 15000)]:
+                page.evaluate("""age => {
+                    window.offset = age * 1000;
+                    document.dispatchEvent(new Event("visibilitychange"));
+                }""", age)
+                page.wait_for_function(
+                    "ms => window.interval === ms", arg=delay, timeout=5000
+                )
+            page.fill("#draft", "Hi")
+            self.assertEqual(page.evaluate("window.interval"), 2000)
             browser.close()

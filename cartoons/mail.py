@@ -6,11 +6,14 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import Case, Count, F, Max, Prefetch, Q, When
+from django.db.models import (
+    Case, Count, Exists, F, Max, Prefetch, Q, Subquery, When,
+)
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 from PIL import Image, ImageOps
@@ -283,6 +286,27 @@ def typing(request, peer):
     return HttpResponse(status=204)
 
 
+def poll_peer(user, peer_id, after, paused):
+    # Each direction can use the (sender, recipient, id) index.
+    letters = Letter.objects.filter(pk__gt=after)
+    peers = User.objects.exclude(pk=user.pk).annotate(
+        hidden_dialog=Exists(
+            MailIgnore.objects.filter(owner=user, peer_id=peer_id)
+        ),
+        typing_until=Subquery(
+            MailTyping.objects.filter(
+                sender_id=peer_id, recipient=user
+            ).values("until")[:1]
+        ),
+    )
+    if not paused:
+        peers = peers.annotate(
+            has_mail=Exists(letters.filter(sender=user, recipient_id=peer_id))
+            | Exists(letters.filter(sender_id=peer_id, recipient=user))
+        )
+    return get_object_or_404(peers, pk=peer_id)
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -291,13 +315,27 @@ def mailbox(request):
     key = request.GET.get("peer", "")
     support = key == "support"
     peer = rows = blocked = None
+    before = request.GET.get("before")
+    after = request.GET.get("after")
+    partial = "partial" in request.GET and request.method == "GET"
+    delta = partial and after is not None and not before
+    paused = "paused" in request.GET
+    remaining = 0
     if key == "guests" and user.is_superuser:
         rows = incoming(user).filter(sender=None)
     elif key and not support:
-        peer = get_object_or_404(
-            User.objects.exclude(pk=user.pk), pk=number(key)
-        )
-        blocked = MailIgnore.objects.filter(owner=user, peer=peer)
+        peer_id = number(key)
+        if delta:
+            peer = poll_peer(user, peer_id, number(after), paused)
+            blocked = peer.hidden_dialog
+            if peer.typing_until and not blocked:
+                duration = peer.typing_until - timezone.now()
+                remaining = max(0, int(duration.total_seconds() * 1000))
+        else:
+            peer = get_object_or_404(
+                User.objects.exclude(pk=user.pk), pk=peer_id
+            )
+            blocked = MailIgnore.objects.filter(owner=user, peer=peer)
         rows = Letter.objects.filter(
             Q(sender=user, recipient=peer) | Q(sender=peer, recipient=user)
         )
@@ -320,28 +358,15 @@ def mailbox(request):
                 reverse("mail") + "?peer=" + key + "&done=" + op
             )
     items = []
-    before = request.GET.get("before")
-    after = request.GET.get("after")
     first = None
     forward = False
     older = newer = False
-    remaining = 0
-    partial = "partial" in request.GET and request.method == "GET"
-    delta = partial and after is not None
     if rows is not None and not blocked:
-        if delta and peer:
-            until = MailTyping.objects.filter(
-                sender=peer, recipient=user, until__gt=timezone.now()
-            ).values_list("until", flat=True).first()
-            if until:
-                remaining = max(0, int(
-                    (until - timezone.now()).total_seconds() * 1000
-                ))
         if before:
             rows = rows.filter(pk__lt=number(before))
         elif delta:
             rows = rows.filter(pk__gt=number(after))
-            if "paused" in request.GET:
+            if paused or (peer and not peer.has_mail):
                 rows = rows.none()
         else:
             first = rows.filter(recipient=user, read=False).order_by(
@@ -386,11 +411,22 @@ def mailbox(request):
         for letter in [item, *item.evidence.all()]:
             letter.avatar = _get_user_avatar_url(letter.sender, fallback)
     template = "_mail_threads" if partial else "mail"
+    channel = ""
+    if not partial and request.session.session_key:
+        channel = salted_hmac(
+            "mail.poll", request.session.session_key, algorithm="sha256"
+        ).hexdigest()
+    age = 0
+    if items:
+        age = max(0, int((timezone.now() - items[-1].created).total_seconds()))
+
     return render(
         request,
         "cartoons/" + template + ".html",
         {
             "dialogs": chats,
+            "channel": channel,
+            "age": age,
             "sidebar": sidebar,
             "first": first or "",
             "remaining": remaining,
