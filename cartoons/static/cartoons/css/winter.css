@@ -104,7 +104,15 @@ nav.navbar::after {
     to { transform: rotate(8deg); }
 }
 @media (max-width: 1199.98px) {
-    .winter-ornament { display: none; }
+    .winter-ornament {
+        right: 6px;
+        top: 14px;
+        font-size: 22px;
+    }
+    .winter-ornament::before {
+        top: -14px;
+        height: 20px;
+    }
 }
 .snow-play {
     position: fixed;

@@ -490,10 +490,13 @@ nav.navbar::after {
     from { transform: rotate(-6deg); }
     to   { transform: rotate(6deg); }
 }
-/* Уже ~1200px поле у контейнера слишком узкое - паук лёг бы на кнопки */
 @media (max-width: 1199.98px) {
+    .navbar > .container {
+        padding-right: 36px;
+    }
     .hw-spider {
-        display: none;
+        right: 0;
+        scale: 0.55;
     }
 }
 @media (prefers-reduced-motion: reduce) {
