@@ -81,4 +81,5 @@
     });
 })();
 </script>
+{% if request.admin_seconds != None %}{% include "cartoons/admin_timeout.html" %}{% endif %}
 {% endblock %}

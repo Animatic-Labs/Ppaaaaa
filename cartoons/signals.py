@@ -4,7 +4,6 @@ from django.dispatch import receiver
 from axes.signals import user_locked_out
 from django.core.mail import send_mail
 from django.conf import settings
-from django.urls import reverse
 from django.utils import timezone
 
 
@@ -12,15 +11,16 @@ from django.utils import timezone
 def notify_lockout(sender, request, username, ip_address, **kwargs):
     """Письмо о блокировке без логина и IP. Детали остаются в axes."""
     now = timezone.now().strftime('%d.%m.%Y %H:%M UTC')
-    log_url = (settings.SITE_URL
-               + reverse('admin:axes_accessattempt_changelist'))
+    recipient = getattr(settings, "ADMIN_EMAIL", "")
+    if not recipient:
+        return
     subject = 'Блокировка входа на сайте'
     message = (f'Сработала блокировка после множества неудачных попыток '
                f'входа.\nВремя: {now}\nКого и откуда заблокировали - '
-               f'в журнале попыток входа: {log_url}')
+               f'в журнале попыток входа.')
 
     send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [
-        settings.ADMIN_EMAIL], fail_silently=True)
+        recipient], fail_silently=True)
 
 
 @receiver(post_delete, sender="cartoons.Cartoon")

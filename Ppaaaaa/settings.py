@@ -45,12 +45,14 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "Ppaaaaa.admin_security.private_responses",
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     "cartoons.two_factor.session_guard",
+    "cartoons.admin_access.AdminGate",
     'axes.middleware.AxesMiddleware',
     'cartoons.middleware.AccountAccessLogMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -188,6 +190,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'Ppaaaaa.admin_security.PrivateFormatter',
             'format': '{asctime} {levelname} {name}: {message}',
             'style': '{',
         },
@@ -211,6 +214,11 @@ LOGGING = {
         'level': 'WARNING',
     },
     'loggers': {
+        "django.security": {
+            "handlers": ["console", "file"],
+            "level": "WARNING",
+            "propagate": False,
+        },
         # Необработанные исключения и 5xx-ошибки во view
         'django.request': {
             'handlers': ['console', 'file'],
@@ -229,8 +237,11 @@ LOGGING = {
 # Настройки django-axes
 AXES_FAILURE_LIMIT = 5               # количество неудачных попыток
 AXES_COOLOFF_TIME = 1                # блокировка на 1 час (в часах)
-AXES_LOCK_OUT_BY_COMBINATION_USER_IP = True   # блокировать по паре (username,
-# IP)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+STAFF_2FA_REQUIRED = False
+LOGIN_IP_LIMIT_ENABLED = False
+ADMIN_PATH = os.environ.get("ADMIN_PATH")
+TEST_RUNNER = "Ppaaaaa.test_runner.IsolatedAdminRunner"
 AXES_ENABLE_ADMIN = True             # отображать логи в админке
 AXES_RESET_ON_SUCCESS = True         # сброс счётчика после успешного входа
 AXES_LOCKOUT_TEMPLATE = 'registration/locked_out.html'  # шаблон для
@@ -246,6 +257,13 @@ try:
     from .local_settings import * # type: ignore # noqa
 except ImportError:
     pass
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
 # django-debug-toolbar - только для локальной разработки, на проде
 # не устанавливается вообще (см. requirements-prod.txt)

@@ -79,13 +79,15 @@ def _wait_text(seconds):
     return '%d ч.' % math.ceil(minutes / 60)
 
 
-def hit(request, action):
+def hit(request, action, *, enrollment_user=None):
     """Проверяет лимит действия action и, если он не превышен,
     засчитывает действие. Возвращает None (можно) или текст ошибки
     для пользователя (лимит превышен, действие не засчитано)."""
     if not getattr(settings, 'RATE_LIMIT_ENABLED', True):
         return None
     kind, who = _actor(request, action)
+    if enrollment_user is not None:
+        kind, who = "user", f"u{enrollment_user.pk}"
     key = ('%s:%s' % (action, who))[:150]
     rules = LIMITS[action][kind]
     if connection.vendor == "sqlite":

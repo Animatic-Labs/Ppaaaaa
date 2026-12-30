@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from cartoons.models import SecondFactor
+from cartoons.models import SecondFactor, StaffSession
 from cartoons.two_factor import logger, notify
 
 
@@ -39,6 +39,9 @@ class Command(BaseCommand):
             raise CommandError("Проверьте ID, C-key и состояние 2FA")
         user = factor.user
         revoke_sessions(user)
+        StaffSession.objects.filter(user=user, revoked_at=None).update(
+            revoked_at=timezone.now()
+        )
         factor.delete()
         notify(user, "Администратор отключил двухфакторную аутентификацию")
         logger.warning("Admin reset 2FA, user=%s", user_id)

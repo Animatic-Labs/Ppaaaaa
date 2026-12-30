@@ -23,7 +23,7 @@ import time
 from collections import Counter
 from .utils import create_gif_from_frames, create_avatar_gif, validate_frames
 from .models import Mute
-from . import two_factor
+from . import admin_access, two_factor
 from . import ratelimit, frame_uploads, sound, layers, daily_themes, trump
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.auth import login, update_session_auth_hash
@@ -2716,7 +2716,7 @@ def verify_email(request, token):
     # Автоматически входим пользователя (опционально)
     editor_return = request.session.get("pending_editor_return", {})
     cartoon_return = request.session.get("pending_cartoon_return", {})
-    if two_factor.factor_for(user):
+    if two_factor.factor_for(user) or admin_access.required(user):
         return redirect("login")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     if editor_return.get("user") == user.pk:

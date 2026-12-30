@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Подтверждение доступа{% endblock %}
+{% block content %}
+<section class="card mx-auto my-4 col-lg-5">
+  <h1 class="card-header h5">Подтвердите доступ к админке</h1>
+  <div class="card-body">
+    <p>Если вы отправляли форму, изменения не сохранены. После подтверждения проверьте данные и отправьте форму заново.</p>
+    {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+    <form method="post">
+      {% csrf_token %}
+      {% include "cartoons/otp_field.html" %}
+      <button class="btn btn-success">Подтвердить</button>
+      <a class="btn btn-link" href="{% url 'security' %}">Отмена</a>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -9,6 +9,9 @@ from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils.html import format_html
 from . import two_factor
+from .admin_access import (
+    ConfirmationRequired, needs_code, owner, protect_owners,
+)
 from .models import (
     Cartoon, UserPreference, SiteSettings, AccountAccessLog,
     BannedIdentifier,
@@ -78,6 +81,31 @@ class AccountAccessLogInline(admin.TabularInline):
 
 
 class CustomUserAdmin(UserAdmin):
+    def save_model(self, request, obj, form, change):
+        if needs_code(request):
+            rights = {
+                "is_active", "is_staff", "is_superuser", "groups",
+                "user_permissions",
+            }
+            if obj.is_staff or obj.is_superuser:
+                rights.add("email")
+            if rights.intersection(form.changed_data):
+                raise ConfirmationRequired
+        if change and not owner(obj):
+            protect_owners([obj.pk])
+        super().save_model(request, obj, form, change)
+
+    def delete_model(self, request, obj):
+        protect_owners([obj.pk])
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        from django.db import transaction
+
+        with transaction.atomic():
+            protect_owners(queryset.values_list("pk", flat=True))
+            super().delete_queryset(request, queryset)
+
     inlines = (UserPreferenceInline, AccountAccessLogInline)
     list_display = UserAdmin.list_display + ('is_troll_flag',)
 

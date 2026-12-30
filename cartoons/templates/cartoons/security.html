@@ -31,7 +31,7 @@
           {% csrf_token %}
           {% if challenge %}
             {% include "cartoons/otp_field.html" %}
-            <label class="mb-3"><input type="checkbox" name="trust"> Запомнить это устройство на 30 дней</label>
+            {% if not mandatory %}<label class="mb-3"><input type="checkbox" name="trust"> Запомнить это устройство на 30 дней</label>{% endif %}
             <button class="btn btn-success w-100">Войти</button>
             <p class="small mt-3">Если вы потеряли телефон и резервные коды, обратитесь к администратору сайта.</p>
           {% elif qr %}
@@ -54,7 +54,11 @@
               {% include "cartoons/otp_field.html" %}
               <div class="d-flex flex-wrap gap-2">
                 <button class="btn btn-success" name="action" value="renew">Перевыпустить резервные коды</button>
+                {% if mandatory %}
+                <button class="btn btn-outline-primary" name="action" value="replace">Заменить приложение</button>
+                {% else %}
                 <button class="btn btn-outline-danger" name="action" value="disable">Отключить защиту</button>
+                {% endif %}
               </div>
             {% else %}
               <button class="btn btn-success" name="action" value="start">Получить QR-код</button>
@@ -66,6 +70,7 @@
         {% endif %}
       </div>
     </section>
+    {% if devices %}{% include "cartoons/staff_sessions.html" %}{% endif %}
   </div>
 </div>
 {% endblock %}

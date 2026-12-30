@@ -1,4 +1,5 @@
 from . import medals, moderation, notifications
+from . import session_views
 from .social import stickers
 from django.urls import path
 from django.views.generic import TemplateView
@@ -7,6 +8,10 @@ from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path("settings/security/sessions/<uuid:pk>/revoke/",
+         session_views.revoke, name="revoke_session"),
+    path("settings/security/sessions/revoke-others/",
+         session_views.revoke_others, name="revoke_others"),
     path("notifications/", notifications.inbox, name="notifications"),
     path("moderation/user/<int:user_id>/", moderation.mute, name="mute"),
     path("moderation/comment/<int:comment_id>/", moderation.mute,
@@ -161,14 +166,6 @@ urlpatterns = [
         views.get_avatar_cartoons,
         name='get_avatar_cartoons'),
     path('delete-avatar/', views.delete_avatar, name='delete_avatar'),
-    path(
-        'admin-default-avatar/<int:pk>/crop/',
-        views.admin_default_avatar_crop,
-        name='admin_default_avatar_crop'),
-    path(
-        'admin-default-avatar/<int:pk>/save/',
-        views.set_default_avatar,
-        name='set_default_avatar'),
     path('verify/<uuid:token>/', views.verify_email, name='verify_email'),
     path(
         'verification-sent/',

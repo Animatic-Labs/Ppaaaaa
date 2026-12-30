@@ -6,6 +6,17 @@ import os
 from .settings import BASE_DIR
 
 # 1. Окружение
+# Сначала проверьте восстановление и определение IP по docs/OPERATIONS.md.
+# Строгий режим включает учёт сеансов и таймеры. Нужна миграция 0066.
+STAFF_2FA_REQUIRED = False
+LOGIN_IP_LIMIT_ENABLED = False
+# ADMIN_PATH берётся из окружения. Явное значение здесь приоритетнее.
+# При DEBUG=False без 32 строчных hex-символов админка закрыта.
+# Генерация в закрытом терминале описана в docs/OPERATIONS.md.
+# ADMIN_PATH = ""
+# Диагностика на тестовой копии без принудительной блокировки скриптов.
+# ADMIN_CSP_REPORT_ONLY = True
+
 DEBUG = True  # На проде обязательно False.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "ppaaaaa.ru", "www.ppaaaaa.ru"]
 

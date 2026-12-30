@@ -26,6 +26,9 @@ from .helpers import PNG_FRAME
 class FactorBrowser(TransactionTestCase):
 
     def test_mobile(self):
+        User.objects.create_superuser(
+            "owner", "owner@example.invalid", "test-pass"
+        )
         owner = User.objects.create_user("test2fa", password="test-pass")
         cartoon = Cartoon(author=owner, title="Проверка")
         cartoon.frames_data = [PNG_FRAME]
@@ -47,6 +50,7 @@ class FactorBrowser(TransactionTestCase):
         with sync_playwright() as pw:
             browser = launch(pw)
             try:
+                self.check_owner_login(browser.new_page())
                 page = browser.new_page(viewport={"width": 390, "height": 844})
                 page.set_default_timeout(10000)
                 errors = []
@@ -56,6 +60,21 @@ class FactorBrowser(TransactionTestCase):
                 self.assertEqual(errors, [])
             finally:
                 browser.close()
+
+    def check_owner_login(self, page):
+        base = self.live_server_url
+        url = base + reverse("login")
+        page.goto(url)
+        page.fill("#id_username", "owner")
+        page.fill("#id_password", "test-pass")
+        with page.expect_response(
+            lambda r: r.url == url and r.request.method == "POST"
+        ) as result:
+            page.click("button[type=submit].btn-success")
+        response = result.value
+        self.assertEqual(response.request.header_value("origin"), base)
+        self.assertEqual(response.status, 302)
+        page.close()
 
     def check_pages(self, page, cartoon):
         base = self.live_server_url
