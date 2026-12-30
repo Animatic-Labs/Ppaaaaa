@@ -563,9 +563,11 @@ def cartoon_frame(request, pk):
     ):
         raise Http404
     index = int(raw)
-    # Viewing and continuing are public. Editing requires the same access
+    # Viewing is public. Editing requires the same access
     # as opening the editor, including after logout or an avatar change.
     allowed = Cartoon.objects.filter(pk=pk)
+    if purpose == "continue":
+        allowed = allowed.continuable_by(request.user)
     if purpose == "edit":
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
@@ -974,6 +976,8 @@ def delete_own_cartoon(request, pk):
 @require_GET
 def get_recommendations(request, pk):
     cartoon = get_object_or_404(Cartoon, pk=pk)
+    if cartoon.is_draft:
+        return JsonResponse({"html": "", "empty": True, "has_next": False})
     author_filter = request.GET.get("filter", "no_anonymous")
     if author_filter not in REC_FILTERS or (
         author_filter == "author" and not cartoon.author_id
@@ -1086,11 +1090,14 @@ def get_continuations(request, pk):
 
 
 @require_POST
+@transaction.atomic
 def toggle_cartoon_like(request, pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
-    cartoon = get_object_or_404(Cartoon, pk=pk)
+    cartoon = get_object_or_404(
+        Cartoon.objects.select_for_update(), pk=pk, is_draft=False,
+    )
     with daily_themes.before_like(cartoon):
         like, created = CartoonLike.objects.get_or_create(
             cartoon=cartoon, user=request.user
@@ -1267,7 +1274,7 @@ def _serialize_comment(comment, request, current_level=0,
 
 @require_GET
 def get_comments(request, pk):
-    cartoon = get_object_or_404(Cartoon, pk=pk)
+    cartoon = get_object_or_404(Cartoon, pk=pk, is_draft=False)
     return _top_level_comments_response(
         request, Comment.objects.filter(cartoon=cartoon),
         cartoon_author_id=cartoon.author_id,
@@ -1332,7 +1339,8 @@ def _top_level_comments_response(request, base_qs, cartoon_author_id,
 @require_GET
 def get_replies(request, comment_pk):
     parent = get_object_or_404(
-        Comment.objects.select_related('cartoon'),
+        Comment.objects.exclude(cartoon__is_draft=True)
+        .select_related('cartoon'),
         pk=comment_pk)
 
     try:
@@ -1388,7 +1396,8 @@ def get_thread(request, comment_pk):
     """Возвращает ветку для модалки: корневой комментарий +
     постраничные прямые ответы на большой глубине вложенности."""
     root = get_object_or_404(
-        Comment.objects.select_related('cartoon'),
+        Comment.objects.exclude(cartoon__is_draft=True)
+        .select_related('cartoon'),
         pk=comment_pk)
     page = _int_param(request, 'page', 1, minimum=1)
     per_page = 10
@@ -1447,8 +1456,11 @@ def get_thread(request, comment_pk):
 
 
 @require_POST
+@transaction.atomic
 def add_comment(request, pk):
-    cartoon = get_object_or_404(Cartoon, pk=pk)
+    cartoon = get_object_or_404(
+        Cartoon.objects.select_for_update(), pk=pk, is_draft=False,
+    )
     return _create_comment(request, cartoon=cartoon)
 
 
@@ -1621,7 +1633,7 @@ def mark_comments_seen(request, pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
     updated = Cartoon.objects.filter(
-        pk=pk, author=request.user
+        pk=pk, author=request.user, is_draft=False
     ).update(author_last_seen_comments=timezone.now())
     if not updated:
         return JsonResponse({'error': 'forbidden'}, status=403)
@@ -1633,7 +1645,8 @@ def pin_comment(request, comment_pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
     comment = get_object_or_404(
-        Comment.objects.select_related('cartoon'),
+        Comment.objects.exclude(cartoon__is_draft=True)
+        .select_related('cartoon'),
         pk=comment_pk)
     if comment.cartoon is None:
         allowed = request.user.is_staff  # страница - закрепляют админы
@@ -1652,7 +1665,9 @@ def get_comment_descendants_count(request, comment_pk):
         return JsonResponse({'error': 'login_required'}, status=401)
     if not request.user.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
-    get_object_or_404(Comment, pk=comment_pk)
+    get_object_or_404(
+        Comment.objects.exclude(cartoon__is_draft=True), pk=comment_pk,
+    )
     return JsonResponse({'count': _count_descendant_comments(comment_pk)})
 
 
@@ -1662,7 +1677,9 @@ def delete_comment(request, comment_pk):
         return JsonResponse({'error': 'login_required'}, status=401)
     if not request.user.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
-    comment = get_object_or_404(Comment, pk=comment_pk)
+    comment = get_object_or_404(
+        Comment.objects.exclude(cartoon__is_draft=True), pk=comment_pk,
+    )
     if not two_factor.action_allowed(request):
         return two_factor.denied()
     comment.delete()
@@ -1675,7 +1692,8 @@ def delete_own_comment(request, comment_pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
     comment = get_object_or_404(
-        Comment.objects.select_related('cartoon'), pk=comment_pk)
+        Comment.objects.exclude(cartoon__is_draft=True)
+        .select_related('cartoon'), pk=comment_pk)
     is_cartoon_author = (
         comment.cartoon is not None and comment.cartoon.author == request.user)
     if comment.author != request.user and not is_cartoon_author:
@@ -1701,7 +1719,9 @@ def edit_comment(request, comment_pk):
         return JsonResponse({"error": "Действует мут"}, status=403)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
-    comment = get_object_or_404(Comment, pk=comment_pk)
+    comment = get_object_or_404(
+        Comment.objects.exclude(cartoon__is_draft=True), pk=comment_pk,
+    )
     if comment.author != request.user:
         return JsonResponse({'error': 'forbidden'}, status=403)
     if comment.is_deleted:
@@ -1727,7 +1747,9 @@ def toggle_comment_like(request, comment_pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
-    comment = get_object_or_404(Comment, pk=comment_pk)
+    comment = get_object_or_404(
+        Comment.objects.exclude(cartoon__is_draft=True), pk=comment_pk,
+    )
     like, created = CommentLike.objects.get_or_create(
         comment=comment, user=request.user
     )
@@ -1818,7 +1840,7 @@ def editor(request, pk=None):
 
     # Продолжение чужого/своего мульта: GET .../new/?continue=<pk> -
     # открывает редактор с кадрами исходного мульта, предзагруженными
-    # для продолжения. Доступно всем, даже анонимам, и не трогает
+    # для продолжения. Черновики продолжает только автор. Не меняет
     # исходный мульт - это создание нового мульта, а не его правка.
     continuation_source = None
     if not pk and request.method == 'GET':
@@ -1827,10 +1849,19 @@ def editor(request, pk=None):
                 pk=int(request.GET.get('continue', 0)))
         except (Cartoon.DoesNotExist, ValueError, TypeError):
             continuation_source = None
+        if (continuation_source and continuation_source.is_draft
+                and (not request.user.is_authenticated
+                     or continuation_source.author_id != request.user.pk)):
+            return HttpResponseForbidden()
         if continuation_source and not continuation_source.frame_count:
             continuation_source = None
 
     if request.method == 'POST':
+        draft = request.POST.get("is_draft")
+        if draft not in (None, "0", "1"):
+            return HttpResponse(status=400)
+        if draft == "1" and not request.user.is_authenticated:
+            return HttpResponseForbidden()
         save_started = time.monotonic()
         limited = ratelimit.hit(request, 'cartoon_save')
         if limited:
@@ -2013,6 +2044,16 @@ def editor(request, pk=None):
                         request, cartoon,
                         "Для темы дня нужно не менее 10 кадров.", 400,
                     )
+            elif cartoon.continuation_of_id:
+                parents = Cartoon.objects.select_for_update()
+                if not parents.continuable_by(request.user).filter(
+                    pk=cartoon.continuation_of_id,
+                ).exists():
+                    return HttpResponseForbidden()
+            if draft is not None:
+                cartoon.is_draft = draft == "1"
+            if pk and current.is_draft and not cartoon.is_draft:
+                cartoon.created_at = timezone.now()
             sound_entry = None
             if soundtrack is not None:
                 from .leaves import settle_sound, sound_error
@@ -2339,6 +2380,7 @@ def user_profile(request, username):
 
     elif tab == 'liked':
         liked_list = Cartoon.objects.visible().filter(
+            is_draft=False,
             likes__user=profile_user
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
@@ -2348,6 +2390,7 @@ def user_profile(request, username):
 
     elif tab == 'favorites':
         fav_list = Cartoon.objects.visible().filter(
+            is_draft=False,
             favorited_by__user=profile_user
         ).annotate(
             unique_views_count=Count('unique_views', distinct=True),
@@ -2387,11 +2430,14 @@ def save_user_note(request, username):
 
 
 @require_POST
+@transaction.atomic
 def toggle_favorite(request, pk):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
 
-    cartoon = get_object_or_404(Cartoon, pk=pk)
+    cartoon = get_object_or_404(
+        Cartoon.objects.select_for_update(), pk=pk, is_draft=False,
+    )
     fav, created = Favorite.objects.get_or_create(
         user=request.user, cartoon=cartoon)
     if not created:
@@ -2418,7 +2464,7 @@ def _latest_comments(user):
     comments = list(
         Comment.objects.filter(is_deleted=False)
         .filter(
-            Q(cartoon__isnull=False) | Q(page__in=contests)
+            Q(cartoon__is_draft=False) | Q(page__in=contests)
             | Q(page__in=topics)
         )
         .exclude(cartoon__author_id__in=Mute.active().values("user_id"))
@@ -2497,11 +2543,11 @@ def get_user_profile_comments(request, username):
     per_page = 10
 
     if comment_type == 'cartoon':
-        base_filter = Comment.objects.filter(
+        base_filter = Comment.objects.exclude(cartoon__is_draft=True).filter(
             cartoon__author=profile_user, is_deleted=False)
         related = ('author', 'author__preference', 'cartoon')
     else:
-        base_filter = Comment.objects.filter(
+        base_filter = Comment.objects.exclude(cartoon__is_draft=True).filter(
             author=profile_user, is_deleted=False,
         ).exclude(cartoon__author_id__in=Mute.active().values("user_id"))
         related = ('author', 'author__preference', 'cartoon')

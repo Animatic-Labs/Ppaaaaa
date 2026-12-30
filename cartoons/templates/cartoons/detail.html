@@ -26,6 +26,8 @@
 {% endif %}
 {% endblock %}
 
+{% block body_attributes %}{% if cartoon.is_draft %} class="draft-page"{% endif %}{% endblock %}
+
 {% block content %}
 {% if feed_mode %}
 <div class="feed-layout">
@@ -96,9 +98,10 @@
         {% endif %}
         {% endif %}
 
-        <div class="card mb-3{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if feed_trump or feed_single %} feed-trump{% endif %}">
+        <div class="card mb-3{% if cartoon.is_draft %} draft-info{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if feed_trump or feed_single %} feed-trump{% endif %}">
             <div class="card-body">
                 {% if feed_trump or feed_single %}<a class="feed-trump-label" href="{% url 'trump_place' %}{% if feed_single %}?slot=1{% endif %}">Козырное место{% if feed_single %} 1{% endif %}</a>{% endif %}
+                {% if cartoon.is_draft %}<span class="badge text-bg-dark mb-2">Черновик</span>{% endif %}
                 <h1 class="h4 mb-3 title-clamp" title="{{ cartoon.title }}">{{ cartoon.title }}</h1>
                 {% include "cartoons/_daily_messages.html" %}
                 {% if cartoon.daily_entry and not cartoon.daily_entry.excluded %}
@@ -128,11 +131,18 @@
                         {% endif %}
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
+                        {% if cartoon.is_draft and user.is_authenticated and user.pk == cartoon.author_id %}
+                        <a class="btn btn-sm btn-black" href="{% url 'editor_create' %}?continue={{ cartoon.pk }}">
+                            <i class="bi bi-pencil-fill"></i> Продолжить
+                        </a>
+                        {% endif %}
+                        {% if not cartoon.is_draft %}
                         <button id="cartoon-like-btn"
                                 class="btn btn-sm {% if user_liked %}btn-danger{% else %}btn-outline-danger{% endif %}"
                                 data-liked="{{ user_liked|yesno:'true,false' }}">
                             {% include 'cartoons/_season_like.html' %} <span id="cartoon-likes-count">{{ likes_count }}</span>
                         </button>
+                        {% endif %}
                         {% if user.is_authenticated %}
                         {% if can_give %}
                         <form method="post" action="{% url 'give_medal' cartoon.pk %}" class="medal-action"
@@ -142,11 +152,13 @@
                             <button disabled class="btn btn-sm btn-outline-secondary"><img width="18" src="{% static 'cartoons/medal.png' %}" alt=""> Наградить</button>
                         </form>
                         {% endif %}
+                        {% if not cartoon.is_draft %}
                         <button id="cartoon-favorite-btn"
                                 class="btn btn-sm {% if user_favorited %}btn-warning{% else %}btn-outline-warning{% endif %}"
                                 data-favorited="{{ user_favorited|yesno:'true,false' }}">
                             ★ Избранное
                         </button>
+                        {% endif %}
                         {% endif %}
                         <div class="dropdown" id="share" data-url="{{ share_url|default:og_url }}" data-stickers="{% url 'stickers' %}">
                             <button class="btn btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-share"></i> Поделиться</button>
@@ -250,14 +262,16 @@
         {% if feed_mode %}
         <a class="btn btn-outline-secondary w-100 mb-3" href="{% url 'detail' cartoon.pk %}">Перейти на страницу мульта</a>
         {% else %}
-        {% include 'cartoons/_comments_block.html' %}
+        {% if not cartoon.is_draft %}{% include 'cartoons/_comments_block.html' %}{% endif %}
     </div>
 
     <!-- Правая колонка: происхождение мульта + рекомендации -->
     <div class="col-md-4">
+        {% if not cartoon.is_draft %}
         <a class="btn btn-black w-100 mb-3" href="{% url 'editor_create' %}?continue={{ cartoon.pk }}">
             <i class="bi bi-pencil-fill"></i> Продолжить
         </a>
+        {% endif %}
 
         {% if continuation_original %}
         <div class="mb-3">
@@ -281,6 +295,7 @@
         </div>
         {% endif %}
 
+        {% if not cartoon.is_draft %}
         {% if not user.is_authenticated %}
         <a class="d-block mb-3" href="{% url 'editor_create' %}">
             <img class="img-fluid d-block mx-auto" width="350" height="350"
@@ -315,6 +330,7 @@
         <div id="rec-loading" class="text-center py-3">
             <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
         </div>
+        {% endif %}
     </div>
 </div>
 {% endif %}
@@ -343,13 +359,12 @@
 </script>
 {% endif %}
 <script src="{% static_v 'cartoons/js/social.js' %}"></script>
-{% if not feed_mode %}<script src="{% static_v 'cartoons/js/comments.js' %}"></script>{% endif %}
+{% if not feed_mode and not cartoon.is_draft %}<script src="{% static_v 'cartoons/js/comments.js' %}"></script>{% endif %}
 
 <script>
 (function () {
     const LIKE_URL        = "{% url 'toggle_cartoon_like' cartoon.pk %}";
     const FAVORITE_URL    = "{% url 'toggle_favorite' cartoon.pk %}";
-    const REC_URL         = "{% url 'get_recommendations' cartoon.pk %}";
     const CONTINUATIONS_URL = "{% url 'get_continuations' cartoon.pk %}";
     const INDEX_URL       = "{% url 'index' %}";
     const DEFAULT_AVATAR_URL = "{% static 'cartoons/images/default_avatar.png' %}";
@@ -373,7 +388,7 @@
     // иначе зелёные бейджи "новых ответов" обнулятся ещё до того, как
     // автор мульта успеет их увидеть). sendBeacon надёжно срабатывает
     // даже при закрытии вкладки, в отличие от обычного fetch.
-    if ({% if feed_mode %}false{% else %}IS_OWN_CARTOON{% endif %} && navigator.sendBeacon) {
+    if ({% if feed_mode or cartoon.is_draft %}false{% else %}IS_OWN_CARTOON{% endif %} && navigator.sendBeacon) {
         window.addEventListener('pagehide', function() {
             const formData = new FormData();
             formData.append('csrfmiddlewaretoken', getCsrf());
@@ -403,7 +418,7 @@
     const likeBtn    = document.getElementById('cartoon-like-btn');
     const likesCount = document.getElementById('cartoon-likes-count');
     let liking = false;
-    likeBtn.addEventListener('click', async () => {
+    likeBtn?.addEventListener('click', async () => {
         if (liking) return; liking = true;
         try {
             const resp = await postJson(LIKE_URL, {});
@@ -524,6 +539,8 @@
         loadContinuations();
     }
 
+    {% if not cartoon.is_draft %}
+    const REC_URL = "{% url 'get_recommendations' cartoon.pk %}";
     // ── Рекомендации ─────────────────────────────────────────────────────────
     const recContainer         = document.getElementById('rec-container');
     const recEmpty             = document.getElementById('rec-empty');
@@ -569,7 +586,7 @@
     recSortSelect.addEventListener('change', function() { loadRecommendations(true); });
     recLoadMoreBtn.addEventListener('click', function() { loadRecommendations(false); });
     loadRecommendations(true);
-
+    {% endif %}
     {% endif %}
 
     // ── Теги / описание ──────────────────────────────────────────────────────
@@ -586,7 +603,7 @@
     initClamp(document.getElementById('tags-text'), document.getElementById('tags-toggle'));
     initClamp(document.getElementById('desc-text'), document.getElementById('desc-toggle'));
 
-    {% if not feed_mode %}
+    {% if not feed_mode and not cartoon.is_draft %}
     // ── Комментарии (общий блок, js/comments.js) ─────────────────────────────
     initComments({
         focusComment: {{ focus_comment|default:"null" }},

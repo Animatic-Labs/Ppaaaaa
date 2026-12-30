@@ -1631,3 +1631,39 @@ a.super-pill::before, .super-pill :is(.tag-pill-label, .search-chip-label)::befo
     overflow-wrap: anywhere;
 }
 .inline-draft img { cursor: text; }
+
+body.draft-page {
+    background: #303235;
+}
+.draft-preview {
+    display: block;
+    position: relative;
+}
+.draft-preview img { display: block; }
+.draft-label {
+    position: absolute;
+    bottom: .45rem;
+    right: .45rem;
+    background: rgba(26, 27, 29, .94);
+    color: #fff;
+    pointer-events: none;
+}
+.compact-card .draft-label {
+    bottom: .25rem;
+    right: .25rem;
+    font-size: .68rem;
+}
+.card.draft-info,
+.cartoon-card.draft-card,
+.compact-card.draft-card {
+    --bs-body-color-rgb: 255, 255, 255;
+    --bs-secondary-color: #dedede;
+    --bs-card-color: white;
+    background: #393b3e !important;
+    color: white !important;
+}
+.compact-card.draft-card {
+    padding: .5rem;
+    border-radius: .5rem;
+}
+.draft-card .username-link { color: #fff; }

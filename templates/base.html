@@ -21,7 +21,7 @@
     <script defer src="{% static_v 'cartoons/js/notifications.js' %}"></script>
     {% endif %}
 </head>
-<body>
+<body{% block body_attributes %}{% endblock %}>
     {% if request.has_factor %}
     <dialog id="factor-dialog" class="rounded border bg-body text-body" aria-labelledby="factor-title">
         <form method="dialog">

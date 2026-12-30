@@ -156,6 +156,7 @@ class AFXBrowser(TransactionTestCase):
                 server.shutdown()
                 thread.join()
         cartoon = Cartoon.objects.get()
+        self.assertFalse(cartoon.is_draft)
         self.assertEqual(cartoon.title, "Edited")
         self.assertEqual(cartoon.frame_backgrounds, ["#123456"])
 
@@ -189,6 +190,7 @@ class AFXBrowser(TransactionTestCase):
                 page.locator(".ink-color").get_attribute("data-color"),
                 "#ffffff",
             )
+            expect(page.locator("#publish-draft")).to_be_visible()
             app.roots = roots
 
             def opened(tab, url):
@@ -198,6 +200,18 @@ class AFXBrowser(TransactionTestCase):
             def save(tab, title):
                 tab.click("#save-btn")
                 tab.fill("#modal-title", title)
+                draft = tab.locator("#publish-draft")
+                expect(draft).to_be_visible()
+                row = tab.locator("#draft-option").bounding_box()
+                for button in ("#confirm-save", "#saveModal [data-close]"):
+                    box = tab.locator(button).last.bounding_box()
+                    self.assertLessEqual(row["y"] + row["height"], box["y"])
+                if title == "Created":
+                    expect(draft).not_to_be_checked()
+                    draft.check()
+                elif title == "Edited":
+                    expect(draft).to_be_checked()
+                    draft.uncheck()
                 tab.click("#confirm-save")
 
             def draw():
@@ -247,12 +261,27 @@ class AFXBrowser(TransactionTestCase):
                 message = page.locator("#save-error").text_content()
                 status = page.locator("#publication-status").text_content()
                 self.fail(f"{error}\n{message}\n{status}\n{errors}")
+            badge = page.locator("span.badge", has_text="Черновик")
+            expect(badge).to_be_visible()
             pk = int(page.url.rstrip("/").split("/")[-1])
             page.wait_for_function(
                 'document.querySelector("panetix-player").shadowRoot'
                 '.querySelector("#frame-display").style.backgroundColor'
                 ' === "rgb(18, 52, 86)"',
             )
+            expect(page.locator("body")).to_have_css(
+                "background-color", "rgb(48, 50, 53)",
+            )
+            expect(page.locator("#rec-container")).to_have_count(0)
+            action = page.locator(".draft-info a", has_text="Продолжить")
+            expect(action).to_be_visible()
+            page.goto(base + reverse("user_profile", args=["test-afx"]))
+            preview = page.locator(".draft-preview img").bounding_box()
+            mark = page.locator(".draft-label").bounding_box()
+            for axis, size in (("x", "width"), ("y", "height")):
+                gap = (preview[axis] + preview[size]
+                       - mark[axis] - mark[size])
+                self.assertTrue(0 < gap < 12)
             edit = base + reverse("editor_edit", args=[pk])
             opened(page, edit)
             self.assertEqual(

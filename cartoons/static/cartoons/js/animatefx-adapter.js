@@ -142,6 +142,8 @@
             data.set("batch",batch);
             data.set("frame_plan",JSON.stringify(frames));
             data.set("revision",revision);
+            const draft = document.getElementById("publish-draft");
+            if (draft) data.set("is_draft", draft.checked ? "1" : "0");
             data.set("title",metadata.title);
             data.set("description",metadata.description);
             data.set("tags",JSON.stringify(metadata.tags));
@@ -322,6 +324,11 @@
             }
         } else if (destination) location.assign(destination.href);
     });
+    const option = document.getElementById("draft-option");
     editor.append(document.getElementById("afx-information"));
+    if (option && Number(editor.apiVersion.split(".")[1]) >= 12) {
+        option.slot = "publication-options";
+        editor.append(option);
+    }
     mount.append(editor);
 })();

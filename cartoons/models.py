@@ -63,10 +63,18 @@ class CartoonQuerySet(models.QuerySet):
         return self.exclude(author_id__in=Mute.active().values("user_id"))
 
     def discoverable(self):
-        return self.visible().filter(in_album=True)
+        return self.visible().filter(in_album=True, is_draft=False)
+
+    def continuable_by(self, user):
+        if user.is_authenticated:
+            return self.filter(
+                models.Q(is_draft=False) | models.Q(author=user),
+            )
+        return self.filter(is_draft=False)
 
 
 class Cartoon(models.Model):
+    is_draft = models.BooleanField(default=False, verbose_name="Черновик")
     in_album = models.BooleanField(default=True, verbose_name="В альбоме")
     objects = CartoonQuerySet.as_manager()
 

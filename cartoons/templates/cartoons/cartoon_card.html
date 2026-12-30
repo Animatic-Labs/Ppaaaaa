@@ -1,12 +1,17 @@
 {% load static cartoon_tags %}
 {% if compact %}
-<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump or cartoon.regular_trump %} compact-trump{% endif %}">
+<a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body compact-card d-flex gap-2{% if cartoon.is_draft %} draft-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if cartoon.is_trump or cartoon.regular_trump %} compact-trump{% endif %}">
 {% include "cartoons/_medal_stack.html" %}
+    {% if cartoon.is_draft %}<div class="draft-preview flex-shrink-0 align-self-start">{% endif %}
     {% if cartoon.preview %}
     <img src="{{ cartoon.preview.url }}" class="compact-card-img flex-shrink-0" alt="{{ cartoon.title }}">
     {% else %}
     <div class="compact-card-img compact-card-placeholder flex-shrink-0 bg-body-tertiary d-flex align-items-center justify-content-center">
         <span class="text-muted" style="font-size:0.68rem;">Нет превью</span>
+    </div>
+    {% endif %}
+    {% if cartoon.is_draft %}
+        <span class="badge draft-label">Черновик</span>
     </div>
     {% endif %}
     <div class="min-w-0">
@@ -17,9 +22,9 @@
         </div>
         {% endif %}
         <div class="compact-card-stats text-muted">
-            <span title="Лайки">{% include 'cartoons/_season_like.html' %} {{ cartoon.likes.count }}</span>
+            {% if not cartoon.is_draft %}<span title="Лайки">{% include 'cartoons/_season_like.html' %} {{ cartoon.likes.count }}</span>
             <span class="mx-1">·</span>
-            <span title="Уникальных: {{ cartoon.unique_views_count }} / Всего: {{ cartoon.views_count }}"><i class="bi bi-eye-fill"></i> {{ cartoon.unique_views_count }}</span>
+            {% endif %}<span title="Уникальных: {{ cartoon.unique_views_count }} / Всего: {{ cartoon.views_count }}"><i class="bi bi-eye-fill"></i> {{ cartoon.unique_views_count }}</span>
             <span class="mx-1">·</span>
             <span title="{{ cartoon.created_at|date:'d.m.Y H:i' }}">{{ cartoon.created_at|time_ago }}</span>
         </div>
@@ -28,7 +33,7 @@
 </a>
 {% else %}
 <div class="col{% if show_pin and active_tab == 'all' %} d-flex flex-column{% endif %}">
-    <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_trump or cartoon.regular_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
+    <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_draft %} draft-card{% endif %}{% if cartoon.is_trump or cartoon.regular_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
         {% if show_pin %}
         <div class="cartoon-preview-wrap">
             <button type="button"
@@ -38,7 +43,7 @@
                 <i class="bi bi-pin-angle-fill"></i>
             </button>
         {% endif %}
-        <a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body">
+        <a href="{% url 'detail' cartoon.pk %}" class="text-decoration-none text-body{% if cartoon.is_draft %} draft-preview{% endif %}">
 {% include "cartoons/_medal_stack.html" %}
             {% if cartoon.preview %}
             <img src="{{ cartoon.preview.url }}" class="card-img-top card-preview-img" alt="{{ cartoon.title }}">
@@ -47,6 +52,7 @@
                 <span class="text-muted">Нет превью</span>
             </div>
             {% endif %}
+            {% if cartoon.is_draft %}<span class="badge draft-label">Черновик</span>{% endif %}
         </a>
         {% if show_pin %}
         </div>
@@ -68,10 +74,10 @@
                 {% endif %}
                 <div class="card-stats d-flex gap-1 text-muted flex-wrap" style="font-size:0.78rem">
                     <span title="Кадры"><i class="bi bi-film"></i> {{ cartoon.frame_count }}</span>
-                    <span title="Лайки">{% include 'cartoons/_season_like.html' %} {{ cartoon.likes.count }}</span>
+                    {% if not cartoon.is_draft %}<span title="Лайки">{% include 'cartoons/_season_like.html' %} {{ cartoon.likes.count }}</span>
                     <span title="Комментарии"><i class="bi bi-chat-fill"></i> {{ cartoon.comments.count }}</span>
                     {% if cartoon.new_comments_count %}<span title="Новые комментарии" class="badge-slime"><i class="bi bi-chat-fill"></i> {{ cartoon.new_comments_count }}</span>{% endif %}
-                    <span class="views-tooltip" data-tooltip="Уникальных: {{ cartoon.unique_views_count }} / Всего: {{ cartoon.views_count }}"><i class="bi bi-eye-fill"></i> {{ cartoon.unique_views_count }}</span>
+                    {% endif %}<span class="views-tooltip" data-tooltip="Уникальных: {{ cartoon.unique_views_count }} / Всего: {{ cartoon.views_count }}"><i class="bi bi-eye-fill"></i> {{ cartoon.unique_views_count }}</span>
                     <span class="ms-auto" title="{{ cartoon.created_at|date:'d.m.Y H:i' }}">{{ cartoon.created_at|time_ago }}</span>
                 </div>
             </div>
