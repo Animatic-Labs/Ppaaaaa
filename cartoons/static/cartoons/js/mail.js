@@ -10,35 +10,25 @@
         const input = byId(id);
         if (!input) return;
         const results = byId(id + "-results");
-        const cartoon = id === "cartoon";
         let timer;
         let version = 0;
         input.addEventListener("input", () => {
             const current = ++version;
             results.replaceChildren();
-            if (cartoon) byId("compose").querySelector("[name=cartoon]").value = "";
             clearTimeout(timer);
             if (!input.value.trim()) return;
             timer = setTimeout(async () => {
                 const params = new URLSearchParams({q: input.value});
-                if (cartoon) params.set("cartoon", "1");
                 try {
                     const response = await fetch(mail.dataset.find + "?" + params, {mode: "same-origin"});
                     const data = await response.json();
                     if (current !== version) return;
                     if (!data.items.length) results.textContent = "Ничего не найдено";
                     for (const [pk, title] of data.items) {
-                        const option = document.createElement(cartoon ? "button" : "a");
+                        const option = document.createElement("a");
                         option.className = "list-group-item list-group-item-action text-break";
-                        option.textContent = cartoon ? title + " (#" + pk + ")" : "@" + title;
-                        if (cartoon) {
-                            option.type = "button";
-                            option.onclick = () => {
-                                input.value = option.textContent;
-                                byId("compose").querySelector("[name=cartoon]").value = pk;
-                                results.replaceChildren();
-                            };
-                        } else option.href = "?peer=" + pk;
+                        option.textContent = "@" + title;
+                        option.href = "?peer=" + pk;
                         results.append(option);
                     }
                 } catch {
@@ -48,16 +38,99 @@
         });
     }
     search("peer");
-    search("cartoon");
+    const stickers = window.cartoonStickers;
+    const input = byId("compose")?.querySelector("textarea");
+    if (input) {
+        const draft = document.createElement("div");
+        draft.id = "draft";
+        draft.className = "form-control";
+        draft.setAttribute("contenteditable", "plaintext-only");
+        draft.setAttribute("role", "textbox");
+        draft.setAttribute("aria-multiline", "true");
+        draft.setAttribute("aria-label", "Сообщение");
+        input.before(draft);
+        input.hidden = true;
+        stickers.editor(input, input);
+
+        // Keep plain links in the form and translate selection offsets through images.
+        function plain(root) {
+            const copy = root.cloneNode(true);
+            copy.querySelectorAll("img").forEach(img => img.replaceWith(img.dataset.link));
+            copy.querySelectorAll("br").forEach(br => br.replaceWith("\n"));
+            return copy.textContent;
+        }
+        function remember() {
+            const selection = getSelection();
+            if (!selection.rangeCount) return;
+            const range = selection.getRangeAt(0);
+            if (!draft.contains(range.commonAncestorContainer)) return;
+            const before = document.createRange();
+            before.selectNodeContents(draft);
+            before.setEnd(range.startContainer, range.startOffset);
+            const start = plain(before.cloneContents()).length;
+            input.setSelectionRange(start, start + plain(range.cloneContents()).length);
+        }
+        document.addEventListener("selectionchange", remember);
+        function position(offset) {
+            for (const node of draft.childNodes) {
+                const length = node.dataset?.link?.length ?? node.length;
+                if (offset <= length) {
+                    if (node.nodeType === Node.TEXT_NODE) return [node, offset];
+                    return [draft, Array.from(draft.childNodes).indexOf(node) + Number(offset > 0)];
+                }
+                offset -= length;
+            }
+            return [draft, draft.childNodes.length];
+        }
+        let revision = 0;
+        async function paint() {
+            const current = ++revision;
+            const temp = document.createElement("div");
+            await stickers.render(temp, input.value);
+            if (current !== revision) return;
+            for (const link of temp.querySelectorAll("a")) {
+                const img = link.firstChild;
+                img.draggable = false;
+                img.onerror = () => img.replaceWith(img.dataset.link);
+                link.replaceWith(img);
+            }
+            draft.replaceChildren(...temp.childNodes);
+            if (document.activeElement === draft) {
+                getSelection().setBaseAndExtent(...position(input.selectionStart),
+                    ...position(input.selectionEnd));
+            }
+        }
+        let timer;
+        draft.addEventListener("input", event => {
+            revision++;
+            clearTimeout(timer);
+            const value = plain(draft);
+            if (value.length > input.maxLength && !event.isComposing) {
+                paint();
+                return;
+            }
+            input.value = value;
+            remember();
+            if (!event.isComposing && /\/cartoon\//i.test(input.value)) {
+                timer = setTimeout(paint, 220);
+            }
+        });
+        input.addEventListener("input", () => {
+            clearTimeout(timer);
+            const start = input.selectionStart;
+            draft.textContent = input.value;
+            draft.focus();
+            getSelection().collapse(...position(start));
+            paint();
+        });
+        draft.textContent = input.value;
+        input.setSelectionRange(input.value.length, input.value.length);
+        if (input.value) paint();
+    }
     mail.addEventListener("submit", event => {
         if (event.submitter?.value === "report" &&
             !confirm("Отправить всем администраторам последние 10 сообщений диалога с вложениями?")) {
             event.preventDefault();
-        }
-        if (event.target.id === "compose" && byId("cartoon").value &&
-            !event.target.querySelector("[name=cartoon]").value) {
-            event.preventDefault();
-            byId("cartoon-results").textContent = "Выберите мульт из списка или очистите поле.";
         }
     });
 
@@ -67,7 +140,15 @@
         const box = byId("letters");
         box.scrollTop = box.scrollHeight;
     }
-    if (!past) bottom();
+    async function displayLetters() {
+        const box = byId("letters");
+        if (!past) bottom();
+        const top = box.scrollTop;
+        await Promise.all(Array.from(box.querySelectorAll(".letter-text"),
+            target => stickers.render(target, target.textContent)));
+        if (!past && box.scrollTop === top) bottom();
+    }
+    displayLetters();
     async function refresh(initial = false) {
         if (document.hidden || busy) return;
         busy = true;
@@ -92,7 +173,7 @@
                 sidebar.scrollTop = scroll;
                 if (next.dataset.latest !== current.dataset.latest) {
                     current.replaceWith(next);
-                    if (!past) bottom();
+                    displayLetters();
                 }
             }
             const latest = byId("conversation").dataset.latest;

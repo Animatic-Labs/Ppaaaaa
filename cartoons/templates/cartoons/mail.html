@@ -3,13 +3,14 @@
 {% block title %}Личные сообщения{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{% static_v 'cartoons/css/mail.css' %}">
+<script defer src="{% static_v 'cartoons/js/social.js' %}"></script>
 <script defer src="{% static_v 'cartoons/js/mail.js' %}"></script>
 {% endblock %}
 {% block content %}
 <h2>Личные сообщения</h2>
 {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>
 {% elif request.GET.done == "report" %}<p role="status">Жалоба отправлена администрации.</p>{% endif %}
-<div id="mail" data-find="{% url 'mail_find' %}" data-owner="{{ user.pk }}">
+<div id="mail" data-url="{{ site_url }}" data-stickers="{% url 'stickers' %}" data-find="{% url 'mail_find' %}" data-owner="{{ user.pk }}">
     <div class="mail-search">
         <input id="peer" class="form-control" placeholder="Начать диалог по нику" aria-label="Поиск по нику" autocomplete="off">
         <div id="peer-results" class="list-group"></div>
@@ -23,13 +24,8 @@
             <label class="flex-fill">Картинка до 5 МБ
                 <input class="form-control" type="file" name="picture" accept="image/png,image/jpeg">
             </label>
-            <label class="flex-fill">Прикрепить мульт
-                <input id="cartoon" class="form-control" placeholder="Название мульта" autocomplete="off">
-                <input type="hidden" name="cartoon">
-            </label>
             <button class="btn btn-primary align-self-end" name="action" value="send">Отправить</button>
         </div>
-        <div id="cartoon-results" class="list-group"></div>
     </form>
     {% endif %}
 </div>

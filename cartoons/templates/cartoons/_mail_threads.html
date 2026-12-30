@@ -1,7 +1,7 @@
 <aside id="dialogs" class="list-group">
     {% for chat in dialogs %}
     <div class="list-group-item d-flex gap-2 align-items-center">
-        <a class="flex-grow-1 text-break" href="?peer={{ chat.partner|default:'guests' }}">{% if chat.person %}@{{ chat.person.username }}{% else %}Обращения гостей и жалобы{% endif %}</a>
+        <a class="flex-grow-1 text-break" href="?peer={{ chat.partner|default:'guests' }}">{% if chat.person %}<img class="user-avatar-sm" src="{{ chat.avatar }}" alt="" loading="lazy"> @{{ chat.person.username }}{% else %}Обращения гостей и жалобы{% endif %}</a>
         {% if chat.count %}
         <strong class="text-danger">{{ chat.count }}</strong>
         <form method="post" action="?peer={{ chat.partner|default:'guests' }}">
@@ -25,7 +25,7 @@
 <section id="conversation" class="card" data-latest="{{ latest }}" data-owner="{{ user.pk }}">
     <header class="card-header d-flex flex-wrap gap-2 align-items-center">
         {% if peer %}
-        <a class="me-auto" href="{% url 'user_profile' peer.username %}">@{{ peer.username }}</a>
+        <a class="me-auto" href="{% url 'user_profile' peer.username %}"><img class="user-avatar-sm" src="{{ peer_avatar }}" alt=""> @{{ peer.username }}</a>
         <form method="post">
             {% csrf_token %}
             {% if blocked %}

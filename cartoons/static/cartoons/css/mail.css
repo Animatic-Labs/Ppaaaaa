@@ -24,7 +24,7 @@
 }
 .letter small { color: var(--bs-secondary-color); }
 .letter-text { white-space: pre-wrap; }
-.letter img { max-width: 100%; max-height: 240px; margin-top: 6px; }
+.letter > a > img { max-width: 100%; max-height: 240px; margin-top: 6px; }
 .letter blockquote { border-left: 3px solid var(--bs-border-color); padding-left: 12px; }
 #mail-status:not(:empty) { padding: 10px; }
 @media (max-width: 767px) {
@@ -32,3 +32,8 @@
     #dialogs { max-height: 22dvh; }
     #letters { height: 40dvh; }
 }
+
+#draft { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 5rem; max-height: 30dvh; overflow: auto; }
+#draft:empty::before { content: "Сообщение"; color: var(--bs-secondary-color); }
+#draft img { cursor: text; }
+#mail .user-avatar-sm { width: 32px; height: 32px; }

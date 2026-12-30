@@ -15,28 +15,30 @@
         document.addEventListener("visibilitychange", confirmVisit);
         confirmVisit();
     }
-    const {url, stickers} = share.dataset;
+    const {url, stickers} = (share || document.getElementById("mail")).dataset;
     const origin = new URL(url).origin;
-    const status = share.querySelector("[role=status]");
-    document.getElementById("copy-link").onclick = async () => {
-        try {
-            await navigator.clipboard.writeText(url);
-            status.textContent = "Ссылка скопирована";
-            setTimeout(() => status.textContent = "", 2400);
-        } catch {
-            window.prompt("Скопируйте ссылку", url);
-        }
-    };
-    if (navigator.share) {
-        const native = document.getElementById("native-share");
-        native.hidden = false;
-        native.onclick = async () => {
+    if (share) {
+        const status = share.querySelector("[role=status]");
+        document.getElementById("copy-link").onclick = async () => {
             try {
-                await navigator.share({url, title: document.title});
-            } catch (error) {
-                if (error.name !== "AbortError") window.prompt("Скопируйте ссылку", url);
+                await navigator.clipboard.writeText(url);
+                status.textContent = "Ссылка скопирована";
+                setTimeout(() => status.textContent = "", 2400);
+            } catch {
+                window.prompt("Скопируйте ссылку", url);
             }
         };
+        if (navigator.share) {
+            const native = document.getElementById("native-share");
+            native.hidden = false;
+            native.onclick = async () => {
+                try {
+                    await navigator.share({url, title: document.title});
+                } catch (error) {
+                    if (error.name !== "AbortError") window.prompt("Скопируйте ссылку", url);
+                }
+            };
+        }
     }
 
     async function load(params) {
@@ -100,6 +102,7 @@
             const a = document.createElement("a");
             a.href = row.url;
             const img = image(row, text.trim() === match[0] ? 160 : 48);
+            img.dataset.link = match[0];
             img.onerror = () => a.textContent = match[0];
             a.append(img);
             fragment.append(a);
@@ -122,7 +125,7 @@
         return btn;
     }
 
-    function editor(input) {
+    function editor(input, anchor = input.parentElement) {
         const preview = document.createElement("div");
         preview.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere";
         const panel = document.createElement("div");
@@ -130,7 +133,7 @@
         grid.style.cssText = "max-height:210px;overflow:auto";
         panel.hidden = true;
         let timer, revision = 0;
-        input.addEventListener("input", () => {
+        if (anchor !== input) input.addEventListener("input", () => {
             clearTimeout(timer);
             preview.replaceChildren();
             if (input.value.includes("/cartoon/")) {
@@ -149,7 +152,7 @@
                         const left = input.value.slice(0, input.selectionStart);
                         const insert = (/\S$/.test(left) ? " " : "") + origin + row.url + " ";
                         if (left.length + insert.length + input.value.length - input.selectionEnd > input.maxLength) {
-                            grid.textContent = "Ссылка не помещается в комментарий";
+                            grid.textContent = "Ссылка не помещается в поле";
                             return;
                         }
                         input.setRangeText(insert, input.selectionStart, input.selectionEnd, "end");
@@ -170,13 +173,14 @@
             panel.hidden = !panel.hidden;
             if (!panel.hidden) show("mine");
         });
-        input.parentElement.after(open, panel, preview);
+        anchor.after(open, panel);
+        if (anchor !== input) panel.after(preview);
     }
 
-    window.cartoonStickers = {render, init(root) {
+    window.cartoonStickers = {render, editor, init(root) {
         const target = root.querySelector(".comment-text-clamp");
         if (!target.querySelector("em")) render(target, target.textContent);
-        root.querySelectorAll("textarea").forEach(editor);
+        root.querySelectorAll("textarea").forEach(input => editor(input));
     }};
     const main = document.getElementById("comment-text");
     if (main) editor(main);

@@ -1,6 +1,7 @@
 from io import BytesIO
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -171,7 +172,7 @@ def dialogs(user):
         )
         .order_by("-last")
     )
-    people = User.objects.in_bulk(
+    people = User.objects.select_related("preference").in_bulk(
         g["partner"] for g in groups if g["partner"]
     )
     for group in groups:
@@ -187,7 +188,7 @@ def history(rows):
                 When(picture__isnull=False, then=True), default=False
             )
         )
-        .select_related("sender", "cartoon")
+        .select_related("sender__preference", "cartoon")
     )
 
 
@@ -302,12 +303,23 @@ def mailbox(request):
         )
         items = list(rows.order_by("-id")[:51])
     partial = "partial" in request.GET and request.method == "GET"
+    from .views import _get_user_avatar_url
+
+    fallback = _get_user_avatar_url(None)
+    chats = dialogs(user)
+    for chat in chats:
+        chat["avatar"] = _get_user_avatar_url(chat["person"], fallback)
+    for item in items:
+        for letter in [item, *item.evidence.all()]:
+            letter.avatar = _get_user_avatar_url(letter.sender, fallback)
     template = "_mail_threads" if partial else "mail"
     return render(
         request,
         "cartoons/" + template + ".html",
         {
-            "dialogs": dialogs(user),
+            "dialogs": chats,
+            "site_url": settings.SITE_URL,
+            "peer_avatar": _get_user_avatar_url(peer, fallback),
             "peer": peer,
             "key": key,
             "support": support,

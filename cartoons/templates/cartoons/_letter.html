@@ -1,4 +1,3 @@
-<small>{% if item.sender %}<a href="{% url 'user_profile' item.sender.username %}">@{{ item.sender.username }}</a>{% else %}Система{% endif %} · {{ item.created|date:"d.m.Y H:i" }}</small>
-<div class="letter-text">{{ item.body }}</div>
+<small>{% if item.sender %}<a href="{% url 'user_profile' item.sender.username %}"><img class="user-avatar-sm" src="{{ item.avatar }}" alt="" loading="lazy"> @{{ item.sender.username }}</a>{% else %}Система{% endif %} · {{ item.created|date:"d.m.Y H:i" }}</small>
+<div class="letter-text">{{ item.body }}{% if item.cartoon %}{% if item.body %} {% endif %}<a title="{{ item.cartoon.title }}" href="{% url 'detail' item.cartoon.pk %}">{% url 'detail' item.cartoon.pk %}</a>{% endif %}</div>
 {% if item.attached %}<a href="{% url 'mail_picture' item.pk %}" target="_blank" rel="noopener"><img loading="lazy" src="{% url 'mail_picture' item.pk %}" alt="Вложенная картинка"></a>{% endif %}
-{% if item.cartoon %}<a class="d-block" href="{% url 'detail' item.cartoon.pk %}">Мульт «{{ item.cartoon.title }}»</a>{% endif %}
