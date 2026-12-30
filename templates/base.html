@@ -115,6 +115,11 @@
         </div>
     </nav>
 
+    {% block donation %}
+        {% if request.user.is_authenticated and not request.user.preference.donation_hidden %}
+            {% include "cartoons/donation.html" %}
+        {% endif %}
+    {% endblock %}
     {% block hw_bats %}
     {% if page_theme == 'scary' %}
     <!-- Хэллоуинские летучие мыши (анимация в style.css); в редакторе

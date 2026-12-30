@@ -360,6 +360,16 @@ class UserPreference(models.Model):
         choices=[('default', 'По умолчанию'), ('scary', 'Страшная')])
     free_medal_day = models.DateField(null=True, blank=True)
     fan_manual_until = models.DateField(null=True, blank=True)
+    donation_dismissed_at = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def donation_hidden(self):
+        if self.fan_allowed:
+            return True
+        dismissed = self.donation_dismissed_at
+        return dismissed is not None and timezone.now() < (
+            dismissed + timedelta(days=30)
+        )
 
     @property
     def fan_allowed(self):

@@ -291,6 +291,16 @@ def _unseen_trump(request):
     return None
 
 
+@login_required
+@require_POST
+def dismiss_donation(request):
+    UserPreference.objects.update_or_create(
+        user=request.user,
+        defaults={"donation_dismissed_at": timezone.now()},
+    )
+    return JsonResponse({"dismissed": True})
+
+
 def index(request):
     if request.user.is_authenticated:
         pref, _ = UserPreference.objects.get_or_create(user=request.user)

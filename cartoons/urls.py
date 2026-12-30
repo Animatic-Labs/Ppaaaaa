@@ -30,6 +30,7 @@ urlpatterns = [
     ),
     path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
+    path("donation/dismiss/", views.dismiss_donation, name="dismiss_donation"),
     path("feed/", views.feed, name="feed"),
     path('search/', views.search, name='search'),
     path("trump/", trump_views.place, name="trump_place"),
