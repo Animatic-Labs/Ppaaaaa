@@ -116,6 +116,7 @@
                         </a>
                         <div>
                             <a href="{{ author_profile_url }}" class="username-link fs-5 d-block lh-1">{% decorated_name cartoon.author %}</a>
+                            {% include "cartoons/_follow.html" with person=cartoon.author mode=author_action %}
                             <small class="text-muted">{{ cartoon.created_at|date:"d.m.Y H:i" }}, {{ cartoon.fps }} FPS</small>
                         </div>
                         {% else %}
@@ -170,6 +171,16 @@
                         <div class="dropdown" id="cartoon-actions">
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Действия с мультом">⋯</button>
                             <ul class="dropdown-menu dropdown-menu-end">
+                                {% if user.is_authenticated and user == cartoon.author %}
+                                <li>
+                                    <form method="post" action="{% url 'set_album' cartoon.pk %}"{% if cartoon.in_album %} id="remove-from-album"{% endif %}>
+                                        {% csrf_token %}
+                                        <button class="dropdown-item" name="in_album" value="{{ cartoon.in_album|yesno:'0,1' }}">
+                                            {% if cartoon.in_album %}Убрать из альбома{% else %}Вернуть в альбом{% endif %}
+                                        </button>
+                                    </form>
+                                </li>
+                                {% endif %}
                                 {% if user == cartoon.author and not is_used_as_avatar %}
                                 <li><a class="dropdown-item" href="{% url 'editor_edit' cartoon.pk %}">✏ Редактировать</a></li>
                                 {% endif %}
@@ -407,6 +418,12 @@
     });
 
     // ── Удаление мульта (администратором или автором) ───────────────────────────
+    document.getElementById("remove-from-album")?.addEventListener("submit", event => {
+        if (!confirm("{% include 'cartoons/_album_confirm.html' %}")) {
+            event.preventDefault();
+        }
+    });
+
     const deleteCartoonBtn = document.getElementById('delete-cartoon-btn');
     if (deleteCartoonBtn) {
         let deletingCartoon = false;

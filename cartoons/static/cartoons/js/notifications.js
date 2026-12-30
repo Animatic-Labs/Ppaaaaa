@@ -70,7 +70,10 @@
             node.append(img);
             const name = document.createElement("b");
             name.textContent = item.name;
-            const label = {gift: "Подарок от ", medal: "Медаль от ", comment: "Комментарий от "};
+            const label = {
+                follow: "Новый подписчик - ",
+                publish: "Новый мульт от ",
+                gift: "Подарок от ", medal: "Медаль от ", comment: "Комментарий от "};
             preview.className = "preview";
             preview.append(label[item.kind], name, document.createElement("br"), item.text);
         } else {

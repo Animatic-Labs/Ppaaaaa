@@ -99,3 +99,28 @@ def refund_sound(sender, instance, **kwargs):
         pk=instance.pk, sound_paid=True).first()
     if item:
         settle_sound(item, None)
+
+
+@receiver(post_save, sender="cartoons.Cartoon")
+@transaction.atomic
+def new_cartoon(sender, instance, created, raw, **kwargs):
+    from .models import Mute, Subscription
+    from .notifications import notify as send_notice
+
+    if raw or not created or not instance.author_id or not instance.in_album:
+        return
+    if Mute.active().filter(user_id=instance.author_id).exists():
+        return
+    followers = Subscription.objects.filter(
+        author_id=instance.author_id, follower__is_active=True,
+    ).order_by("follower_id").values_list("follower_id", flat=True)
+    for pk in followers.iterator():
+        send_notice(pk, "publish", instance.author, cartoon=instance)
+
+
+@receiver(post_save, sender="cartoons.UserBlock")
+def remove_subscriptions(sender, instance, raw, **kwargs):
+    from .subscriptions import disconnect
+
+    if not raw:
+        disconnect(instance.blocker_id, instance.blocked_id)

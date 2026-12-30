@@ -130,7 +130,8 @@ def find(request):
     if not query:
         return JsonResponse({"items": []})
     if "cartoon" in request.GET:
-        rows = Cartoon.objects.visible().filter(title__icontains=query)
+        rows = Cartoon.objects.discoverable().filter(
+            title__icontains=query)
         items = rows.order_by("-pk").values_list("pk", "title")
     else:
         rows = User.objects.filter(

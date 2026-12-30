@@ -62,8 +62,12 @@ class CartoonQuerySet(models.QuerySet):
     def visible(self):
         return self.exclude(author_id__in=Mute.active().values("user_id"))
 
+    def discoverable(self):
+        return self.visible().filter(in_album=True)
+
 
 class Cartoon(models.Model):
+    in_album = models.BooleanField(default=True, verbose_name="В альбоме")
     objects = CartoonQuerySet.as_manager()
 
     title = models.CharField(max_length=100, verbose_name="Название")
@@ -450,6 +454,26 @@ class UserPreference(models.Model):
         max_length=3, default='and',
         choices=[('and', 'И'), ('or', 'ИЛИ')],
         verbose_name="Режим сочетания тегов в поиске")
+
+
+class Subscription(models.Model):
+    follower = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="subscriptions",
+    )
+    author = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="subscribers",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["follower", "author"], name="unique_subscription",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(author=models.F("follower")),
+                name="no_self_subscription",
+            ),
+        ]
 
 
 class UserBlock(models.Model):

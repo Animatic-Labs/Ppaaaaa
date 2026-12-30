@@ -27,7 +27,7 @@
     </div>
 </a>
 {% else %}
-<div class="col">
+<div class="col{% if show_pin and active_tab == 'all' %} d-flex flex-column{% endif %}">
     <div class="card cartoon-card h-100 shadow-sm{% if cartoon.is_trump or cartoon.regular_trump %} trump-card{% endif %}{% if pinned_style and cartoon.is_pinned %} cartoon-pinned{% endif %}{% if cartoon|is_halloween_event %} hw-event-card{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}">
         {% if show_pin %}
         <div class="cartoon-preview-wrap">
@@ -56,7 +56,7 @@
                 {% if cartoon|is_halloween_event %}
                 <span class="hw-event-badge" title="Ивент #хэллоуин">{% include 'cartoons/_pumpkin_icon.html' %}</span>
                 {% endif %}
-                <h5 class="card-title title-clamp" title="{{ cartoon.title }}">{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</h5>
+                <h5 class="card-title title-clamp" title="{{ cartoon.title }}">{% if show_pin %}<i class="bi bi-eye-slash"{% if cartoon.in_album %} hidden{% endif %} role="img" aria-label="Доступен по ссылке" title="Доступен по ссылке"></i> {% endif %}{% if cartoon.sound %}<small title="Со звуком">♫</small> {% endif %}{{ cartoon.title }}</h5>
                 {% if show_author %}
                 <p class="card-text small mb-1">
                     {% if cartoon.author %}
@@ -80,5 +80,13 @@
         <a class="trump-card-link" href="{% url 'trump_place' %}{% if cartoon.single_trump %}?slot=1{% endif %}">Козырное место{% if cartoon.single_trump %} 1{% endif %}</a>
         {% endif %}
     </div>
+    {% if show_pin and active_tab == 'all' %}
+    <form method="post" class="album-action" action="{% url 'set_album' cartoon.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-link btn-sm w-100" name="in_album" value="{{ cartoon.in_album|yesno:'0,1' }}">
+            {% if cartoon.in_album %}Убрать из альбома{% else %}Вернуть в альбом{% endif %}
+        </button>
+    </form>
+    {% endif %}
 </div>
 {% endif %}

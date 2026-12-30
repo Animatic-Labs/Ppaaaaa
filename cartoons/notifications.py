@@ -9,7 +9,7 @@ from .models import Notification
 
 
 def notify(owner_id, kind, actor=None, **fields):
-    # All four callers run inside the event transaction.
+    # Callers run inside the event transaction.
     if not owner_id or (actor and actor.pk == owner_id):
         return
     User.objects.select_for_update().only("id").get(pk=owner_id)
@@ -33,7 +33,14 @@ def serialize(row, fallback):
     avatar = getattr(getattr(actor, "preference", None), "avatar_gif", None)
     item["avatar"] = avatar.url if avatar else fallback
     item["name"] = display_name(actor) or "Удалённый пользователь"
-    if row.kind == "gift":
+    if row.kind == "follow":
+        item["url"] = (
+            reverse("user_profile", args=[actor.username]) if actor else "/"
+        )
+    elif row.kind == "publish":
+        item["url"] = reverse("detail", args=[row.cartoon_id])
+        item["text"] = row.cartoon.title
+    elif row.kind == "gift":
         item["url"] = reverse("wallet")
     else:
         url = reverse("detail", args=[row.cartoon_id])

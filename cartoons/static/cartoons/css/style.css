@@ -780,6 +780,10 @@ nav.navbar::after {
 .nav-link.active {
     color: var(--bs-primary) !important;
 }
+.subscription-tabs .nav-link.active {
+    color: #fff !important;
+    background-color: #0959c7;
+}
 .dropdown-item:hover {
     background-color: var(--bs-secondary-bg);
     color: var(--bs-body-color);

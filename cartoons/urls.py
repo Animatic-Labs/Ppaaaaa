@@ -1,3 +1,4 @@
+from . import subscriptions
 from . import mail, medals, moderation, notifications
 from . import session_views
 from .social import stickers
@@ -16,6 +17,8 @@ urlpatterns = [
          session_views.revoke, name="revoke_session"),
     path("settings/security/sessions/revoke-others/",
          session_views.revoke_others, name="revoke_others"),
+    path("subscription/<int:pk>/", subscriptions.change,
+         name="subscription"),
     path("notifications/", notifications.inbox, name="notifications"),
     path("moderation/user/<int:user_id>/", moderation.mute, name="mute"),
     path("moderation/comment/<int:comment_id>/", moderation.mute,
@@ -121,6 +124,7 @@ urlpatterns = [
         'user/<str:username>/block/',
         views.toggle_block_user,
         name='toggle_block_user'),
+    path("cartoon/<int:pk>/album/", views.set_album, name="set_album"),
     path(
         'cartoon/<int:pk>/pin/',
         views.toggle_cartoon_pin,

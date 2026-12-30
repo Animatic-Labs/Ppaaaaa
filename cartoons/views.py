@@ -4,6 +4,7 @@ from .security_events import record as record_security
 from .social import build_previews, paths, social_context
 from django.shortcuts import render, get_object_or_404, redirect
 from .rewards import remember_sender, share_url
+from . import subscriptions
 from .models import (
     Cartoon, CartoonFrame, CartoonLike, Comment, CommentLike, UserPreference,
     UserNote,
@@ -285,7 +286,7 @@ def _record_view(request, cartoon):
 def _unseen_trump(request):
     bid = trump.active()
     if bid and _unseen(
-        request, Cartoon.objects.visible().filter(pk=bid.cartoon_id),
+        request, Cartoon.objects.discoverable().filter(pk=bid.cartoon_id),
     ).exists():
         return bid
     return None
@@ -319,7 +320,7 @@ def index(request):
             sort = 'popular'
 
     cartoon_list = _with_unique_views(
-        _sort_cartoons(Cartoon.objects.visible(), sort),
+        _sort_cartoons(Cartoon.objects.discoverable(), sort),
     )
     cartoon_list = cartoon_list.select_related(
         'author', 'author__preference', 'daily_entry',
@@ -425,7 +426,7 @@ def search(request):
             pref.save(update_fields=['search_tag_mode'])
 
     if searching:
-        cartoon_list = Cartoon.objects.visible()
+        cartoon_list = Cartoon.objects.discoverable()
         if query:
             cartoon_list = cartoon_list.filter(
                 Q(title__icontains=query)
@@ -703,7 +704,8 @@ def feed(request):
         and state.get("super") == tag
         else []
     )
-    eligible = _detail_queryset().visible().filter(author__isnull=False)
+    eligible = _detail_queryset().discoverable().filter(
+        author__isnull=False)
     if tag:
         eligible = eligible.filter(SUPER_FILTERS[tag])
     bid = trump.active()
@@ -845,6 +847,7 @@ def _render_cartoon(request, cartoon, feed_context=None):
         'user_liked': user_liked,
         'user_favorited': user_favorited,
         'comment_sort': comment_sort,
+        "author_action": subscriptions.action(request.user, cartoon.author),
         'author_avatar_url': _get_user_avatar_url(cartoon.author),
         'author_profile_url': (
             _profile_url(cartoon.author) if cartoon.author else None),
@@ -988,7 +991,7 @@ def get_recommendations(request, pk):
         pref.rec_filter = author_filter
         pref.save(update_fields=["rec_sort", "rec_filter"])
 
-    qs = Cartoon.objects.visible().exclude(pk=pk)
+    qs = Cartoon.objects.discoverable().exclude(pk=pk)
     if author_filter == "author":
         qs = qs.filter(author=cartoon.author)
     elif author_filter == "no_anonymous":
@@ -2002,6 +2005,7 @@ def editor(request, pk=None):
                         or current.updated_at != cartoon.updated_at):
                     return _editor_error(
                         request, cartoon, "Мульт изменился", 409)
+                cartoon.in_album = current.in_album
                 cartoon.sound_paid = current.sound_paid
                 if (len(frames_data) < 10
                         and daily_themes.active_entry(current)):
@@ -2205,11 +2209,31 @@ def register(request):
     return render(request, 'registration/register.html', {'form': form})
 
 
+@login_required
+@require_POST
+@csrf_protect
+def set_album(request, pk):
+    value = request.POST.get("in_album")
+    if value not in ("0", "1"):
+        return JsonResponse({"error": "invalid_album_state"}, status=400)
+    if not Cartoon.objects.filter(pk=pk, author=request.user).update(
+        in_album=value == "1",
+    ):
+        raise Http404
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"in_album": value == "1"})
+    return redirect("detail", pk=pk)
+
+
 def user_profile(request, username):
     profile_user = get_object_or_404(User, username=username)
     pref, _ = UserPreference.objects.get_or_create(user=profile_user)
     tab = request.GET.get('tab', 'album')
-    if tab not in ('album', 'comments', 'liked', 'favorites'):
+    if tab == "all" and request.user != profile_user:
+        raise Http404
+    if tab not in (
+        "subscriptions", "all", "album", "comments", "liked", "favorites",
+    ):
         tab = 'album'
 
     total_cartoons = Cartoon.objects.filter(author=profile_user).count()
@@ -2253,21 +2277,23 @@ def user_profile(request, username):
             if can_block else None),
     }
 
-    if tab == 'album':
+    context.update(subscriptions.profile(request, profile_user, tab))
+    if tab in ("album", "all"):
+        works = Cartoon.objects.filter(author=profile_user)
+        if tab == "album":
+            works = works.filter(in_album=True)
         sort = request.GET.get('sort', 'new')
         if sort not in SORT_LABELS:
             sort = 'new'
 
         if sort == 'popular':
-            cartoon_list = Cartoon.objects.filter(
-                author=profile_user).annotate(
+            cartoon_list = works.annotate(
                 like_count=Count('likes', distinct=True),
                 unique_views_count=Count('unique_views', distinct=True),
             ).order_by('-is_pinned', '-like_count', '-created_at')
         elif sort == 'trending':
             week_ago = timezone.now() - timedelta(days=7)
-            cartoon_list = Cartoon.objects.filter(
-                author=profile_user).annotate(
+            cartoon_list = works.annotate(
                 recent_likes=Count(
                     'likes',
                     filter=Q(
@@ -2277,8 +2303,7 @@ def user_profile(request, username):
             ).order_by('-is_pinned', '-recent_likes', '-created_at')
         elif sort == 'trending_24h':
             day_ago = timezone.now() - timedelta(hours=24)
-            cartoon_list = Cartoon.objects.filter(
-                author=profile_user).annotate(
+            cartoon_list = works.annotate(
                 recent_likes=Count(
                     'likes',
                     filter=Q(
@@ -2287,8 +2312,7 @@ def user_profile(request, username):
                 unique_views_count=Count('unique_views', distinct=True),
             ).order_by('-is_pinned', '-recent_likes', '-created_at')
         else:
-            cartoon_list = Cartoon.objects.filter(
-                author=profile_user).annotate(
+            cartoon_list = works.annotate(
                 unique_views_count=Count('unique_views', distinct=True),
             ).order_by('-is_pinned', '-created_at')
 
@@ -2822,6 +2846,7 @@ def _resolve_user_by_identifier(raw):
 
 
 @require_POST
+@transaction.atomic
 def toggle_block_user(request, username):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
@@ -2830,6 +2855,7 @@ def toggle_block_user(request, username):
         return JsonResponse({'error': 'forbidden'}, status=400)
     if target.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
+    subscriptions.lock_pair(request.user, target)
     block, created = UserBlock.objects.get_or_create(
         blocker=request.user, blocked=target)
     if not created:
@@ -2841,6 +2867,7 @@ def toggle_block_user(request, username):
 
 
 @require_POST
+@transaction.atomic
 def blocklist_add(request):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'login_required'}, status=401)
@@ -2859,6 +2886,7 @@ def blocklist_add(request):
         return JsonResponse(
             {'error': 'Нельзя заблокировать этого пользователя'}, status=403)
 
+    subscriptions.lock_pair(request.user, target)
     UserBlock.objects.get_or_create(blocker=request.user, blocked=target)
     return JsonResponse({
         'ok': True,
