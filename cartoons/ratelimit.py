@@ -27,6 +27,9 @@ _sqlite_lock = threading.Lock()
 # действие -> {'user': [...], 'anon': [...]}, где каждый элемент -
 # (окно в секундах, сколько раз за окно). Пустой список - без лимита.
 LIMITS = {
+    "mail": {"user": [(60, 25), (3600, 200)]},
+    "mail_picture": {"user": [(3600, 25)]},
+    "appeal": {"anon": [(3600, 5)], "user": [(3600, 10)]},
     "email_start": {"user": [(3600, 5)]},
     "email_confirm": {"user": [(300, 5)]},
     "otp_confirm": {"user": [(300, 5)]},

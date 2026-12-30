@@ -39,3 +39,8 @@
 @media (max-width: 991.98px) {
     #inbox .dropdown-menu { max-width: 100%; }
 }
+
+#envelope { color: #777; }
+#envelope.unread { color: #d52924; }
+#envelope, #bell { white-space: nowrap; }
+#letter-count, #bell-count { vertical-align: middle; font-size: 15px; }

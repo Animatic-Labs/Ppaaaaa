@@ -1,4 +1,4 @@
-from . import medals, moderation, notifications
+from . import mail, medals, moderation, notifications
 from . import session_views
 from .social import stickers
 from django.urls import path
@@ -8,6 +8,10 @@ from django.conf import settings
 from django.conf.urls import include
 
 urlpatterns = [
+    path("mail/", mail.mailbox, name="mail"),
+    path("mail/find/", mail.find, name="mail_find"),
+    path("mail/image/<str:pk>/", mail.picture, name="mail_picture"),
+    path("contact/", mail.contact, name="contact"),
     path("settings/security/sessions/<uuid:pk>/revoke/",
          session_views.revoke, name="revoke_session"),
     path("settings/security/sessions/revoke-others/",

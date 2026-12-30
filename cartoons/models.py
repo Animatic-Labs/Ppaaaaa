@@ -906,3 +906,34 @@ class SecurityNotice(models.Model):
                 name="security_event_recipient",
             ),
         ]
+
+
+class Letter(models.Model):
+    sender = models.ForeignKey(
+        User, on_delete=models.CASCADE, null=True, related_name="+",
+    )
+    recipient = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="+",
+    )
+    body = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)
+    read = models.BooleanField(default=False)
+    picture = models.BinaryField(null=True)
+    cartoon = models.ForeignKey(
+        "cartoons.Cartoon", null=True, on_delete=models.SET_NULL,
+    )
+    evidence = models.ManyToManyField("self", symmetrical=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["recipient", "read"]),
+            models.Index(fields=["sender", "recipient", "id"]),
+        ]
+
+
+class MailIgnore(models.Model):
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    peer = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        unique_together = [("owner", "peer")]

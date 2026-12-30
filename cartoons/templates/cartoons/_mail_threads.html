@@ -1,0 +1,60 @@
+<aside id="dialogs" class="list-group">
+    {% for chat in dialogs %}
+    <div class="list-group-item d-flex gap-2 align-items-center">
+        <a class="flex-grow-1 text-break" href="?peer={{ chat.partner|default:'guests' }}">{% if chat.person %}@{{ chat.person.username }}{% else %}Обращения гостей и жалобы{% endif %}</a>
+        {% if chat.count %}
+        <strong class="text-danger">{{ chat.count }}</strong>
+        <form method="post" action="?peer={{ chat.partner|default:'guests' }}">
+            {% csrf_token %}<input type="hidden" name="through" value="{{ chat.last }}">
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="read">Прочитано</button>
+        </form>
+        {% endif %}
+    </div>
+    {% empty %}<p class="text-muted">Диалогов пока нет</p>{% endfor %}
+    {% if ignored %}
+    <details class="mt-3"><summary>Игнорируемые пользователи</summary>
+        {% for person in ignored %}
+        <form method="post" action="?peer={{ person.pk }}" class="my-2">
+            {% csrf_token %}@{{ person.username }}
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="restore">Вернуть</button>
+        </form>
+        {% endfor %}
+    </details>
+    {% endif %}
+</aside>
+<section id="conversation" class="card" data-latest="{{ latest }}" data-owner="{{ user.pk }}">
+    <header class="card-header d-flex flex-wrap gap-2 align-items-center">
+        {% if peer %}
+        <a class="me-auto" href="{% url 'user_profile' peer.username %}">@{{ peer.username }}</a>
+        <form method="post">
+            {% csrf_token %}
+            {% if blocked %}
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="restore">Отменить игнорирование</button>
+            {% else %}
+            {% if user.is_staff and not peer.is_staff %}<a class="btn btn-sm btn-outline-danger" href="{% url 'mute' peer.pk %}">Управление мутом</a>{% endif %}
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="ignore">Игнорировать</button>
+            {% if items %}<button class="btn btn-sm btn-outline-danger" name="action" value="report">Пожаловаться на спам</button>{% endif %}
+            {% endif %}
+        </form>
+        {% elif support %}Обращение ко всем администраторам
+        {% elif key %}Обращения гостей и жалобы
+        {% else %}Выберите диалог или найдите пользователя по нику{% endif %}
+    </header>
+    <div id="letters" class="card-body">
+        {% if support %}Каждый администратор получит обращение в личном диалоге и сможет ответить отдельно.
+        {% elif blocked %}Вы игнорируете этого пользователя.
+        {% elif key %}
+        {% if older %}<a href="?peer={{ key }}&amp;before={{ items.0.pk }}">Предыдущие сообщения</a>{% endif %}
+        {% for item in items %}
+        <article class="letter {% if item.sender_id == user.pk %}mine{% endif %}">
+            {% include "cartoons/_letter.html" %}
+            {% for proof in item.evidence.all %}
+                <blockquote>{% include "cartoons/_letter.html" with item=proof %}</blockquote>
+            {% endfor %}
+        </article>
+        {% empty %}Здесь появятся сообщения.{% endfor %}
+        {% if request.GET.before %}<a href="?peer={{ key }}">К последним сообщениям</a>{% endif %}
+        {% endif %}
+    </div>
+    <p id="mail-status" role="status" class="mb-0"></p>
+</section>

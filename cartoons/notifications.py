@@ -64,10 +64,19 @@ def inbox(request):
             rows = rows.filter(pk=int(key))
         rows.filter(read=False).update(read=True)
         return HttpResponse(status=204)
+    from .mail import incoming
+
+    unread = rows.filter(read=False).count()
+    counts = {
+        "unread": bool(unread),
+        "count": unread,
+        "letters": incoming(request.user).filter(read=False).count(),
+    }
     if "status" in request.GET:
-        return JsonResponse({"unread": rows.filter(read=False).exists()})
+        return JsonResponse(counts)
     fallback = _get_user_avatar_url(None)
     rows = rows.select_related(
         "actor__preference", "cartoon", "comment",
     ).order_by("-id")[:100]
-    return JsonResponse({"items": [serialize(r, fallback) for r in rows]})
+    counts["items"] = [serialize(r, fallback) for r in rows]
+    return JsonResponse(counts)

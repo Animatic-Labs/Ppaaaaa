@@ -30,6 +30,9 @@
                 {% if user.is_staff and not profile_user.is_staff %}
                 <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'mute' profile_user.pk %}">Управление мутом</a>
                 {% endif %}
+                {% if user.is_authenticated and user != profile_user %}
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?peer={{ profile_user.pk }}">Написать сообщение</a>
+                {% endif %}
                 {% if can_block %}
                 <button id="block-user-btn"
                         class="btn btn-sm mt-2 {% if is_blocked %}btn-outline-secondary{% else %}btn-outline-danger{% endif %}"

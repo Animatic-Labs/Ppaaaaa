@@ -10,6 +10,7 @@
     let saving = 0;
 
     function indicate(unread) {
+        document.getElementById("bell-count").textContent = unread || "";
         bell.classList.toggle("unread", unread);
         bell.setAttribute("aria-label", unread ? "Есть новые уведомления" : "Уведомления");
         all.disabled = !unread;
@@ -20,7 +21,7 @@
         revision++;
         saving++;
         nodes.forEach(node => node.classList.remove("unread"));
-        indicate(!!list.querySelector(".unread"));
+        indicate(list.querySelectorAll(".unread").length);
         try {
             const response = await fetch(box.dataset.url, {
                 method: "POST", keepalive: true, mode: "same-origin",
@@ -31,7 +32,7 @@
             error.textContent = "";
         } catch {
             nodes.forEach(node => node.classList.add("unread"));
-            indicate(true);
+            indicate(list.querySelectorAll(".unread").length);
             error.textContent = "Не удалось отметить прочитанным";
         } finally {
             saving--;
@@ -101,8 +102,11 @@
             const data = await response.json();
             if (version !== revision) return;
             error.textContent = "";
-            if (!full) return indicate(data.unread);
-            indicate(data.items.some(item => !item.read));
+            const envelope = document.getElementById("envelope");
+            envelope.classList.toggle("unread", data.letters > 0);
+            document.getElementById("letter-count").textContent = data.letters || "";
+            if (!full) return indicate(data.count);
+            indicate(data.count);
             if (!data.items.length) {
                 list.textContent = "Пока нет уведомлений";
                 return;
@@ -125,6 +129,7 @@
     all.addEventListener("click", () => read("all", list.querySelectorAll(".unread")));
     bell.addEventListener("shown.bs.dropdown", refresh);
     document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("mail-read", refresh);
     setInterval(refresh, 30000);
     refresh();
 })();
