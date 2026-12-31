@@ -57,8 +57,8 @@ cartoons.tests.test_layers cartoons.tests.test_search`.
 
 ## Проверка AFX и PX
 
-В `components.json` закреплены AnimateFX v1.3.1 (AFX API 1.12)
-и Panetix v1.3.1 (PX API 1.5). Разделы ниже описывают предыдущие проверки;
+В `components.json` закреплены AnimateFX v1.3.2 (AFX API 1.12)
+и Panetix v1.3.2 (PX API 1.5). Разделы ниже описывают предыдущие проверки;
 актуальные версии сверяйте с `components.json`.
 
 ## Дополнительные проверки сайта с Вики
