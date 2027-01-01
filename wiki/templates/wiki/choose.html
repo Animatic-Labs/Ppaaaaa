@@ -1,0 +1,6 @@
+{% extends "wiki/base.html" %}{% block wiki %}
+<h2>Выберите основу правки</h2>
+<a class="btn btn-success mb-3" href="{{ page.url }}/edit/{{ page.live }}">Опубликованная версия {{ page.live }}</a>
+{% for r in choices %}<div class="card card-body mb-2">
+{% include "wiki/row.html" %}<a href="{{ page.url }}/edit/{{ r }}">Редактировать версию {{ r }}</a></div>{% endfor %}
+{% endblock %}

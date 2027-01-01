@@ -1,0 +1,3 @@
+{% extends "wiki/base.html" %}{% block wiki %}
+<h2>{{ page.title }}</h2>{% if action == "pending" %}Правки на проверке{% else %}История редакций{% endif %}
+{% include "wiki/rows.html" %}{% endblock %}

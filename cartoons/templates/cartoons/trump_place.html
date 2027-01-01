@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}Козырное место{% if single %} 1{% endif %}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Козырное место{% if single %} 1{% endif %}</h1>
+{% include "cartoons/_daily_messages.html" %}
+<p><a href="{% url 'trump_place' %}{% if not single %}?slot=1{% endif %}">Козырное место{% if not single %} 1{% endif %}</a></p>
+{% if single %}
+<p>Продвиньте мульт с одним кадром в поиске и ленте с выбранным супертегом “1”. Остальные фильтры и история просмотров сохраняются.</p>
+{% else %}
+<p>Продвиньте любой мульт (свой или чужой) на первое место на заглавной странице и в подходящих результатах поиска. При выборе супертега “1” сохраняется только рамка.</p>
+{% endif %}
+<p>Место приобретается на 12 часов. Его можно перекупить, сделав более высокую ставку.
+Ставки не возвращаются при перекупке или снятии администрацией за нарушение правил.
+Покупатель виден только администрации. При снятии место возвращается предыдущему покупателю на оставшееся время, если срок ещё не истёк.
+За нарушение правил возможны штрафы.</p>
+
+<div class="row g-3 mb-4">
+    <section class="col-md-5">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">{% if current %}Место занято{% else %}Место свободно{% endif %}</h2>
+                {% if current %}
+                {% if show_current or user.is_staff %}
+                <a class="d-block text-body" href="{% url 'detail' current.cartoon_id %}">
+                    {% if current.cartoon.preview %}
+                    <img class="img-fluid rounded w-100 mb-2" style="max-height:240px;object-fit:contain" src="{{ current.cartoon.preview.url }}" alt="{{ current.cartoon.title }}">
+                    {% endif %}
+                    <strong>{{ current.cartoon.title }}</strong>
+                </a>
+                <p class="small text-muted mb-2">{% if current.cartoon.studio_id %}<a href="{{ current.cartoon.studio.profile_url }}">{% decorated_name current.cartoon.studio %}</a>{% elif current.cartoon.author %}<a href="{{ current.cartoon.author|profile_url }}">{% decorated_name current.cartoon.author %}</a>{% else %}Аноним{% endif %} · {{ current.cartoon.frame_count }} кадров</p>
+                {% endif %}
+                <p class="mb-1">Текущая ставка: <strong>{{ current.amount }}</strong> листиков</p>
+                <p class="mb-1">Занято до {{ current.expires_at|date:"d.m.Y H:i" }}</p>
+                {% if user.is_staff %}
+                <p>Покупатель: {% if current.buyer %}<a href="{{ current.buyer|profile_url }}">{{ current.buyer.username }}</a>{% else %}Удалённый аккаунт{% endif %}</p>
+                <form method="post" action="{% url 'trump_remove' current.pk %}{% if single %}?slot=1{% endif %}">
+                    {% csrf_token %}
+                    <button class="btn btn-outline-danger btn-sm">Снять с козырного места</button>
+                </form>
+                {% endif %}
+                {% else %}
+                <p class="text-muted mb-0">Сейчас ни один мульт не продвигается.</p>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+    <section class="col-md-7">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h5">{% if current %}Перекупить место{% else %}Купить место{% endif %}</h2>
+            {% if user.is_authenticated %}
+            <p class="mb-2">Минимальная ставка: <strong>{{ minimum }}</strong> · В кошельке: <a href="{% url 'wallet' %}">{{ balance }} листиков</a></p>
+            {% if request.studio and not request.studio.can_spend %}<p>У вас нет права тратить бюджет студии.</p>{% else %}
+            <form method="post" action="{% url 'trump_place' %}{% if single %}?slot=1{% endif %}">
+                {% csrf_token %}
+                {{ form.key }}
+                {% for error in form.non_field_errors %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endfor %}
+                {% for error in form.key.errors %}<p class="text-danger">{{ error }}</p>{% endfor %}
+                <div class="mb-3">
+                    <label for="{{ form.amount.id_for_label }}" class="form-label">{{ form.amount.label }}</label>
+                    {{ form.amount }}
+                    {% for error in form.amount.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                </div>
+                <div class="mb-2">
+                    <label for="{{ form.cartoon.id_for_label }}" class="form-label">{{ form.cartoon.label }}</label>
+                    {{ form.cartoon }}
+                    {% for error in form.cartoon.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                    <div class="form-text">Вставьте ссылку на мульт на этом сайте или его номер.{% if selected %} Выбран: <a href="{% url 'detail' selected.pk %}">{{ selected.title }}</a>.{% endif %}</div>
+                </div>
+                <details class="mb-3"{% if request.GET.own_page %} open{% endif %}>
+                    <summary>Выбрать свой мульт</summary>
+                    <ul class="list-unstyled mt-2 mb-1">
+                        {% for item in own_page %}
+                        <li><a href="?{% if single %}slot=1&amp;{% endif %}cartoon={{ item.pk }}&amp;own_page={{ own_page.number }}">{{ item.title }}</a></li>
+                        {% empty %}<li class="text-muted">У вас пока нет мультов.</li>{% endfor %}
+                    </ul>
+                    {% if own_page.has_previous %}<a class="me-2" href="?{% if single %}slot=1&amp;{% endif %}own_page={{ own_page.previous_page_number }}{% if selected %}&amp;cartoon={{ selected.pk }}{% endif %}">Назад</a>{% endif %}
+                    {% if own_page.has_next %}<a href="?{% if single %}slot=1&amp;{% endif %}own_page={{ own_page.next_page_number }}{% if selected %}&amp;cartoon={{ selected.pk }}{% endif %}">Далее</a>{% endif %}
+                </details>
+                <p class="small">Вся ставка будет списана сразу. При перекупке листики не возвращаются.</p>
+                <button class="btn btn-primary"{% if balance < minimum or minimum > maximum %} disabled{% endif %}>{% if current %}Перекупить{% else %}Купить{% endif %}</button>
+            </form>{% endif %}
+            {% else %}
+            <p>Минимальная ставка: <strong>{{ minimum }}</strong> листиков.</p>
+            <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Войти, чтобы купить место</a>
+            {% endif %}
+        </div></div>
+    </section>
+</div>
+
+<h2 class="h5">История козырных мест</h2>
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead><tr><th>Мульт</th><th>Ставка</th><th>Куплено</th><th>До</th><th>Статус</th>{% if user.is_staff %}<th>Покупатель</th>{% endif %}</tr></thead>
+        <tbody>
+            {% for bid in page %}
+            <tr>
+                <td>{% if bid.removed_at and not user.is_staff %}Снятый мульт{% elif bid.cartoon_id %}<a href="{% url 'detail' bid.cartoon_id %}">{{ bid.cartoon_title }}</a>{% else %}Мульт удалён{% endif %}</td>
+                <td>{{ bid.amount }}</td>
+                <td>{{ bid.purchased_at|date:"d.m.Y H:i" }}</td>
+                <td>{{ bid.expires_at|date:"d.m.Y H:i" }}</td>
+                <td>{% if bid.removed_at %}Снято{% elif not bid.cartoon_id %}Удалён{% elif bid.pk == current.pk %}<strong>Занято</strong>{% elif bid.expires_at <= now %}Истекло{% else %}Перекуплено{% endif %}</td>
+                {% if user.is_staff %}<td>{% if bid.buyer %}<a href="{{ bid.buyer|profile_url }}">{{ bid.buyer.username }}</a>{% else %}Удалённый аккаунт{% endif %}{% if bid.removed_by %}<small class="d-block text-muted">Снял: {{ bid.removed_by.username }}</small>{% endif %}</td>{% endif %}
+            </tr>
+            {% empty %}<tr><td colspan="{% if user.is_staff %}6{% else %}5{% endif %}" class="text-muted">Покупок пока нет.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page.has_other_pages %}
+<nav class="d-flex justify-content-center align-items-center gap-3 my-3" aria-label="Страницы истории">
+    {% if page.has_previous %}<a href="?{% if single %}slot=1&amp;{% endif %}page={{ page.previous_page_number }}{% if selected %}&amp;cartoon={{ selected.pk }}{% endif %}">Назад</a>{% endif %}
+    <span>{{ page.number }} из {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{% if single %}slot=1&amp;{% endif %}page={{ page.next_page_number }}{% if selected %}&amp;cartoon={{ selected.pk }}{% endif %}">Далее</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

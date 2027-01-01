@@ -1,0 +1,9 @@
+<div class="text-break">
+  {% if seller.ready %}Самозанятый {{ seller.name }}
+  · ИНН {{ seller.inn }}
+  · {{ seller.city }}{% endif %}
+</div>
+<div class="text-break">
+  <a href="mailto:{{ seller.email }}">{{ seller.email }}</a>
+  {% if seller.phone %} · <a href="tel:{{ seller.phone }}">{{ seller.phone }}</a>{% endif %}
+</div>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Мут для @{{ target.username }}{% endblock %}
+{% block content %}
+<section class="card card-body mx-auto my-4" style="max-width:32rem">
+    <h1 class="h4">Мут для @{{ target.username }}</h1>
+    {% if current %}
+    <div class="alert alert-warning">
+        {{ current.reason }} - {% if current.expires_at %}до {{ current.expires_at|date:"d.m.Y H:i T" }}{% else %}бессрочно{% endif %}.
+        Новый срок заменит текущий и начнётся сразу.
+        {% if not comment %}
+        <form method="post" class="mt-2">{% csrf_token %}
+            <button class="btn btn-outline-dark btn-sm" name="action" value="remove">Снять мут</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% if comment %}
+    <blockquote class="border-start ps-3 text-break">{{ comment.text }}</blockquote>
+    <p>Комментарий будет удалён. Ответы сохранятся.</p>
+    {% endif %}
+    <form method="post">{% csrf_token %}
+        {{ form.as_p }}
+        {% if request.has_factor %}{% include "cartoons/otp_field.html" %}{% endif %}
+        <button class="btn btn-danger">{% if comment %}Удалить комментарий и выдать мут{% elif current %}Заменить мут{% else %}Выдать мут{% endif %}</button>
+        <a class="btn btn-link" href="{% url 'user_profile' target.username %}">Отмена</a>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% load cartoon_tags %}
+{% for m in rooms %}
+<a class="list-group-item list-group-item-action" href="?room={{ m.studio_id }}"><img class="user-avatar-sm" src="{{ m.studio.avatar_url }}" alt=""> {% decorated_name m.studio %} · Команда {% if m.pending %}<strong class="text-danger">{{ m.pending }}</strong>{% endif %}</a>
+{% endfor %}
+{% for m in boxes %}
+<a class="list-group-item list-group-item-action" href="?studio={{ m.studio_id }}&amp;member="><img class="user-avatar-sm" src="{{ m.studio.avatar_url }}" alt=""> Почта · {% decorated_name m.studio %} {% if m.has_mail %}<strong class="text-danger">●</strong>{% endif %}</a>
+{% endfor %}
+{% for group in received %}
+<a class="list-group-item list-group-item-action" href="?studio={{ group.pk }}"><img class="user-avatar-sm" src="{{ group.avatar_url }}" alt=""> {% decorated_name group %} · ЛС {% if group.has_mail %}<strong class="text-danger">●</strong>{% endif %}</a>
+{% endfor %}

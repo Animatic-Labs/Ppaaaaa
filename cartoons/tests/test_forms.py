@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
-import requests
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core import mail
+from django.test import Client, TestCase
+from django.urls import reverse
 
 from cartoons.forms import CustomUserCreationForm
+from cartoons.models import Cartoon, EmailVerificationToken
 
 
 def _valid_data(**overrides):
@@ -20,6 +22,71 @@ def _valid_data(**overrides):
 
 
 class RegistrationFormTests(TestCase):
+    def test_activation_requires_email_link(self):
+        url = reverse("register")
+        self.client.post(url, _valid_data(email="a@mailinator.com"))
+        self.assertFalse(User.objects.filter(username="newuser").exists())
+        self.assertEqual(len(mail.outbox), 0)
+        self.client.post(url, _valid_data())
+        user = User.objects.get(username="newuser")
+        self.assertFalse(user.is_active)
+        token = EmailVerificationToken.objects.get(user=user)
+        link = reverse("verify_email", args=[token.token])
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn(link, mail.outbox[0].body)
+        self.client.get(link)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+
+    def test_registration_returns_to_editor_with_draft(self):
+        url = reverse("register") + "?editor=1&draft=guest-id&version=v1"
+        self.client.post(url, _valid_data())
+        user = User.objects.get(username="newuser")
+        token = EmailVerificationToken.objects.get(user=user)
+        link = reverse("verify_email", args=[token.token])
+        target = reverse("editor_create") + "?recover=1"
+        self.assertRedirects(self.client.get(link), target)
+        self.assertContains(self.client.get(target), '"id": "guest-id"')
+        other = Client()
+        other.force_login(User.objects.create_user("other"))
+        self.assertNotContains(other.get(target), '"id": "guest-id"')
+
+    def test_normal_registration_keeps_verification_page(self):
+        self.client.post(reverse("register"), _valid_data())
+        user = User.objects.get(username="newuser")
+        token = EmailVerificationToken.objects.get(user=user)
+        response = self.client.get(
+            reverse("verify_email", args=[token.token])
+        )
+        self.assertTemplateUsed(
+            response, "registration/verification_success.html"
+        )
+
+    def test_registration_returns_to_cartoon(self):
+        cartoon = Cartoon.objects.create(title="Anonymous")
+        target = reverse("detail", args=[cartoon.pk])
+        url = reverse("register") + f"?download={cartoon.pk}"
+        self.client.post(url, _valid_data())
+        user = User.objects.get(username="newuser")
+        token = EmailVerificationToken.objects.get(user=user)
+        link = reverse("verify_email", args=[token.token])
+        self.assertRedirects(self.client.get(link), target)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+        self.assertNotIn("pending_cartoon_return", self.client.session)
+
+    def test_registration_ignores_external_download_return(self):
+        url = reverse("register") + "?download=https://example.com"
+        self.client.post(url, _valid_data())
+        self.assertNotIn("pending_cartoon_return", self.client.session)
+        user = User.objects.get(username="newuser")
+        token = EmailVerificationToken.objects.get(user=user)
+        response = self.client.get(
+            reverse("verify_email", args=[token.token])
+        )
+        self.assertTemplateUsed(
+            response, "registration/verification_success.html"
+        )
+
     def test_requires_agree_to_terms(self):
         data = _valid_data(agree_to_terms=False)
         form = CustomUserCreationForm(data)
@@ -34,37 +101,22 @@ class RegistrationFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn('email', form.errors)
 
-    @patch('cartoons.forms.requests.get',
-           side_effect=requests.exceptions.RequestException)
-    def test_valid_when_email_api_unreachable(self, mock_get):
-        # clean_email() не должен полностью валить регистрацию просто
-        # из-за недоступности стороннего API проверки почты.
-        form = CustomUserCreationForm(_valid_data())
-        self.assertTrue(form.is_valid(), form.errors)
+    @patch("requests.sessions.Session.request")
+    def test_local_validation(self, request):
+        for domain in ("mailinator.com", "sub.YOPMAIL.com",
+                       "temp-mail.org", "ｍailinator.com", "invalid"):
+            with self.subTest(domain=domain):
+                form = CustomUserCreationForm(_valid_data(email="a@" + domain))
+                self.assertIn("email", form.errors)
+        for domain in ("notmailinator.com", "yopmail.com.example.org"):
+            form = CustomUserCreationForm(_valid_data(email="a&b@" + domain))
+            self.assertTrue(form.is_valid(), form.errors)
+        request.assert_not_called()
 
-    @patch('cartoons.forms.requests.get')
-    def test_email_sent_as_query_param(self, mock_get):
-        # адрес - отдельным параметром (requests экранирует), а не
-        # вклеенным в ссылку: "&" в адресе не должен менять запрос
-        mock_get.return_value.json.return_value = {'status': 'VALID'}
-        form = CustomUserCreationForm(_valid_data(email='a&b=c@example.com'))
-        form.is_valid()
-        args, kwargs = mock_get.call_args
-        self.assertNotIn('a&b', args[0])
-        self.assertEqual(kwargs['params'], {'email': 'a&b=c@example.com'})
-
-    @patch('cartoons.forms.requests.get')
-    def test_valid_when_email_api_returns_garbage(self, mock_get):
-        mock_get.return_value.json.side_effect = ValueError
-        self.assertTrue(CustomUserCreationForm(_valid_data()).is_valid())
-
-    @patch('cartoons.forms.requests.get',
-           side_effect=requests.exceptions.RequestException)
-    def test_api_failure_log_has_no_full_email(self, mock_get):
-        with self.assertLogs('cartoons.forms', level='WARNING') as logs:
-            CustomUserCreationForm(_valid_data()).is_valid()
-        self.assertNotIn('newuser@example.com', '\n'.join(logs.output))
-        self.assertIn('example.com', '\n'.join(logs.output))
+    def test_privacy_link(self):
+        page = self.client.get(reverse("register"))
+        self.assertContains(page, 'class="privacy-link"')
+        self.assertContains(page, reverse("privacy_policy"))
 
     def test_username_over_15_chars_rejected(self):
         data = _valid_data(username='a' * 16)

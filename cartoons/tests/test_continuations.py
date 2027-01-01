@@ -40,18 +40,24 @@ class ContinueEditorPrefillTests(TestCase):
             title='original', author=self.author,
             frames_data=[PNG_FRAME, PNG_FRAME])
 
-    def test_get_with_continue_prefills_frames(self):
+    def test_get_with_continue_prefills_source(self):
         resp = self.client.get(
             reverse('editor_create'), {'continue': self.cartoon.pk})
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context['continuation_of'], self.cartoon.pk)
-        self.assertIn(PNG_FRAME, resp.context['frames'])
+        config = resp.context['afx_config']
+        self.assertEqual(config['continuation'], self.cartoon.pk)
+        self.assertEqual(config['source']['count'], 2)
+        self.assertEqual(
+            config['source']['url'],
+            reverse('cartoon_frame', args=[self.cartoon.pk]))
+        self.assertNotIn('frames', resp.context)
 
     def test_anonymous_can_open_continue_editor(self):
         resp = self.client.get(
             reverse('editor_create'), {'continue': self.cartoon.pk})
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(PNG_FRAME, resp.context['frames'])
+        self.assertEqual(
+            resp.context['afx_config']['source']['count'], 2)
 
     def test_missing_source_falls_back_to_blank_editor(self):
         resp = self.client.get(

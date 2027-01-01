@@ -1,0 +1,11 @@
+{% load static %}
+<span class="d-inline-flex align-items-center align-self-start gap-1 text-nowrap">
+{% if amount > 0 %}
+<strong class="text-success-emphasis">+{{ amount }}</strong>
+{% elif amount < 0 %}
+<strong class="text-danger-emphasis">{{ amount }}</strong>
+{% else %}
+<strong>0</strong>
+{% endif %}
+<img src="{% static 'cartoons/leaf.svg' %}" width="20" height="20" alt="листиков">
+</span>

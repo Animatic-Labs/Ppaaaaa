@@ -1,0 +1,53 @@
+#mail {
+    display: grid;
+    grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 12px 20px;
+}
+#dialogs { grid-row: 2 / 4; max-height: 65vh; overflow: auto; }
+#conversation { grid-area: 1 / 2 / 3 / 3; min-width: 0; }
+#compose { grid-column: 2; }
+#letters { height: 47dvh; overflow: auto; }
+.letter {
+    width: fit-content;
+    max-width: 88%;
+    margin: 0 0 10px;
+    padding: 8px 14px;
+    border-radius: 4px 16px 16px;
+    background: var(--bs-tertiary-bg);
+    overflow-wrap: anywhere;
+}
+.letter.mine {
+    margin-left: auto;
+    background: var(--bs-primary-bg-subtle);
+    border-radius: 16px 4px 16px 16px;
+}
+.letter small { color: var(--bs-secondary-color); }
+.letter-text { white-space: pre-wrap; }
+.letter > a > img { max-width: 100%; max-height: 240px; margin-top: 6px; }
+.letter blockquote { border-left: 3px solid var(--bs-border-color); padding-left: 12px; }
+#mail-status:not(:empty) { padding: 10px; }
+@media (max-width: 767px) {
+    #mail { display: flex; flex-direction: column; }
+    #dialogs { max-height: 22dvh; }
+    #letters { height: 40dvh; }
+}
+
+#draft { min-height: 5rem; }
+#mail .user-avatar-sm { width: 32px; height: 32px; }
+
+#typing { min-height: 1.5em; }
+
+#mail .studio-letter { border: 1px solid var(--bs-border-color); }
+#mail .studio-letter.type-idea { border: 2px solid #42ab88; }
+#mail .studio-letter.type-theme { border: 2px solid #4d9dd7; }
+#mail .studio-letter.type-news { border: 2px solid #e8a639; }
+#mail .studio-letter.type-entry { border: 2px solid #b180db; }
+#mail .studio-letter .user-avatar-sm { flex: none; }
+#mail .studio-letter summary { font-size: .8rem; }
+
+#mail .studio-letter[data-unread] { box-shadow: inset 4px 0 #e7a537; }
+#mail .studio-letter .letter-text { white-space: pre-wrap; }
+#mail .studio-letter img[alt="Вложенная картинка"] {
+    max-width: 100%; max-height: 360px; border-radius: 8px;
+}

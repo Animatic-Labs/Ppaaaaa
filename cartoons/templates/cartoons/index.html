@@ -70,7 +70,7 @@
         </div>
 
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
-            {% for cartoon in cartoons %}
+            {% load medal_tags %}{% for cartoon in cartoons|with_medals %}
             {% include 'cartoons/cartoon_card.html' with show_author=True %}
             {% empty %}
             <div class="col-12 hw-empty">
@@ -152,7 +152,7 @@
                         <a class="btn btn-sm btn-red flex-fill text-center" href="https://boosty.to/ppaaaaa" target="_blank">
                             <i class="bi bi-cup-straw"></i> Boosty
                         </a>
-                        <a href="https://github.com/Ynt-dot/Ppaaaaa" class="btn btn-sm btn-github flex-fill text-center" target="_blank">
+                        <a href="https://github.com/Animatic-Labs/Ppaaaaa" class="btn btn-sm btn-github flex-fill text-center" target="_blank">
                             <i class="bi bi-github"></i> GitHub
                         </a>
                         <a href="https://www.youtube.com/@Ppaaaaa-s7w" class="btn btn-sm btn-youtube flex-fill text-center" target="_blank">
@@ -165,6 +165,7 @@
                 </div>
             </div>
         </div>
+        {% include "cartoons/_latest_comments.html" %}
     </div>
 </div>
 {% endblock %}

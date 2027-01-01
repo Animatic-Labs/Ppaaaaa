@@ -1,0 +1,33 @@
+{% extends "wiki/base.html" %}
+{% load cartoon_tags %}
+{% block wiki %}
+<h2>{{ page.title|default:"Новая статья" }} {% if row %}· {{ row }}{% endif %}</h2>
+{% if request.GET.copy %}<div class="alert alert-warning">Копия {{ request.GET.copy }}. Вручную перенесите изменения из {{ page.live }} перед отправкой.</div>{% endif %}
+<div id="workshop" data-users="{% url 'wiki:users' %}" data-cards="{% url 'wiki:cards' %}" data-upload="{% url 'wiki:upload' %}" data-owner="{{ user.pk }}" data-draft="{{ page.pk|default:'new' }}:{{ row.pk|default:0 }}:{{ request.GET.copy }}:{{ review }}">
+<form id="send" method="post">{% csrf_token %}
+<input type="hidden" name="base" value="{{ page.live|default:'' }}"><input type="hidden" name="parent" value="{{ row|default:'' }}">
+<input type="hidden" name="action" value="{% if review %}review{% else %}save{% endif %}">
+{% if action == "create" %}<input required class="form-control mb-2" placeholder="Название статьи" name="title" value="{{ title }}" maxlength="100">{% endif %}
+<div class="card">
+<div class="card-header d-flex flex-wrap gap-1">
+<div class="modes">
+<button type="button" class="on" id="visual">Визуальный</button>
+<button type="button" id="md">Markdown</button>
+<button type="button" id="preview">Предпросмотр</button></div>
+<button type="button" id="save">Скачать .md</button>
+<button type="button" id="discard">Сбросить черновик</button></div>
+<div class="card-body">
+<small id="status"></small><div class="toolbar"></div>
+<div id="editor"></div>
+<textarea hidden id="source" class="form-control font-monospace" rows="18" aria-label="Markdown"></textarea>
+</div></div>
+<input class="form-control my-2" name="summary" placeholder="Описание изменений" maxlength="220">
+<div class="d-flex align-items-center gap-2 flex-wrap"><button disabled id="publish" class="btn btn-success">{% if review %}Доработать и принять{% elif user.is_staff or not page.live.major %}Опубликовать{% else %}Отправить на проверку{% endif %}</button>
+<span id="state" role="status"></span></div></form>
+<div id="choices" hidden></div>
+<dialog id="insert"><form><h2></h2><p></p><label><span></span><input required maxlength="500" autocomplete="off"></label><label>Подпись<input maxlength="120"></label><div id="sample"></div><output></output><div class="actions"><button type="button" id="remove">Удалить</button><button type="button" id="cancel">Отмена</button><button class="primary">Вставить</button></div></form></dialog>
+<dialog id="photo"><h2>Изображение</h2><p>PNG, JPEG или WebP до 5 МБ. Можно вставить из буфера обмена.</p><input type="file" accept="image/png,image/jpeg,image/webp"><img hidden alt="Просмотр"><input id="alt" aria-label="Описание изображения" placeholder="Описание изображения" maxlength="120"><output></output><div class="actions"><button id="back">Отмена</button><button id="put" class="primary" disabled>Вставить</button></div></dialog>
+</div>
+{{ initial|json_script:"original" }}
+{% endblock %}
+{% block extra_scripts %}<script defer src="{% static_v 'wiki/editor.js' %}"></script>{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "wiki/base.html" %}{% load cartoon_tags %}
+{% block wiki %}
+<h2>Локальные черновики</h2>
+<p>Копии доступны в этом браузере. Если основа уже изменилась, скачайте Markdown и перенесите изменения вручную. Неотправленные изображения хранятся на сервере 30 дней до плановой очистки.</p>
+<div id="draft-list" data-owner="{{ user.pk }}"></div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{% static_v 'wiki/drafts.js' %}"></script>{% endblock %}

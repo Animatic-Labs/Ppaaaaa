@@ -56,10 +56,23 @@
             return btn;
         }
 
-        function makeChip(tag, exclude) {
+        const supers = new Map([
+            ["sound", { key: "sound", name: "Со звуком", hint: "Есть звуковая дорожка" }],
+            ["one", { key: "one", name: "1", hint: "В мульте один кадр" }]
+        ]);
+
+        function makeChip(value, exclude) {
+            const special = typeof value !== "string";
+            const tag = special ? value.name : value;
             const span = document.createElement('span');
             span.className = 'search-chip' + (exclude ? ' search-chip-exclude' : '');
-            span.dataset.tag = tag;
+            if (special) {
+                span.dataset.super = value.key;
+                span.classList.add("super-pill", "super-" + value.key);
+                span.title = value.hint;
+            } else {
+                span.dataset.tag = tag;
+            }
             span.dataset.exclude = exclude ? '1' : '0';
             const label = document.createElement('span');
             label.className = 'search-chip-label';
@@ -83,16 +96,23 @@
             if (state.tagsIn.length || state.tagsOut.length) {
                 frag.appendChild(makeModeBtn());
             }
-            state.tagsIn.forEach(t => frag.appendChild(makeChip(t, false)));
-            state.tagsOut.forEach(t => frag.appendChild(makeChip(t, true)));
+            for (const item of supers.values()) {
+                if (state.tagsIn.includes(item)) frag.appendChild(makeChip(item, false));
+                if (state.tagsOut.includes(item)) frag.appendChild(makeChip(item, true));
+            }
+            for (const list of [state.tagsIn, state.tagsOut]) {
+                for (const item of list) {
+                    if (typeof item === "string") frag.appendChild(makeChip(item, list === state.tagsOut));
+                }
+            }
             chipsContainer.insertBefore(frag, textInput);
         }
 
         function buildParams(forAjax) {
             const p = new URLSearchParams();
             if (state.q) p.set('q', state.q);
-            state.tagsIn.forEach(t => p.append('tag', t));
-            state.tagsOut.forEach(t => p.append('extag', t));
+            state.tagsIn.forEach(t => typeof t === "string" ? p.append("tag", t) : p.append("super", t.key));
+            state.tagsOut.forEach(t => typeof t === "string" ? p.append("extag", t) : p.append("exsuper", t.key));
             p.set('mode', state.mode);
             if (state.page > 1) p.set('page', String(state.page));
             if (forAjax) p.set('ajax', '1');
@@ -105,12 +125,35 @@
             if (abortController) abortController.abort();
             abortController = new AbortController();
             fetch(SEARCH_URL + '?' + buildParams(true).toString(), { signal: abortController.signal })
-                .then(r => r.json())
+                .then(async r => {
+                    const data = await r.json();
+                    if (!r.ok) {
+                        const error = new Error(data.error || 'Не удалось обновить результаты');
+                        error.status = r.status;
+                        throw error;
+                    }
+                    return data;
+                })
                 .then(data => {
+                    const errorBox = document.getElementById('search-error');
+                    if (errorBox) {
+                        errorBox.hidden = true;
+                        errorBox.textContent = '';
+                    }
                     document.getElementById('search-tag-cloud').innerHTML = data.tags_html;
                     document.getElementById('search-results-wrap').innerHTML = data.results_html;
                 })
-                .catch(err => { if (err.name !== 'AbortError') console.error(err); });
+                .catch(err => {
+                    if (err.name === 'AbortError') return;
+                    const errorBox = document.getElementById('search-error');
+                    if (errorBox) {
+                        errorBox.textContent = err.status === 429
+                            ? err.message
+                            : 'Не удалось обновить результаты. Попробуйте ещё раз.';
+                        errorBox.hidden = false;
+                    }
+                    console.error(err);
+                });
         }
 
         function addTagIn(tag) {
@@ -147,7 +190,11 @@
         const initParams = new URLSearchParams(window.location.search);
         state.q = initParams.get('q') || '';
         state.tagsIn = initParams.getAll('tag');
-        state.tagsOut = initParams.getAll('extag');
+        state.tagsOut = initParams.getAll("extag");
+        for (const [key, item] of supers) {
+            if (initParams.getAll("super").includes(key)) state.tagsIn.push(item);
+            if (initParams.getAll("exsuper").includes(key)) state.tagsOut.push(item);
+        }
         const initMode = initParams.get('mode');
         if (initMode === 'and' || initMode === 'or') state.mode = initMode;
         state.page = parseInt(initParams.get('page') || '1', 10) || 1;
@@ -187,7 +234,7 @@
             const btn = e.target.closest('.search-chip-remove');
             if (!btn) return;
             const chip = btn.closest('.search-chip');
-            const tag = chip.dataset.tag;
+            const tag = supers.get(chip.dataset.super) || chip.dataset.tag;
             if (chip.dataset.exclude === '1') {
                 state.tagsOut = state.tagsOut.filter(t => t !== tag);
             } else {
@@ -206,7 +253,7 @@
             if (!label && !xBtn) return;
             e.preventDefault();
             const el = label || xBtn;
-            const tag = el.dataset.tag;
+            const tag = supers.get(el.dataset.super) || el.dataset.tag;
             if (label) addTagIn(tag); else addTagOut(tag);
         });
 

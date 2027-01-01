@@ -25,8 +25,21 @@
                 {% endif %}
                 <h2 class="h4 mb-0 mt-2">{% decorated_name profile_user %}</h2>
                 <p class="text-muted small mb-1">@{{ profile_user.username }}</p>
+                {% if shared %}<details><summary>Совместные работы</summary>{% for work in shared %}<p><a href="{% url 'detail' work.pk %}">{{ work.title }}</a></p>{% endfor %}</details>{% endif %}
                 <p class="text-muted small mb-1">Зарегистрирован: {{ profile_user.date_joined|date:"d.m.Y" }}</p>
                 <p class="mb-0">Мультов: {{ total_cartoons }}</p>
+                <a class="d-block" href="?tab=subscriptions">Подписчики ({{ followers_count }})</a>
+                <a class="d-block" href="?tab=subscriptions&amp;list=following">Подписки ({{ following_count }})</a>
+                {% include "cartoons/_follow.html" with person=profile_user mode=profile_action %}
+                {% if user.is_staff and not profile_user.is_staff %}
+                <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'mute' profile_user.pk %}">Управление мутом</a>
+                {% endif %}
+                {% if user.is_authenticated and user != profile_user %}
+                {% if studio_contact %}
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?studio={{ request.studio.pk }}&amp;member={{ profile_user.pk }}">Написать от студии</a>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'mail' %}?peer={{ profile_user.pk }}">{% if request.studio %}Написать лично{% else %}Написать сообщение{% endif %}</a>
+                {% endif %}
                 {% if can_block %}
                 <button id="block-user-btn"
                         class="btn btn-sm mt-2 {% if is_blocked %}btn-outline-secondary{% else %}btn-outline-danger{% endif %}"
@@ -43,16 +56,10 @@
             <summary class="card-header">Доступ к оформлению</summary>
             <form method="post" action="{% url 'manage_appearance' profile_user.username %}" class="card-body">
                 {% csrf_token %}
-                <label for="scary-access" class="form-label">Страшная тема</label>
-                <select id="scary-access" name="scary_theme_allowed" class="form-select form-select-sm mb-3">
-                    <option value="0" {% if not profile_preference.scary_theme_allowed %}selected{% endif %}>Нет доступа</option>
-                    <option value="1" {% if profile_preference.scary_theme_allowed %}selected{% endif %}>Доступна</option>
-                </select>
-                <label for="pumpkin-access" class="form-label">Значок тыквы</label>
-                <select id="pumpkin-access" name="pumpkin_badge_allowed" class="form-select form-select-sm mb-3">
-                    <option value="0" {% if not profile_preference.pumpkin_badge_allowed %}selected{% endif %}>Нет доступа</option>
-                    <option value="1" {% if profile_preference.pumpkin_badge_allowed %}selected{% endif %}>Доступен</option>
-                </select>
+                {% include "cartoons/_scary_access.html" with allowed=profile_preference.scary_theme_allowed %}
+                {% include "cartoons/_badge_access.html" %}
+                <p class="form-text">Очистите дату для отмены ручного доступа.
+                Листики выдаются отдельно через <a href="{% url 'treasury' %}">казну</a>.</p>
                 <button class="btn btn-success btn-sm" type="submit">Сохранить доступ</button>
             </form>
         </details>
@@ -118,6 +125,12 @@
         <div class="d-flex gap-1 mb-3 flex-wrap justify-content-center">
             <a href="?tab=album"
                class="btn btn-sm {% if active_tab == 'album' %}btn-dark{% else %}btn-outline-dark{% endif %}">Альбом</a>
+            {% if is_own_profile %}
+            <a href="?tab=all"
+               class="btn btn-sm {% if active_tab == 'all' %}btn-dark{% else %}btn-outline-dark{% endif %}">Все мульты</a>
+            {% endif %}
+            <a href="?tab=subscriptions"
+               class="btn btn-sm {% if active_tab == 'subscriptions' %}btn-dark{% else %}btn-outline-dark{% endif %}">Подписки</a>
             <a href="?tab=comments"
                class="btn btn-sm {% if active_tab == 'comments' %}btn-dark{% else %}btn-outline-dark{% endif %}">Комментарии</a>
             <a href="?tab=liked"
@@ -127,7 +140,7 @@
         </div>
 
         <!-- === АЛЬБОМ === -->
-        {% if active_tab == 'album' %}
+        {% if active_tab == 'album' or active_tab == 'all' %}
         <div class="d-flex flex-column flex-md-row align-items-center mb-3 gap-2">
             <div class="d-none d-md-block flex-shrink-0" style="min-width:140px"></div>
             <nav class="flex-grow-1 w-100">
@@ -135,7 +148,7 @@
                 <ul class="pagination justify-content-center mb-0 flex-wrap">
                     {% if cartoons.has_previous %}
                     <li class="page-item">
-                        <a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ cartoons.previous_page_number }}">&laquo;</a>
+                        <a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ cartoons.previous_page_number }}">&laquo;</a>
                     </li>
                     {% else %}
                     <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
@@ -145,13 +158,13 @@
                         {% if cartoons.number == num %}
                         <li class="page-item active"><span class="page-link">{{ num }}</span></li>
                         {% elif num > cartoons.number|add:'-3' and num < cartoons.number|add:'3' %}
-                        <li class="page-item"><a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ num }}">{{ num }}</a></li>
+                        <li class="page-item"><a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ num }}">{{ num }}</a></li>
                         {% endif %}
                     {% endfor %}
 
                     {% if cartoons.has_next %}
                     <li class="page-item">
-                        <a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ cartoons.next_page_number }}">&raquo;</a>
+                        <a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ cartoons.next_page_number }}">&raquo;</a>
                     </li>
                     {% else %}
                     <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
@@ -167,19 +180,19 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><a class="dropdown-item{% if current_sort == 'popular' %} active{% endif %}"
-                           href="?tab=album&sort=popular">Популярное</a></li>
+                           href="?tab={{ active_tab }}&amp;sort=popular">Популярное</a></li>
                     <li><a class="dropdown-item{% if current_sort == 'new' %} active{% endif %}"
-                           href="?tab=album&sort=new">Новое</a></li>
+                           href="?tab={{ active_tab }}&amp;sort=new">Новое</a></li>
                     <li><a class="dropdown-item{% if current_sort == 'trending' %} active{% endif %}"
-                           href="?tab=album&sort=trending">Тренды</a></li>
+                           href="?tab={{ active_tab }}&amp;sort=trending">Тренды</a></li>
                     <li><a class="dropdown-item{% if current_sort == 'trending_24h' %} active{% endif %}"
-                           href="?tab=album&sort=trending_24h">Тренды 24ч</a></li>
+                           href="?tab={{ active_tab }}&amp;sort=trending_24h">Тренды 24ч</a></li>
                 </ul>
             </div>
         </div>
 
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
-            {% for cartoon in cartoons %}
+            {% load medal_tags %}{% for cartoon in cartoons|with_medals %}
             {% include 'cartoons/cartoon_card.html' with show_author=False show_pin=is_own_profile pinned_style=True %}
             {% empty %}
             <div class="col-12 hw-empty">
@@ -194,7 +207,7 @@
             <ul class="pagination justify-content-center">
                 {% if cartoons.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ cartoons.previous_page_number }}">&laquo;</a>
+                    <a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ cartoons.previous_page_number }}">&laquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
@@ -204,13 +217,13 @@
                     {% if cartoons.number == num %}
                     <li class="page-item active"><span class="page-link">{{ num }}</span></li>
                     {% elif num > cartoons.number|add:'-3' and num < cartoons.number|add:'3' %}
-                    <li class="page-item"><a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ num }}">{{ num }}</a></li>
+                    <li class="page-item"><a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ num }}">{{ num }}</a></li>
                     {% endif %}
                 {% endfor %}
 
                 {% if cartoons.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?tab=album&sort={{ current_sort }}&page={{ cartoons.next_page_number }}">&raquo;</a>
+                    <a class="page-link" href="?tab={{ active_tab }}&amp;sort={{ current_sort }}&page={{ cartoons.next_page_number }}">&raquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
@@ -220,6 +233,28 @@
         {% endif %}
 
         <!-- === КОММЕНТАРИИ === -->
+        {% elif active_tab == 'subscriptions' %}
+        <nav class="nav nav-pills subscription-tabs mb-3">
+            <a class="nav-link {% if not outgoing %}active{% endif %}" href="?tab=subscriptions">Подписчики ({{ followers_count }})</a>
+            <a class="nav-link {% if outgoing %}active{% endif %}" href="?tab=subscriptions&amp;list=following">Подписки ({{ following_count }})</a>
+        </nav>
+        {% for person, avatar, mode in people %}
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap border-bottom py-2">
+            <a class="username-link text-break" href="{% url 'user_profile' person.username %}">
+                <img class="user-avatar-md me-2" src="{{ avatar }}" alt="">{{ person|display_name }}
+            </a>
+            {% include "cartoons/_follow.html" %}
+        </div>
+        {% empty %}
+        <p>{% if outgoing %}Пока нет подписок.{% else %}Пока нет подписчиков.{% endif %}</p>
+        {% endfor %}
+        {% if people_page.has_other_pages %}
+        <nav class="d-flex justify-content-center gap-3 mt-3">
+            {% if people_page.has_previous %}<a href="{% querystring page=people_page.previous_page_number %}">Назад</a>{% endif %}
+            {{ people_page.number }} из {{ people_page.paginator.num_pages }}
+            {% if people_page.has_next %}<a href="{% querystring page=people_page.next_page_number %}">Далее</a>{% endif %}
+        </nav>
+        {% endif %}
         {% elif active_tab == 'comments' %}
         <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
             <div class="btn-group" role="group">
@@ -285,7 +320,7 @@
         {% endif %}
 
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
-            {% for cartoon in cartoons %}
+            {% for cartoon in cartoons|with_medals %}
             {% include 'cartoons/cartoon_card.html' with show_author=True %}
             {% empty %}
             <div class="col-12 hw-empty">
@@ -358,7 +393,7 @@
         {% endif %}
 
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 g-4">
-            {% for cartoon in cartoons %}
+            {% for cartoon in cartoons|with_medals %}
             {% include 'cartoons/cartoon_card.html' with show_author=True %}
             {% empty %}
             <div class="col-12 hw-empty">
@@ -406,6 +441,39 @@
 {% block extra_scripts %}
 <script>
 (function () {
+    {% if is_own_profile and active_tab == 'all' %}
+    document.querySelectorAll(".album-action").forEach(form => {
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const button = form.elements.in_album;
+            if (button.disabled) return;
+            if (button.value === "0" && !confirm("{% include 'cartoons/_album_confirm.html' %}")) return;
+
+            const data = new FormData(form);
+            data.set("in_album", button.value);
+            button.disabled = true;
+            try {
+                const response = await fetch(form.action, {
+                    method: "POST",
+                    headers: {"Accept": "application/json"},
+                    body: data,
+                    redirect: "error",
+                });
+                if (!response.ok) throw new Error();
+                const {in_album} = await response.json();
+                if (typeof in_album !== "boolean") throw new Error();
+                form.parentElement.querySelector(".bi-eye-slash").hidden = in_album;
+                button.value = in_album ? "0" : "1";
+                button.textContent = in_album ? "Убрать из альбома" : "Вернуть в альбом";
+            } catch {
+                alert("Не удалось обновить альбом. Обновите страницу и попробуйте ещё раз.");
+            } finally {
+                button.disabled = false;
+            }
+        });
+    });
+    {% endif %}
+
     function getCsrf() {
         for (const c of document.cookie.split(';')) {
             const t = c.trim();
@@ -439,11 +507,7 @@
             postJson(blockBtn.dataset.blockUrl, {})
                 .then(r => r.json())
                 .then(data => {
-                    const blocked = !!data.blocked;
-                    blockBtn.dataset.blocked = blocked ? 'true' : 'false';
-                    blockBtn.textContent = blocked ? 'Разблокировать' : 'Заблокировать';
-                    blockBtn.classList.toggle('btn-outline-secondary', blocked);
-                    blockBtn.classList.toggle('btn-outline-danger', !blocked);
+                    if (typeof data.blocked === "boolean") window.location.reload();
                 })
                 .finally(() => { blockBtn.disabled = false; });
         });
@@ -503,7 +567,7 @@
 
     function buildCommentHTML(c) {
         const authorHTML = c.author_url
-            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="pumpkin-user">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
+            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="' + (c.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
             : escapeHtml(c.author);
         const likedClass = c.user_liked ? 'btn-danger' : 'btn-outline-danger';
         const cartoonLink = '<a href="' + escapeHtml(c.cartoon_url) + '" class="text-muted">' + escapeHtml(c.cartoon_title) + '</a>';
@@ -512,7 +576,7 @@
         const avatarLink = c.avatar_link_url
             ? '<a href="' + escapeHtml(c.avatar_link_url) + '">' + avatarImg + '</a>'
             : avatarImg;
-        const likeHTML = IS_AUTHENTICATED
+        const likeHTML = IS_AUTHENTICATED && !{{ request.studio|yesno:"true,false" }}
             ? '<button class="btn btn-sm ' + likedClass + ' comment-like-btn" data-comment-id="' + c.id + '">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>'
             : '<span class="text-muted small">' + LIKE_ICON + ' ' + c.likes_count + '</span>';
         return '<div class="comment-item border-bottom py-2" data-comment-id="' + c.id + '">' +

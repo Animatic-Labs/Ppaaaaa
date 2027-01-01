@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ theme.title }} - Тема дня{% endblock %}
+{% block content %}
+<a href="{% url 'daily_archive' %}">Все темы дня</a>
+{% include "cartoons/_daily_messages.html" %}
+<div class="card daily-theme-card my-3">
+    <div class="card-body">
+        <p class="text-muted mb-1">Тема дня · {{ theme.day|date:'d.m.Y' }}</p>
+        <h1>{{ theme.title }}</h1>
+        <p class="fs-5">Призовой фонд: <strong>{{ theme.fund }}</strong> листиков</p>
+        {% if phase == 'drawing' %}
+        <p>Приём мультов до конца {{ theme.day|date:'d.m.Y' }}. Лайки учитываются до конца {{ voting_day|date:'d.m.Y' }} по Москве.</p>
+        {% include "cartoons/_daily_rules.html" %}
+        <a class="btn btn-primary" href="{% url 'editor_create' %}">Нарисовать мульт</a>
+        {% if user.is_authenticated %}<a class="btn btn-outline-primary" href="{% url 'daily_boost' theme.pk %}">Повысить фонд</a>{% endif %}
+        {% elif phase == 'voting' %}
+        <p>Приём мультов завершён. Голосование до конца {{ voting_day|date:'d.m.Y' }} по Москве.</p>
+        {% elif phase == 'closing' %}<p>Голосование завершено. Подводятся итоги.</p>
+        {% elif theme.carried_out %}<p>Ни одного зачтённого лайка. Фонд переносится на следующую тему.</p>
+        {% else %}<p>Голосование завершено, призы начислены.</p>{% endif %}
+        <p class="small mb-0 mt-2">Учитываются лайки после отправки мульта на тему дня. Собственные лайки автора не учитываются. Призы распределяются пропорционально лайкам.</p>
+    </div>
+</div>
+<h2 class="h4">Участвующие мульты ({{ page.paginator.count }})</h2>
+<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-3">
+    {% load medal_tags %}{% for entry in page|with_medals:"daily" %}
+    <div class="col">
+        {% include "cartoons/cartoon_card.html" with cartoon=entry.cartoon show_author=True %}
+        <div class="small mt-2">
+            {% if theme.settled_at %}Зачтено лайков: {{ entry.votes }} · Приз: {{ entry.prize }} листиков
+            {% else %}Зачтено лайков: {{ entry.current_votes }}{% endif %}
+        </div>
+        {% if user.is_staff and phase == 'drawing' or user.is_staff and phase == 'voting' %}
+        <form method="post" action="{% url 'daily_exclude' entry.pk %}" class="mt-2">
+            {% csrf_token %}<button class="btn btn-sm btn-outline-danger">Исключить из конкурса</button>
+        </form>
+        {% endif %}
+    </div>
+    {% empty %}<p class="col-12">Пока нет участвующих мультов.</p>{% endfor %}
+</div>
+{% include "cartoons/_daily_pagination.html" %}
+{% endblock %}

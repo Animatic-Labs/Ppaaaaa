@@ -39,18 +39,24 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'cartoons',
+    "wiki",
     'bootstrap4',
     'axes',
 ]
 
 MIDDLEWARE = [
+    "Ppaaaaa.admin_security.private_responses",
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    "cartoons.security_events.track",
+    "cartoons.two_factor.session_guard",
+    "cartoons.admin_access.AdminGate",
     'axes.middleware.AxesMiddleware',
     'cartoons.middleware.AccountAccessLogMiddleware',
+    "cartoons.identity.StudioIdentity",
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django.middleware.locale.LocaleMiddleware',
@@ -58,6 +64,7 @@ MIDDLEWARE = [
 
 # Безопасное значение по умолчанию, если local_settings.py его не переопределит
 DEBUG = False
+TOTP_KEY = os.environ.get("TOTP_KEY", "")
 
 ROOT_URLCONF = 'Ppaaaaa.urls'
 
@@ -135,10 +142,23 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Only the locked release copies belong to this site's static files.
+STATICFILES_DIRS = []
+STATICFILES_FINDERS = [
+    'cartoons.staticfiles.PortableFileSystemFinder',
+    'django.contrib.staticfiles.finders.AppDirectoriesFinder',
+]
+for prefix, repo in (('animatefx', 'AnimateFX'), ('panetix', 'Panetix')):
+    STATICFILES_DIRS.append((prefix, BASE_DIR / 'components' / repo / 'web'))
+
+
 # Тип поля первичного ключа по умолчанию
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Up to 128 distinct source files in one soundtrack.
+DATA_UPLOAD_MAX_NUMBER_FILES = 128
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
@@ -148,6 +168,7 @@ LOGOUT_REDIRECT_URL = 'index'  # опционально, после выхода
 
 # Настройки почты для разработки (письма выводятся в консоль)
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = 'noreply@mycartoon.com'
 
 SITE_URL = 'http://127.0.0.1:8000'  # для разработки
@@ -172,6 +193,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'Ppaaaaa.admin_security.PrivateFormatter',
             'format': '{asctime} {levelname} {name}: {message}',
             'style': '{',
         },
@@ -189,28 +211,26 @@ LOGGING = {
             'backupCount': 3,
             'formatter': 'verbose',
         },
-        # Требует DISCORD_LOG_WEBHOOK_URL в local_settings.py, иначе
-        # молча ничего не отправляет (см. cartoons/logging_handlers.py)
-        'discord': {
-            'class': 'cartoons.logging_handlers.DiscordLogHandler',
-            'level': 'ERROR',
-            'formatter': 'verbose',
-        },
     },
     'root': {
         'handlers': ['console', 'file'],
         'level': 'WARNING',
     },
     'loggers': {
+        "django.security": {
+            "handlers": ["console", "file"],
+            "level": "WARNING",
+            "propagate": False,
+        },
         # Необработанные исключения и 5xx-ошибки во view
         'django.request': {
-            'handlers': ['console', 'file', 'discord'],
+            'handlers': ['console', 'file'],
             'level': 'ERROR',
             'propagate': False,
         },
         # Все logger.warning()/logger.error() из cartoons/*.py
         'cartoons': {
-            'handlers': ['console', 'file', 'discord'],
+            'handlers': ['console', 'file'],
             'level': 'WARNING',
             'propagate': False,
         },
@@ -220,8 +240,12 @@ LOGGING = {
 # Настройки django-axes
 AXES_FAILURE_LIMIT = 5               # количество неудачных попыток
 AXES_COOLOFF_TIME = 1                # блокировка на 1 час (в часах)
-AXES_LOCK_OUT_BY_COMBINATION_USER_IP = True   # блокировать по паре (username,
-# IP)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+STAFF_2FA_REQUIRED = False
+SECURITY_CRON_ENABLED = False
+LOGIN_IP_LIMIT_ENABLED = False
+ADMIN_PATH = os.environ.get("ADMIN_PATH")
+TEST_RUNNER = "Ppaaaaa.test_runner.IsolatedAdminRunner"
 AXES_ENABLE_ADMIN = True             # отображать логи в админке
 AXES_RESET_ON_SUCCESS = True         # сброс счётчика после успешного входа
 AXES_LOCKOUT_TEMPLATE = 'registration/locked_out.html'  # шаблон для
@@ -237,6 +261,13 @@ try:
     from .local_settings import * # type: ignore # noqa
 except ImportError:
     pass
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
 # django-debug-toolbar - только для локальной разработки, на проде
 # не устанавливается вообще (см. requirements-prod.txt)

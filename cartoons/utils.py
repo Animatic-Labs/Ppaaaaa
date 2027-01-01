@@ -22,6 +22,25 @@ except UnicodeEncodeError:
 # Кадр редактора - PNG в data:URL, не больше холста 3000x2000.
 FRAME_PREFIX = 'data:image/png;base64,'
 MAX_FRAME_SIZE = (3000, 2000)
+MAX_FRAME_BYTES = 32 * 1024 * 1024
+
+
+def png_error(raw):
+    """Проверить PNG до сохранения. Возвращает текст ошибки или None."""
+    if not isinstance(raw, (bytes, bytearray)):
+        return 'неверный формат'
+    if len(raw) > MAX_FRAME_BYTES:
+        return 'слишком большой размер'
+    try:
+        with Image.open(BytesIO(raw), formats=['PNG']) as img:
+            width, height = img.size
+            if width > MAX_FRAME_SIZE[0] or height > MAX_FRAME_SIZE[1]:
+                return 'слишком большой размер'
+            img.load()
+    except (ValueError, OSError, SyntaxError, UnidentifiedImageError,
+            Image.DecompressionBombError):
+        return 'повреждённая картинка'
+    return None
 
 
 def validate_frames(frames):
@@ -39,14 +58,11 @@ def validate_frames(frames):
             return f'Кадр {number}: неверный формат'
         try:
             raw = base64.b64decode(frame[len(FRAME_PREFIX):], validate=True)
-            with Image.open(BytesIO(raw), formats=['PNG']) as img:
-                width, height = img.size
-                if width > MAX_FRAME_SIZE[0] or height > MAX_FRAME_SIZE[1]:
-                    return f"Кадр {number}: слишком большой размер"
-                img.load()
-        except (binascii.Error, ValueError, OSError, SyntaxError, UnidentifiedImageError,
-                Image.DecompressionBombError):
+        except (binascii.Error, ValueError):
             return f'Кадр {number}: повреждённая картинка'
+        error = png_error(raw)
+        if error:
+            return f'Кадр {number}: {error}'
     return None
 
 

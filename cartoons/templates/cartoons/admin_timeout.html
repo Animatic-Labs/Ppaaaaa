@@ -1,0 +1,13 @@
+{% load static %}
+<dialog id="admin-timeout" aria-labelledby="admin-timeout-title"
+        data-seconds="{{ request.admin_seconds|stringformat:'d' }}"
+        data-status="{% url 'admin_status' %}">
+  <h2 id="admin-timeout-title">Скоро закончится доступ к админке</h2>
+  <p role="status">Осталось не больше двух минут. Сохраните изменения.</p>
+  <form action="{% url 'extend_admin' %}" method="post">
+    {% csrf_token %}
+    <button type="submit">Продлить доступ</button>
+  </form>
+  <button type="button" data-dismiss>Закрыть</button>
+</dialog>
+<script defer src="{% static 'cartoons/js/admin_timeout.js' %}"></script>

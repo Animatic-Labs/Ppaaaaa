@@ -1,0 +1,1 @@
+{% for message in messages %}<p role="alert" class="alert {% if message.level_tag == 'success' %}alert-success{% else %}alert-warning{% endif %}">{{ message }}</p>{% endfor %}

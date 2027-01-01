@@ -11,6 +11,7 @@
 
         <div class="d-flex gap-1 mb-3 flex-wrap">
             <a href="?tab=password" class="btn btn-sm {% if active_tab == 'password' %}btn-dark{% else %}btn-outline-dark{% endif %}">Пароль</a>
+            <a href="{% url 'security' %}" class="btn btn-sm btn-outline-dark">Безопасность</a>
             <a href="?tab=profile" class="btn btn-sm {% if active_tab == 'profile' %}btn-dark{% else %}btn-outline-dark{% endif %}">C-key и имя</a>
             <a href="?tab=description" class="btn btn-sm {% if active_tab == 'description' %}btn-dark{% else %}btn-outline-dark{% endif %}">О себе</a>
             <a href="?tab=appearance" class="btn btn-sm {% if active_tab == 'appearance' %}btn-dark{% else %}btn-outline-dark{% endif %}">Оформление</a>
@@ -123,13 +124,20 @@
                         {% endif %}
                     </select>
                     <div class="form-text mb-3">Вид вашего профиля, мультов и редактора.</div>
-                    <label class="form-label" for="profile-badge">Значок</label>
-                    <select class="form-select" id="profile-badge" name="badge">
-                        <option value="none" {% if not appearance.has_pumpkin_badge %}selected{% endif %}>Без значка</option>
-                        {% if appearance.pumpkin_badge_allowed %}
-                        <option value="pumpkin" {% if appearance.has_pumpkin_badge %}selected{% endif %}>Тыква</option>
+                    {% include "cartoons/_badge_choice.html" %}
+                <div class="form-text mt-2">
+                        {% if appearance.fan_manual_until and appearance.fan_allowed %}
+                        {% if appearance.fan_manual_until.year == 9999 %}
+                        Доступ без ограничения срока.<br>
+                        {% else %}
+                        Ручной доступ по {{ appearance.fan_manual_until|date:"d.m.Y" }} включительно.<br>
                         {% endif %}
-                    </select>
+                        {% endif %}
+                        Значок “Фанат” · <span class="fan-user">{{ user|display_name }}</span>
+                        {% if not appearance.fan_allowed %}
+                        · <a href="{% url 'leaf_services' %}#fan-title">Как получить значок</a>
+                        {% endif %}
+                    </div>
                     {% if appearance.pumpkin_badge_allowed %}
                     <div class="form-text">Вид со значком: <span class="pumpkin-user">{{ user|display_name }}</span></div>
                     {% endif %}
@@ -149,6 +157,12 @@
                 <div id="blocklist-add-error" class="text-danger small mb-2" style="display:none;"></div>
 
                 <ul id="blocklist-items" class="list-group">
+                    {% for group in blocked_studios.blocked.all %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center" data-username="{{ group.handle }}">
+                        <a href="{{ group.profile_url }}">{% decorated_name group %}</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary blocklist-remove-btn" data-block-url="{% url 'studio_unblock' group.pk %}">Разблокировать</button>
+                    </li>
+                    {% endfor %}
                     {% for blocked_user in blocklist %}
                     <li class="list-group-item d-flex justify-content-between align-items-center" data-username="{{ blocked_user.username }}">
                         <a href="{{ blocked_user|profile_url }}">{% decorated_name blocked_user %}</a>
@@ -158,7 +172,7 @@
                         </button>
                     </li>
                     {% empty %}
-                    <li id="blocklist-empty" class="list-group-item text-muted">Список пуст.</li>
+                    {% if not blocked_studios.blocked.exists %}<li id="blocklist-empty" class="list-group-item text-muted">Список пуст.</li>{% endif %}
                     {% endfor %}
                 </ul>
             </div>
@@ -201,7 +215,8 @@
             const btn = e.target.closest('.blocklist-remove-btn');
             if (!btn) return;
             btn.disabled = true;
-            postJson(btn.dataset.blockUrl, {}).then(() => {
+            postJson(btn.dataset.blockUrl, {}).then(response => {
+                if (!response.ok) { btn.disabled = false; return; }
                 const li = btn.closest('li');
                 if (li) li.remove();
                 if (!list.querySelector('li[data-username]')) {
@@ -233,7 +248,7 @@
                     const li = document.createElement('li');
                     li.className = 'list-group-item d-flex justify-content-between align-items-center';
                     li.dataset.username = data.username;
-                    li.innerHTML = '<a href="' + data.profile_url + '">' + (data.author_badge ? '<span class="pumpkin-user">' + escapeHtml(data.display_name) + '</span>' : escapeHtml(data.display_name)) + '</a>' +
+                    li.innerHTML = '<a href="' + data.profile_url + '">' + (data.author_badge ? '<span class="' + (data.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(data.display_name) + '</span>' : escapeHtml(data.display_name)) + '</a>' +
                         '<button type="button" class="btn btn-sm btn-outline-secondary blocklist-remove-btn" ' +
                         'data-block-url="' + data.block_url + '">Убрать</button>';
                     list.appendChild(li);

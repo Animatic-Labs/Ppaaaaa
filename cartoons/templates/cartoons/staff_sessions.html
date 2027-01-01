@@ -1,0 +1,31 @@
+<section class="card shadow-sm mt-4">
+  <h2 class="card-header h5">Активные сеансы</h2>
+  <ul class="list-group list-group-flush">
+    {% for item in devices %}
+    <li class="list-group-item py-3">
+      <strong>{{ item.device }}</strong>
+      {% if item.current %}<span class="badge text-bg-success">Текущий сеанс</span>{% endif %}
+      {% if item.open %}<span class="badge text-bg-secondary">Админка открыта</span>{% endif %}
+      <div>IP - {{ item.ip_address|default:"не определён" }}</div>
+      <div>Вход - {{ item.created_at|date:"d.m.Y H:i T" }}</div>
+      <div>Последняя активность - {{ item.last_seen_at|date:"d.m.Y H:i T" }}</div>
+      {% if not item.current %}
+      <form method="post" action="{% url 'revoke_session' item.pk %}" class="mt-2">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-danger">Завершить сеанс</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if devices|length > 1 %}
+  <details class="card-body">
+    <summary>Завершить все остальные сеансы</summary>
+    <form method="post" action="{% url 'revoke_others' %}" class="mt-3">
+      {% csrf_token %}
+      {% include "cartoons/otp_field.html" %}
+      <button class="btn btn-danger">Подтвердить выход на других устройствах</button>
+    </form>
+  </details>
+  {% endif %}
+</section>

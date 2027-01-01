@@ -28,6 +28,7 @@ __pycache__/
 
 # Статика
 /static/
+/wiki/frontend/node_modules/
 
 # Логи (создаются автоматически, см. Ppaaaaa/settings.py)
 /logs/
@@ -39,3 +40,16 @@ __pycache__/
 data/news.html
 data/announcement.html
 data/contests/*.html
+
+# Локальные результаты профилирования
+/profile-results/
+/docs/*-profile.csv
+/docs/*-profile-*.csv
+
+# Фаззинг (fuzz/README.md): корпуса и артефакты не коммитим
+/fuzz/corpus-*/
+/fuzz/crash-*
+/fuzz/timeout-*
+/fuzz/oom-*
+/fuzz/leak-*
+/fuzz/slow-unit-*

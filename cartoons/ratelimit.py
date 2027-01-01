@@ -27,13 +27,83 @@ _sqlite_lock = threading.Lock()
 # действие -> {'user': [...], 'anon': [...]}, где каждый элемент -
 # (окно в секундах, сколько раз за окно). Пустой список - без лимита.
 LIMITS = {
+    "mail": {"user": [(60, 25), (3600, 200)]},
+    "mail_picture": {"user": [(3600, 25)]},
+    "appeal": {"anon": [(3600, 5)], "user": [(3600, 10)]},
+    "email_start": {"user": [(3600, 5)]},
+    "email_confirm": {"user": [(300, 5)]},
+    "otp_confirm": {"user": [(300, 5)]},
+    "otp_setup": {"user": [(300, 5)]},
+    "leaf_api": {"user": [(60, 6), (3600, 40)]},
+    "leaf_notice": {
+        "user": [(60, 60)],
+        "anon": [(60, 60)],
+    },
+    "daily_theme": {"user": [(60, 8), (3600, 40)]},
+    "wiki_edit": {"user": [(60, 10), (3600, 100)]},
+    "wiki_image": {"user": [(60, 8), (86400, 50)]},
+    "cartoon_upload": {
+        "user": [(3600, 30), (86400, 100)],
+        "anon": [(3600, 10), (86400, 30)],
+    },
     'cartoon_save': {
         'user': [(3600, 30), (86400, 100)],
         'anon': [(3600, 10), (86400, 30)],
     },
+    'cartoon_download': {
+        'user': [(60, 10), (3600, 60)],
+        'anon': [],
+    },
     'comment': {
         'user': [(60, 10), (3600, 120)],
         'anon': [(60, 10), (3600, 120)],
+    },
+    'search': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
+    },
+    'frame_lossless': {
+        'user': [(60, 120)],
+        'anon': [(60, 30)],
+    },
+    'like': {
+        'user': [(60, 120)],
+    },
+    'follow': {
+        'user': [(300, 30)],
+    },
+    'gift': {
+        'user': [(60, 10)],
+    },
+    'avatar': {
+        'user': [(300, 10)],
+    },
+    'daily_submit': {
+        'user': [(60, 10)],
+    },
+    'share_claim': {
+        'user': [(60, 30)],
+        'anon': [(60, 30)],
+    },
+    'thread_read': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'recommendations': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'profile_read': {
+        'user': [(60, 240)],
+        'anon': [(60, 120)],
+    },
+    'wiki_read': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
+    },
+    'treasury_read': {
+        'user': [(60, 120)],
+        'anon': [(60, 60)],
     },
     'register': {
         'anon': [(3600, 5)],
@@ -65,13 +135,15 @@ def _wait_text(seconds):
     return '%d ч.' % math.ceil(minutes / 60)
 
 
-def hit(request, action):
+def hit(request, action, *, enrollment_user=None):
     """Проверяет лимит действия action и, если он не превышен,
     засчитывает действие. Возвращает None (можно) или текст ошибки
     для пользователя (лимит превышен, действие не засчитано)."""
     if not getattr(settings, 'RATE_LIMIT_ENABLED', True):
         return None
     kind, who = _actor(request, action)
+    if enrollment_user is not None:
+        kind, who = "user", f"u{enrollment_user.pk}"
     key = ('%s:%s' % (action, who))[:150]
     rules = LIMITS[action][kind]
     if connection.vendor == "sqlite":
@@ -89,7 +161,8 @@ def hit(request, action):
             RateLimitLock.objects.select_for_update().get(slot=slot)
             result = _record(key, rules)
     if result is None and random.random() < CLEANUP_CHANCE:
-        RateLimitEvent.objects.filter(created_at__lt=timezone.now() - KEEP).delete()
+        cutoff = timezone.now() - KEEP
+        RateLimitEvent.objects.filter(created_at__lt=cutoff).delete()
     return result
 
 

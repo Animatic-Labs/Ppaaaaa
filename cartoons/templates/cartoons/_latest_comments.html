@@ -1,0 +1,63 @@
+<section id="latest-comments" class="card shadow-sm mt-3">
+    <div class="card-body">
+        <h5 class="text-center">Последние комментарии</h5>
+        {% for c in latest_comments %}
+        <div class="comment-item py-2 d-flex gap-2 align-items-start{% if not forloop.last %} border-bottom{% endif %}">
+            <div class="flex-shrink-0">
+                {% if c.avatar_link %}<a href="{{ c.avatar_link }}">{% endif %}
+                <img class="user-avatar-sm" src="{{ c.avatar }}" alt="" loading="lazy">
+                {% if c.avatar_link %}</a>{% endif %}
+            </div>
+            <div class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-1">
+                    <div class="small">
+                        {% if c.profile %}<a class="username-link" href="{{ c.profile }}">{% endif %}
+                        <strong class="{% if c.badge == 'fan' %}fan-user{% elif c.badge %}pumpkin-user{% endif %}">{{ c.author }}</strong>
+                        {% if c.profile %}</a>{% endif %}
+                        <span class="text-muted d-block">{{ c.date }}</span>
+                    </div>
+                    {% if user.is_authenticated and not request.studio %}
+                    <button type="button" class="btn btn-sm text-nowrap comment-like-btn {% if c.liked %}btn-danger{% else %}btn-outline-danger{% endif %}" data-like="{% url 'toggle_comment_like' c.id %}" aria-label="Нравится" aria-pressed="{{ c.liked|yesno:'true,false' }}">
+                        {% include "cartoons/_season_like.html" %} <span data-count>{{ c.likes }}</span>
+                    </button>
+                    {% else %}
+                    <span class="small text-muted text-nowrap">{% include "cartoons/_season_like.html" %} {{ c.likes }}</span>
+                    {% endif %}
+                </div>
+                <a class="text-decoration-none text-reset d-block" href="{{ c.url }}">
+                    <small class="text-muted d-block text-truncate">{{ c.title }}</small>
+                    <span class="desc-clamp comment-text-clamp" style="white-space:pre-wrap">{{ c.text }}</span>
+                </a>
+            </div>
+        </div>
+        {% empty %}
+        <p class="text-muted text-center mb-0">Комментариев пока нет.</p>
+        {% endfor %}
+    </div>
+</section>
+{% if user.is_authenticated and not request.studio %}
+<script>
+document.getElementById("latest-comments").addEventListener("click", async event => {
+    const button = event.target.closest("button[data-like]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+        const response = await fetch(button.dataset.like, {
+            method: "POST",
+            mode: "same-origin",
+            headers: {"X-CSRFToken": "{{ csrf_token|escapejs }}"}
+        });
+        if (!response.ok) throw new Error();
+        const {liked, count} = await response.json();
+        button.querySelector("[data-count]").textContent = count;
+        button.classList.toggle("btn-danger", liked);
+        button.classList.toggle("btn-outline-danger", !liked);
+        button.setAttribute("aria-pressed", String(liked));
+    } catch {
+        alert("Не удалось обновить лайк. Попробуйте ещё раз.");
+    } finally {
+        button.disabled = false;
+    }
+});
+</script>
+{% endif %}

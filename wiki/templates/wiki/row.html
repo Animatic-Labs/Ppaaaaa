@@ -1,0 +1,8 @@
+{% load cartoon_tags %}
+<div>{% if r.hidden and not user.is_staff %}Редакция скрыта{% else %}
+<a href="{{ r.url }}"><b>{{ r.page.title }} · {{ r }}</b></a> · {{ r.get_state_display }} {% if r.hidden %}(скрыта){% endif %}
+<div>{{ r.summary }}</div>
+<small>{{ r.created|date:"d.m.Y H:i" }} · {% decorated_name r.author %} {% if r.parent_id %} · из {{ r.parent }}{% endif %}</small>
+<a class="ms-2" href="{{ r.page.url }}/diff/{{ r }}">Сравнить</a>
+{% if r.reason %}<p>Причина отказа - {{ r.reason }}</p>{% endif %}
+{% endif %}</div>

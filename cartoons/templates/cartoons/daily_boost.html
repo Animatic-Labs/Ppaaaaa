@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Повысить призовой фонд{% endblock %}
+{% block content %}
+<div class="container py-3" style="max-width:640px">
+    <a href="{% url 'daily_detail' theme.pk %}">{{ theme.title }}</a>
+    <h1 class="mt-2">Повысить призовой фонд</h1>
+    <p>Текущий фонд: <strong>{{ theme.fund }}</strong> листиков.</p>
+    <p>Ваш баланс: <strong>{{ balance }}</strong> листиков.</p>
+    <p>Взнос сразу списывается из кошелька и добавляется к фонду конкурса. Если зачтённых лайков не будет, фонд перейдёт к следующей теме.</p>
+    <form method="post" class="card card-body">
+        {% csrf_token %}{{ form.as_p }}
+        <button class="btn btn-primary">Пожертвовать листики</button>
+    </form>
+</div>
+{% endblock %}

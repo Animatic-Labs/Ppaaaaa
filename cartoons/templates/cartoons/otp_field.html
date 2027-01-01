@@ -1,0 +1,3 @@
+<label class="form-label" for="{% if dialog %}dialog-otp{% else %}otp{% endif %}">Код из приложения{% if not qr %} или резервный код{% endif %}</label>
+<input id="{% if dialog %}dialog-otp{% else %}otp{% endif %}" type="text" class="form-control mb-2" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16" required {% if qr %}inputmode="numeric" pattern="[0-9]{6}"{% endif %}>
+<p class="small text-muted">Каждый код действует один раз. Если уже вводили его, дождитесь следующего.</p>

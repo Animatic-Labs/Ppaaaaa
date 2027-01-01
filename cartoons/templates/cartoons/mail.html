@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load cartoon_tags %}
+{% block title %}Личные сообщения{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static_v 'cartoons/css/mail.css' %}">
+<script defer src="{% static_v 'cartoons/js/social.js' %}"></script>
+<script defer src="{% static_v 'cartoons/js/mail.js' %}"></script>
+{% endblock %}
+{% block content %}
+<h2>Личные сообщения</h2>
+{% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>
+{% elif request.GET.done == "report" %}<p role="status">Жалоба отправлена администрации.</p>{% endif %}
+<div id="mail" data-channel="{{ channel }}" data-age="{{ age }}" data-url="{{ site_url }}" data-stickers="{% url 'stickers' %}" data-find="{% url 'mail_find' %}" data-owner="{{ user.pk }}">
+    <div class="mail-search">
+        <input id="peer" class="form-control" placeholder="Начать диалог по нику" aria-label="Поиск по нику" autocomplete="off">
+        <div id="peer-results" class="list-group"></div>
+    </div>
+    {% include "cartoons/_mail_threads.html" %}
+    {% if peer and not blocked or support %}
+    <form method="post" enctype="multipart/form-data" id="compose">
+        {% csrf_token %}
+        <textarea name="body" class="form-control" maxlength="4000" rows="3" placeholder="Сообщение" aria-label="Сообщение">{{ request.POST.body }}</textarea>
+        <div class="d-flex flex-wrap gap-2 align-items-start mt-2">
+            <label class="flex-fill">Картинка до 5 МБ
+                <input class="form-control" type="file" name="picture" accept="image/png,image/jpeg">
+            </label>
+            <button class="btn btn-primary align-self-end" name="action" value="send">Отправить</button>
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

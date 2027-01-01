@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{% if user.is_staff %}Пул тем дня{% else %}Мои предложения{% endif %}{% endblock %}
+{% block content %}
+<div class="container py-3" style="max-width:900px">
+    <a href="{% url 'daily_archive' %}">Все темы дня</a>
+    <h1 class="mt-2">{% if user.is_staff %}Пул тем дня{% else %}Мои предложения{% endif %}</h1>
+    {% include "cartoons/_daily_messages.html" %}
+    <div class="d-flex gap-3 flex-wrap mb-3">
+        <a href="{% url 'daily_propose' %}">Предложить тему</a>
+        <a href="{% url 'daily_pool' %}">Все</a>
+        <a href="?status=pending">На проверке</a>
+        <a href="?status=approved">Одобренные</a>
+    </div>
+    {% for theme in page %}
+    <article class="card card-body mb-3">
+        <h2 class="h5">{{ theme.title }}</h2>
+        <p class="mb-1">{{ theme.get_status_display }} · {% if theme.status == 'rejected' %}Возвращённый взнос{% else %}Взнос{% endif %}: {{ theme.fund }} листиков</p>
+        {% if theme.proposer %}<p class="small text-muted mb-2">Автор: {{ theme.proposer.username }}</p>{% endif %}
+        {% if user.is_staff %}
+        <form method="post" action="{% url 'daily_review' theme.pk %}" class="d-flex gap-2">
+            {% csrf_token %}
+            {% if theme.status == 'pending' %}<button class="btn btn-sm btn-success" name="action" value="approve">Одобрить</button>{% endif %}
+            <button class="btn btn-sm btn-outline-danger" name="action" value="reject">Отклонить и вернуть взнос</button>
+        </form>
+        {% endif %}
+    </article>
+    {% empty %}<p>Нет предложений.</p>{% endfor %}
+    {% include "cartoons/_daily_pagination.html" %}
+</div>
+{% endblock %}

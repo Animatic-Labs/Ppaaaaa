@@ -1,4 +1,4 @@
-{% load static cartoon_tags %}
+{% load static cartoon_tags leaf_shop %}
 <!DOCTYPE html>
 <html lang="ru" data-bs-theme="dark" data-site-theme="{{ page_theme|default:'default' }}">
 <head>
@@ -11,15 +11,35 @@
     <link href="{% static 'cartoons/css/fonts.css' %}" rel="stylesheet">
     <link href="{% static_v 'cartoons/css/style.css' %}" rel="stylesheet">
     {% if page_theme != 'scary' %}
-    <link href="{% static_v 'cartoons/css/winter.css' %}" rel="stylesheet">
+    <link id="winter-style" href="{% static_v 'cartoons/css/winter.css' %}" rel="stylesheet" {% if page_theme == 'scary' %}media="not all"{% endif %}>
     {% endif %}
+    <style>.fan-user::before {content:""; display:inline-block; width:1.8em; height:1.6em; vertical-align:-0.4em; margin-right:0.18em; background:center/contain no-repeat url("{% static 'cartoons/fan.png' %}")}</style>
     {% block extra_head %}{% endblock %}
-    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
+    <link rel="icon" type="image/png" href="{% static_v 'favicon.png' %}">
+    {% if user.is_authenticated %}
+    <link rel="stylesheet" href="{% static_v 'cartoons/css/notifications.css' %}">
+    <script defer src="{% static_v 'cartoons/js/notifications.js' %}"></script>
+    {% endif %}
 </head>
-<body>
+<body{% block body_attributes %}{% endblock %}>
+    {% if request.has_factor %}
+    <dialog id="factor-dialog" class="rounded border bg-body text-body" aria-labelledby="factor-title">
+        <form method="dialog">
+            <h2 class="h5" id="factor-title">Подтвердите удаление</h2>
+            {% include "cartoons/otp_field.html" with dialog=True only %}
+            <div class="d-flex gap-2 justify-content-end">
+                <button class="btn btn-danger" value="confirm">Удалить</button>
+                <button class="btn btn-outline-secondary" value="cancel" formnovalidate>Отмена</button>
+            </div>
+        </form>
+    </dialog>
+    {% endif %}
+    <script src="{% static_v 'cartoons/js/deletion.js' %}"></script>
+    {% if request.META.runlocal.label %}
+        <div class="bg-warning text-dark text-center small">{{ request.META.runlocal.label }}</div>
+    {% endif %}
     <nav class="navbar navbar-expand-lg pb-0">
         {% if page_theme == 'scary' %}
-        <!-- Хэллоуинский паук на нитке (анимация в style.css) -->
         <div class="hw-spider" aria-hidden="true">
             <div class="hw-spider-thread"></div>
             <svg class="hw-spider-body" viewBox="0 0 40 36" width="34" height="31">
@@ -41,9 +61,10 @@
         <div class="container pb-2">
             <a class="navbar-brand" href="{% url 'index' %}">
                 {% if page_theme == 'scary' %}
-                <img src="{% static 'cartoons/images/Logo-halloween.png' %}" alt="Logo" height="70">
-                {% else %}
-                <span class="winter-logo"><img src="{% static 'cartoons/images/Logo.png' %}" alt="Logo" height="70"><span class="winter-logo-hat" aria-hidden="true"></span></span>
+                <img class="scary-logo" src="{% static 'cartoons/images/Logo-halloween.png' %}" alt="Logo" height="70">
+                {% endif %}
+                {% if page_theme != 'scary' %}
+                <span class="winter-logo"><img src="{% static_v 'cartoons/images/winter-logo.webp' %}" alt="Ппааааа" height="70"></span>
                 {% endif %}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
@@ -58,22 +79,53 @@
                     </div>
                 </form>
                 <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="btn btn-lg btn-outline-secondary nav-art nav-feed me-2" href="{% url 'feed' %}"{% if feed_mode %} aria-current="page"{% endif %}><span>Лента</span></a>
+                    </li>
                     <!-- Кнопка создания мульта для всех -->
                     <li class="nav-item">
-                        <a class="btn btn-lg btn-red me-2" href="{% url 'editor_create' %}">
-                            <i class="bi bi-pencil-fill"></i> Нарисовать
+                        <a class="btn btn-lg btn-red nav-art nav-draw me-2" href="{% url 'editor_create' %}">
+                            <span>Нарисовать</span>
                         </a>
                     </li>
 
                     {% if user.is_authenticated %}
-                        <!-- Выпадающее меню авторизованного пользователя -->
+                        {% include "cartoons/_notifications.html" %}
+                        <li class="nav-item">
+                            <a class="nav-link" id="envelope" href="{% url 'mail' %}" title="Личные сообщения">
+                                <svg width="34" height="32" viewBox="0 0 42 38" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <g transform="rotate(-6 21 19)">
+                                        <path d="M4 8Q18 6 38 8Q37 17 39 30Q20 29 4 31Q2 21 4 8Z"/>
+                                        <path d="M5 9Q13 17 21 22Q29 17 37 9M5 29Q10 22 15 19M27 19Q34 24 38 29M8 11L13 15"/>
+                                    </g>
+                                </svg><span class="visually-hidden">Личные сообщения</span><strong id="letter-count"></strong>
+                            </a>
+                        </li>
+                        <li class="nav-item"><a class="nav-link text-nowrap" href="{% url 'wallet' %}" title="Кошелёк"><img width="29" height="29" src="{% static 'cartoons/leaf.svg' %}" alt="Листики"> {% leaf_balance user %}</a></li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                {% decorated_name user %}
+                                {% if request.studio %}{% decorated_name request.studio %}{% else %}{% decorated_name user %}{% endif %}
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                                {% publishing_studios user as identities %}
+                                {% if identities %}
+                                <li><form method="post" action="{% url 'studio_switch' %}">{% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <div class="dropdown-header">Переключить аккаунт</div>
+                                    <button name="studio" value="" class="dropdown-item {% if not request.studio %}active{% endif %}">{% decorated_name user %}</button>
+                                    {% for identity in identities %}
+                                    <button name="studio" data-sticker-studio value="{{ identity.pk }}" class="dropdown-item {% if request.studio == identity %}active{% endif %}">{% decorated_name identity %}</button>
+                                    {% endfor %}
+                                </form></li>
+                                {% if request.studio %}<li><a class="dropdown-item" href="{{ request.studio.profile_url }}">Страница студии</a></li>
+                                <li><a class="dropdown-item" href="{% url 'studio' request.studio.pk %}">Управление студией</a></li>{% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                {% endif %}
                                 <li><a class="dropdown-item" href="{% url 'user_profile' username=user.username %}">Личная страница</a></li>
                                 <li><a class="dropdown-item" href="{% url 'account_settings' %}">Настройки</a></li>
+                                <li><a class="dropdown-item" href="{% url 'studios' %}">Студии</a></li>
+                                <li><a class="dropdown-item" href="{% url 'wiki:index' %}">Вики</a></li>
+                                <li><a class="dropdown-item" href="{% url 'trump_place' %}">Козырное место</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <form method="post" action="{% url 'logout' %}">
@@ -84,7 +136,7 @@
                             </ul>
                         </li>
                     {% else %}
-                        <!-- Ссылки для неавторизованных -->
+                        <li class="nav-item"><a class="nav-link text-body" href="{% url 'wiki:index' %}">Вики</a></li>
                         <li class="nav-item">
                             <a class="nav-link text-body" href="{% url 'login' %}">Войти</a>
                         </li>
@@ -97,6 +149,11 @@
         </div>
     </nav>
 
+    {% block donation %}
+        {% if request.user.is_authenticated and not request.user.preference.donation_hidden %}
+            {% include "cartoons/donation.html" %}
+        {% endif %}
+    {% endblock %}
     {% block hw_bats %}
     {% if page_theme == 'scary' %}
     <!-- Хэллоуинские летучие мыши (анимация в style.css); в редакторе
@@ -126,6 +183,19 @@
         {% block content %}
         {% endblock %}
     </main>
+    <footer class="container text-center small pb-3">
+        <p><a href="{% url 'contact' %}">Связаться с нами</a></p>
+        {% shop_details as seller %}
+        <nav class="d-flex flex-wrap justify-content-center gap-3 mb-2" aria-label="Услуги">
+            <a href="{% url 'leaf_services' %}">Услуги и цены</a>
+            <a href="{% url 'leaf_offer' %}">Публичная оферта</a>
+            <a href="{% url 'leaf_refunds' %}">Отказ и возврат</a>
+            <a href="{% url 'leaf_contacts' %}">Контакты и реквизиты</a>
+        </nav>
+        {% include "shop/seller.html" %}
+        <a href="{% url 'terms' %}" target="_blank" rel="noopener">Условия пользования</a>
+        · <a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">Обработка персональных данных</a>
+    </footer>
 
     <!-- Модал обрезки аватара (глобальный) -->
     <div class="modal fade" id="avatarCropModal" tabindex="-1" aria-labelledby="avatarCropModalLabel" aria-hidden="true">
@@ -158,9 +228,12 @@
     </div>
 
     <!-- Уведомление об использовании cookie -->
-    <div id="cookieBanner" class="cookie-banner" style="display:none;">
+    <div id="cookieBanner" class="cookie-banner{% if request.resolver_match.url_name == "terms" or request.resolver_match.url_name == "privacy_policy" or request.path|slice:":8" == "/leaves/" %} cookie-banner--inline{% endif %}" role="region" aria-label="Cookie и условия пользования"
+         data-version="{% include 'cartoons/_terms_version.html' %}-2">
         <div class="cookie-banner-inner">
-            <span>Мы используем cookie-файлы. Продолжая пользоваться сайтом вы соглашаетесь с этим.</span>
+            <span>Мы используем <a class="text-white" href="{% url 'privacy_policy' %}" target="_blank" rel="noopener"><u>файлы cookie</u></a>.
+                Продолжая пользоваться сайтом, вы соглашаетесь с их использованием и с
+                <a class="text-white" href="{% url 'terms' %}" target="_blank" rel="noopener"><u>условиями пользования</u></a>.</span>
             <button type="button" id="cookieBannerOk" class="btn btn-sm btn-light">OK</button>
         </div>
     </div>
@@ -176,6 +249,10 @@
             color: #fff;
             padding: 12px 16px;
         }
+        .cookie-banner--inline {
+            position: sticky;
+            margin-top: auto;
+        }
         .cookie-banner-inner {
             max-width: 960px;
             margin: 0 auto;
@@ -188,16 +265,20 @@
     </style>
     <script>
         (function () {
+            const banner = document.getElementById("cookieBanner");
+            const version = banner.dataset.version;
+            const key = "cookieBannerSeen";
             try {
-                if (!localStorage.getItem('cookieBannerSeen')) {
-                    var banner = document.getElementById('cookieBanner');
-                    banner.style.display = 'block';
-                    document.getElementById('cookieBannerOk').addEventListener('click', function () {
-                        try { localStorage.setItem('cookieBannerSeen', '1'); } catch (e) {}
-                        banner.style.display = 'none';
-                    });
+                if (localStorage.getItem(key) === version) {
+                    banner.hidden = true;
                 }
-            } catch (e) {}
+            } catch (error) { /* Хранилище недоступно. */ }
+            document.getElementById("cookieBannerOk").addEventListener("click", function () {
+                banner.hidden = true;
+                try {
+                    localStorage.setItem(key, version);
+                } catch (error) { /* Закрываем только на этой странице. */ }
+            });
         })();
     </script>
 
@@ -377,8 +458,10 @@
     <script src="{% static_v 'cartoons/js/search_bar.js' %}" data-search-url="{% url 'search' %}" data-set-mode-url="{% url 'set_search_tag_mode' %}" data-authenticated="{{ user.is_authenticated|yesno:'1,0' }}"></script>
     {% if page_theme == 'scary' %}
     <script src="{% static_v 'cartoons/js/halloween_boo.js' %}"></script>
-    {% else %}
+    {% endif %}
+    {% if page_theme != 'scary' %}
     <script src="{% static_v 'cartoons/js/winter_magic.js' %}"></script>
+    <script src="{% static_v 'cartoons/js/snow.js' %}"></script>
     {% endif %}
     {% block hw_sparks %}
     <!-- Искры за курсором; в редакторе блок пустой - там своя кисть -->

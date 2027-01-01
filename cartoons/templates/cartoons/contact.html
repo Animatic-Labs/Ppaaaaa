@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Написать обращение{% endblock %}
+{% block content %}
+<div class="card card-body mx-auto col-lg-7">
+    <h2>Написать обращение</h2>
+    {% if "sent" in request.GET %}<p role="status">Обращение отправлено.</p>{% endif %}
+    <p>Оставьте вашу почту и мы вам ответим. Почта необязательна.</p>
+    <form method="post" action="{% url 'contact' %}" class="d-grid gap-2">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}
+        <button class="btn btn-primary">Отправить</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% load cartoon_tags %}
+<div class="studio-decision">
+  {% if p.work and p.work.preview %}
+    <a href="{% url 'detail' p.work.pk %}"><img src="{{ p.work.preview.url }}" alt="{{ p.work.title }}"></a>
+  {% elif p.face %}
+    <img class="rounded-circle" src="{% member_avatar p.face %}" alt="">
+  {% else %}
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3" aria-hidden="true"><path d="M9 10Q23 7 39 9L38 39L8 38Z M15 23L21 30L33 17"/></svg>
+  {% endif %}
+  <div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <strong>{{ p.label }}</strong>
+      {% if p.target %}<a href="{{ p.target|profile_url }}">{% decorated_name p.target %}</a>{% endif %}
+      {% if p.result %}<span class="badge text-bg-{% if p.failed %}secondary{% else %}success{% endif %}">{{ p.result }}</span>{% endif %}
+    </div>
+    {% if p.work %}<a href="{% url 'detail' p.work.pk %}">{{ p.work.title|default:"Без названия" }}</a>
+    {% elif p.work_id %}Мульт недоступен{% endif %}
+    <div class="small text-body-secondary">{{ p.created|date:"d.m.Y H:i" }}{% if p.author %} · <a href="{{ p.author|profile_url }}">{% decorated_name p.author %}</a>{% endif %}</div>
+    {% if p.result and p.kind == "poll" %}<small>За {{ p.tally.yes|default:0 }} · Против {{ p.tally.no|default:0 }}</small>{% endif %}
+    {% if p.details or p.scores and p.result %}
+      <details {% if p.ends %}open{% endif %}><summary>Подробности</summary>
+        {% for line in p.details %}<div>{{ line }}</div>{% endfor %}
+        {% if p.result %}{% for label,count in p.scores %}<div>{{ label }} · {{ count }}</div>{% endfor %}{% endif %}
+      </details>
+    {% endif %}
+  </div>
+</div>

@@ -1,65 +1,135 @@
 {% extends "base.html" %}
-{% load static cartoon_tags %}
+{% load static cartoon_tags l10n %}
 
-{% block title %}{{ cartoon.title }}{% endblock %}
+{% block title %}{% if feed_mode %}Лента{% else %}{{ cartoon.title }}{% endif %}{% endblock %}
 
 {% block extra_head %}
+{% if not px_component %}<link rel="stylesheet" href="{% static_v 'panetix/player.css' %}">{% endif %}
+{% if feed_mode %}<meta name="robots" content="noindex">{% else %}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ппааааа">
 <meta property="og:title" content="{{ cartoon.title }}">
 <meta property="og:description" content="{{ og_description }}">
 <meta property="og:url" content="{{ og_url }}">
-{% if og_image_url %}
-<meta property="og:image" content="{{ og_image_url }}">
-<meta property="og:image:type" content="image/gif">
-{% endif %}
+{% for src, mime in social_images %}
+<meta property="og:image" content="{{ src }}">
+<meta property="og:image:type" content="{{ mime }}">
+<meta property="og:image:alt" content="{{ cartoon.title }}">
+{% endfor %}
+<link rel="canonical" href="{{ og_url }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ cartoon.title }}">
 <meta name="twitter:description" content="{{ og_description }}">
-{% if og_image_url %}
-<meta name="twitter:image" content="{{ og_image_url }}">
+{% if twitter_image %}
+<meta name="twitter:image" content="{{ twitter_image }}">
+{% endif %}
 {% endif %}
 {% endblock %}
 
-{% block content %}
-<div class="row">
-    <div class="col-md-8">
+{% block body_attributes %}{% if cartoon.is_draft %} class="draft-page"{% endif %}{% endblock %}
 
-        {% if frames %}
-        <div class="card shadow mb-3">
-            <img id="frame-display" src="" alt="Кадр" class="card-img-top frame-display-img">
-            <div class="card-footer">
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <span>Кадр</span>
-                    <input type="range" id="frame-slider" class="form-range" min="0" max="0" value="0">
-                    <span id="frame-counter">0 / 0</span>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button id="play-pause-btn" class="btn btn-github">▶️ Воспроизвести</button>
-                    <span class="views-tooltip ms-auto text-muted"
-                          data-tooltip="Уникальных: {{ unique_views }} / Всего: {{ total_views }}">
-                        <i class="bi bi-eye-fill"></i> {{ unique_views }}
-                    </span>
-                </div>
-            </div>
+{% block content %}
+{% if feed_mode %}
+<div class="feed-layout">
+    <form method="get" action="{% url 'feed' %}" class="mb-3 d-flex flex-wrap align-items-center gap-2">
+        <label for="feed-sort" class="form-label mb-0">Сортировка</label>
+        <select id="feed-sort" name="sort" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            {% for value, label in sort_labels.items %}
+            <option value="{{ value }}"{% if feed_sort == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        {% if feed_tag %}<input type="hidden" name="super" value="{{ feed_tag }}">{% endif %}
+        <div class="d-flex gap-2">
+            {% include "cartoons/_super_tag.html" with key="sound" picker=True %}
+            {% include "cartoons/_super_tag.html" with key="one" picker=True %}
         </div>
+        <noscript><button class="btn btn-sm btn-outline-secondary">Применить</button></noscript>
+    </form>
+    <nav class="feed-navigation" aria-label="Навигация по ленте">
+        {% if feed_previous %}
+        <a class="btn feed-arrow" href="{{ feed_previous }}" aria-label="Предыдущий мульт" title="Предыдущий мульт">
+        {% else %}
+        <button class="btn feed-arrow" disabled aria-label="Предыдущий мульт">
+        {% endif %}
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 29 Q17 19 18 7 M7 18 Q12 13 18 7 Q24 13 29 18"/></svg>
+        {% if feed_previous %}</a>{% else %}</button>{% endif %}
+        <a class="btn feed-arrow" href="{{ feed_next }}" aria-label="Следующий мульт" title="Следующий мульт">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 7 Q19 17 18 29 M7 18 Q12 23 18 29 Q24 23 29 18"/></svg>
+        </a>
+    </nav>
+{% endif %}
+{% if cartoon %}
+{% if show_download_cartoon and not user.is_authenticated %}
+<dialog id="download-registration" class="card p-3 file-registration"
+        aria-labelledby="download-registration-title">
+    <h5 id="download-registration-title">Требуется регистрация</h5>
+    <p>Для скачивания мультов нужно зарегистрироваться.
+        Для публикации работ на сайте регистрация не нужна.</p>
+    <p>После подтверждения электронной почты в этом же браузере
+        ты вернёшься на страницу мульта и сможешь его скачать.</p>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{% url 'register' %}?download={{ cartoon.pk|unlocalize }}">Зарегистрироваться</a>
+        <form method="dialog">
+            <button class="btn btn-secondary">Отмена</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+<div class="modal fade" id="copyright" tabindex="-1" aria-labelledby="copyright-title">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="copyright-title">Нарушение авторских прав</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">В случае нарушения пользователями сайта авторских прав напишите письмо на
+                <a href="mailto:ppaaaaa@ppaaaaa.ru">ppaaaaa@ppaaaaa.ru</a>.</div>
+        </div>
+    </div>
+</div>
+{% if not feed_mode %}<div class="row">
+    <div class="col-md-8">{% endif %}
+
+        {% if frame_count %}
+        {% include "cartoons/_px.html" %}
         {% else %}
         {% if cartoon.preview %}
         <img src="{{ cartoon.preview.url }}" class="img-fluid rounded shadow mb-3" alt="{{ cartoon.title }}">
         {% endif %}
         {% endif %}
 
-        <div class="card mb-3">
+        <div class="card mb-3{% if cartoon.is_draft %} draft-info{% endif %}{% if cartoon.daily_entry and not cartoon.daily_entry.excluded %} daily-theme-card{% endif %}{% if feed_trump or feed_single %} feed-trump{% endif %}">
             <div class="card-body">
+                {% if feed_trump or feed_single %}<a class="feed-trump-label" href="{% url 'trump_place' %}{% if feed_single %}?slot=1{% endif %}">Козырное место{% if feed_single %} 1{% endif %}</a>{% endif %}
+                {% if cartoon.is_draft %}<span class="badge text-bg-dark mb-2">Черновик</span>{% endif %}
                 <h1 class="h4 mb-3 title-clamp" title="{{ cartoon.title }}">{{ cartoon.title }}</h1>
+                {% include "cartoons/_daily_messages.html" %}
+                {% if cartoon.daily_entry and not cartoon.daily_entry.excluded %}
+                <p class="mb-2"><a href="{% url 'daily_detail' cartoon.daily_entry.theme_id %}">Тема дня: {{ cartoon.daily_entry.theme.title }}</a></p>
+                {% elif daily_can_submit %}
+                {% if cartoon.frame_count >= 10 %}
+                <p class="small mb-2">Текущая тема дня: <a href="{% url 'daily_detail' daily_theme.pk %}">{{ daily_theme.title }}</a></p>
+                {% else %}<p class="small">Для участия в теме дня нужно не менее 10 кадров.</p>{% endif %}
+                {% endif %}
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
-                        {% if cartoon.author %}
+                        {% if cartoon.studio_id %}
+                        <a href="{{ cartoon.studio.profile_url }}">
+                            <img src="{{ cartoon.studio.avatar_url }}" class="user-avatar-md" alt="{{ cartoon.studio.name }}">
+                        </a>
+                        <div>
+                            <a href="{{ cartoon.studio.profile_url }}" class="username-link fs-5 d-block lh-1">{% decorated_name cartoon.studio %}</a>
+                            <small class="text-muted">{{ cartoon.created_at|date:"d.m.Y H:i" }}, {{ cartoon.fps }} FPS</small>
+                            {% if user.is_staff %}<small class="d-block">Опубликовал {{ cartoon.author.username }}</small>{% endif %}
+                            {% for credit in cartoon.credit_set.all %}{% if credit.confirmed %}<small class="d-block">{{ credit.user.username }} - {{ credit.craft }}</small>{% endif %}{% endfor %}
+                        </div>
+                        {% elif cartoon.author %}
                         <a href="{{ author_avatar_link_url }}">
                             <img id="author-avatar-img" src="{{ author_avatar_url }}" class="user-avatar-md" alt="{{ cartoon.author|display_name }}">
                         </a>
                         <div>
                             <a href="{{ author_profile_url }}" class="username-link fs-5 d-block lh-1">{% decorated_name cartoon.author %}</a>
+                            {% include "cartoons/_follow.html" with person=cartoon.author mode=author_action %}
                             <small class="text-muted">{{ cartoon.created_at|date:"d.m.Y H:i" }}, {{ cartoon.fps }} FPS</small>
                         </div>
                         {% else %}
@@ -70,23 +140,77 @@
                         </div>
                         {% endif %}
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        {% if cartoon.is_draft and user.is_authenticated and user.pk == cartoon.author_id %}
+                        <a class="btn btn-sm btn-black" href="{% url 'editor_create' %}?continue={{ cartoon.pk }}">
+                            <i class="bi bi-pencil-fill"></i> Продолжить
+                        </a>
+                        {% endif %}
+                        {% if not cartoon.is_draft and not request.studio %}
                         <button id="cartoon-like-btn"
                                 class="btn btn-sm {% if user_liked %}btn-danger{% else %}btn-outline-danger{% endif %}"
                                 data-liked="{{ user_liked|yesno:'true,false' }}">
                             {% include 'cartoons/_season_like.html' %} <span id="cartoon-likes-count">{{ likes_count }}</span>
                         </button>
+                        {% endif %}
                         {% if user.is_authenticated %}
+                        {% if can_give %}
+                        <form method="post" action="{% url 'give_medal' cartoon.pk %}" class="medal-action"
+                              data-confirm="Наградить мульт {% if medal_price %}за {{ medal_price }} листиков{% else %}бесплатно по роли Фанат{% endif %}? {% if request.studio %}Бюджет студии {% decorated_name request.studio %} - {{ request.studio.balance }} листиков. Обмена нет.{% else %}Баланс - {% leaf_balance user %} листиков.{% endif %} Отозвать медаль нельзя.">
+                            {% csrf_token %}
+                            <input type="hidden" name="price" value="{{ medal_price }}">
+                            <button disabled class="btn btn-sm btn-outline-secondary"><img width="18" src="{% static 'cartoons/medal.png' %}" alt=""> Наградить</button>
+                        </form>
+                        {% endif %}
+                        {% if not cartoon.is_draft %}
                         <button id="cartoon-favorite-btn"
                                 class="btn btn-sm {% if user_favorited %}btn-warning{% else %}btn-outline-warning{% endif %}"
                                 data-favorited="{{ user_favorited|yesno:'true,false' }}">
                             ★ Избранное
                         </button>
                         {% endif %}
-                        {% if user == cartoon.author or can_set_as_avatar or can_delete_cartoon %}
-                        <div class="dropdown">
-                            <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">⋯</button>
+                        {% endif %}
+                        <div class="dropdown" id="share" data-url="{{ share_url|default:og_url }}" data-stickers="{% url 'stickers' %}">
+                            <button class="btn btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-share"></i> Поделиться</button>
+                            <div class="dropdown-menu dropdown-menu-end">
+                                <button class="dropdown-item" id="copy-link">Скопировать ссылку</button>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url={{ share_url|default:og_url|urlencode:'' }}">Telegram</a>
+                                <a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://vk.com/share.php?url={{ share_url|default:og_url|urlencode:'' }}">ВКонтакте</a>
+                                <button class="dropdown-item" id="native-share" hidden>Ещё...</button>
+                                {% if user.is_authenticated %}
+                                    <div class="dropdown-divider"></div>
+                                    <a class="dropdown-item text-wrap small" href="{% url 'wallet' %}#rewards">Как получить 100 листиков за репост</a>
+                                {% endif %}
+                            </div>
+                            <small role="status" class="d-block"></small>
+                            {% if request.GET.share %}
+                                <form hidden id="confirm-share" method="post" action="{% url 'leaf_share' cartoon.pk %}">
+                                    {% csrf_token %}
+                                    <input name="token" value="{{ request.GET.share }}">
+                                </form>
+                            {% endif %}
+                        </div>
+                        <div class="dropdown" id="cartoon-actions">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Действия с мультом">⋯</button>
                             <ul class="dropdown-menu dropdown-menu-end">
+                                {% if studio_avatar %}
+                                <li><form method="post" action="{% url 'studio' cartoon.studio_id %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="ui" value="1">
+                                    <input type="hidden" name="id" value="{{ cartoon.pk }}">
+                                    <button class="dropdown-item" name="op" value="avatar">{% if cartoon.studio.rules.look == "vote" %}Предложить аватар студии{% else %}Установить аватар студии{% endif %}</button>
+                                </form></li>
+                                {% endif %}
+                                {% if user.is_authenticated and user == cartoon.author and not cartoon.studio_id %}
+                                <li>
+                                    <form method="post" action="{% url 'set_album' cartoon.pk %}"{% if cartoon.in_album %} id="remove-from-album"{% endif %}>
+                                        {% csrf_token %}
+                                        <button class="dropdown-item" name="in_album" value="{{ cartoon.in_album|yesno:'0,1' }}">
+                                            {% if cartoon.in_album %}Убрать из альбома{% else %}Вернуть в альбом{% endif %}
+                                        </button>
+                                    </form>
+                                </li>
+                                {% endif %}
                                 {% if user == cartoon.author and not is_used_as_avatar %}
                                 <li><a class="dropdown-item" href="{% url 'editor_edit' cartoon.pk %}">✏ Редактировать</a></li>
                                 {% endif %}
@@ -96,6 +220,22 @@
                                         🖼 Установить аватар
                                     </button>
                                 </li>
+                                {% endif %}
+                                {% if user.is_authenticated %}
+                                <li><a class="dropdown-item" href="{% url 'trump_place' %}?cartoon={{ cartoon.pk }}">Установить на козырное место</a></li>
+                                {% if cartoon.frame_count == 1 %}
+                                <li><a class="dropdown-item" href="{% url 'trump_place' %}?slot=1&amp;cartoon={{ cartoon.pk }}">Установить на козырное место 1</a></li>
+                                {% endif %}
+                                {% endif %}
+                                {% if daily_can_submit and cartoon.frame_count >= 10 %}
+                                {% if not cartoon.daily_entry or cartoon.daily_entry.excluded %}
+                                <li>
+                                    <form method="post" action="{% url 'daily_submit' cartoon.pk %}">
+                                        {% csrf_token %}<input type="hidden" name="theme" value="{{ daily_theme.pk }}">
+                                        <button type="submit" class="dropdown-item">Отправить на тему дня</button>
+                                    </form>
+                                </li>
+                                {% endif %}
                                 {% endif %}
                                 {% if can_delete_cartoon %}
                                 <li>
@@ -110,39 +250,46 @@
                                     </button>
                                 </li>
                                 {% endif %}
+                                <li><button type="button" class="dropdown-item" data-bs-toggle="modal"
+                                    data-bs-target="#copyright">Нарушение авторских прав</button></li>
                             </ul>
                         </div>
-                        {% endif %}
                     </div>
                 </div>
 
-                {% if cartoon.tags or cartoon.description %}
+                {% if super_tags or cartoon.tags or cartoon.description %}
                 <hr class="my-2">
-                {% if cartoon.tags %}
+                {% if super_tags or cartoon.tags %}
                 <div class="small mb-1">
                     <strong>Теги:</strong>
-                    <span id="tags-text" class="tags-clamp tag-pill-row">{% for tag in sorted_tags %}{% include 'cartoons/_tag_pill.html' %}{% endfor %}</span>
+                    <span id="tags-text" class="tags-clamp tag-pill-row">{% for key in super_tags %}{% include "cartoons/_super_tag.html" %}{% endfor %}{% for tag in sorted_tags %}{% include 'cartoons/_tag_pill.html' %}{% endfor %}</span>
                     <button id="tags-toggle" class="btn btn-link btn-sm p-0 d-none" style="font-size:0.78rem; vertical-align:baseline;">ещё</button>
                 </div>
                 {% endif %}
                 {% if cartoon.description %}
                 <div class="small">
-                    <span id="desc-text" class="desc-clamp">{{ cartoon.description }}</span>
+                    <span id="desc-text" class="desc-clamp" style="white-space: pre-wrap;">{{ cartoon.description }}</span>
                     <button id="desc-toggle" class="btn btn-link btn-sm p-0 d-none" style="font-size:0.78rem; vertical-align:baseline;">ещё</button>
                 </div>
                 {% endif %}
                 {% endif %}
+                {% include "cartoons/_medals.html" %}
             </div>
         </div>
 
-        {% include 'cartoons/_comments_block.html' %}
+        {% if feed_mode %}
+        <a class="btn btn-outline-secondary w-100 mb-3" href="{% url 'detail' cartoon.pk %}">Перейти на страницу мульта</a>
+        {% else %}
+        {% if not cartoon.is_draft %}{% include 'cartoons/_comments_block.html' %}{% endif %}
     </div>
 
     <!-- Правая колонка: происхождение мульта + рекомендации -->
     <div class="col-md-4">
+        {% if not cartoon.is_draft %}
         <a class="btn btn-black w-100 mb-3" href="{% url 'editor_create' %}?continue={{ cartoon.pk }}">
             <i class="bi bi-pencil-fill"></i> Продолжить
         </a>
+        {% endif %}
 
         {% if continuation_original %}
         <div class="mb-3">
@@ -166,14 +313,24 @@
         </div>
         {% endif %}
 
+        {% if not cartoon.is_draft %}
+        {% if not user.is_authenticated %}
+        <a class="d-block mb-3" href="{% url 'editor_create' %}">
+            <img class="img-fluid d-block mx-auto" width="350" height="350"
+                 src="{% static_v 'cartoons/images/editor-invite.webp' %}"
+                 alt="Нарисуй свой мульт! Это легко! Открыть редактор">
+        </a>
+        {% endif %}
+
         <div class="d-flex align-items-center mb-2">
             <h6 class="fw-bold mb-0">Рекомендации</h6>
         </div>
         <div class="d-flex gap-2 mb-3">
             <select id="rec-filter-select" class="form-select form-select-sm">
-                <option value="all" {% if not rec_author_filter %}selected{% endif %}>Все мульты</option>
+                <option value="no_anonymous" {% if rec_filter == 'no_anonymous' %}selected{% endif %}>Кроме анонимных</option>
+                <option value="all" {% if rec_filter == 'all' %}selected{% endif %}>Все мульты</option>
                 {% if cartoon.author %}
-                <option value="author" {% if rec_author_filter %}selected{% endif %}>Автор: {{ cartoon.author|display_name }}</option>
+                <option value="author" {% if rec_filter == 'author' %}selected{% endif %}>Автор: {% if cartoon.studio_id %}{{ cartoon.studio.name }}{% else %}{{ cartoon.author|display_name }}{% endif %}</option>
                 {% endif %}
             </select>
             <select id="rec-sort-select" class="form-select form-select-sm">
@@ -191,32 +348,41 @@
         <div id="rec-loading" class="text-center py-3">
             <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
         </div>
+        {% endif %}
     </div>
 </div>
-
+{% endif %}
+{% elif feed_mode %}
+<div class="card p-4 text-center" role="status">Новых мультов пока нет</div>
+{% endif %}
+{% if feed_mode %}</div>{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
-{% if frames %}
-{# кадры - только через json_script: он экранирует </script> внутри данных #}
-{{ frames|json_script:"frames-data" }}
-{{ frame_backgrounds|json_script:"frame-backgrounds-data" }}
-<script>
-    window.framesData = JSON.parse(
-        document.getElementById('frames-data').textContent);
-    window.frameBackgrounds = JSON.parse(
-        document.getElementById('frame-backgrounds-data').textContent);
-    window.fps = {{ cartoon.fps }};
-</script>
-<script src="{% static_v 'cartoons/js/player.js' %}"></script>
+<script defer src="{% static 'cartoons/js/medals.js' %}"></script>
+{% if cartoon %}
+{% if frame_count %}
+{% if feed_queue and px_component %}
+{{ feed_queue|json_script:"feed-queue" }}
+<script src="{% static_v 'cartoons/js/feed-cache.js' %}"></script>
 {% endif %}
-<script src="{% static_v 'cartoons/js/comments.js' %}"></script>
+{% include "cartoons/_px_scripts.html" %}
+{% endif %}
+{% if show_download_cartoon and not user.is_authenticated %}
+<script>
+    document.getElementById("download-cartoon").addEventListener("click", event => {
+        event.preventDefault();
+        document.getElementById("download-registration").showModal();
+    });
+</script>
+{% endif %}
+<script src="{% static_v 'cartoons/js/social.js' %}"></script>
+{% if not feed_mode and not cartoon.is_draft %}<script src="{% static_v 'cartoons/js/comments.js' %}"></script>{% endif %}
 
 <script>
 (function () {
     const LIKE_URL        = "{% url 'toggle_cartoon_like' cartoon.pk %}";
     const FAVORITE_URL    = "{% url 'toggle_favorite' cartoon.pk %}";
-    const REC_URL         = "{% url 'get_recommendations' cartoon.pk %}";
     const CONTINUATIONS_URL = "{% url 'get_continuations' cartoon.pk %}";
     const INDEX_URL       = "{% url 'index' %}";
     const DEFAULT_AVATAR_URL = "{% static 'cartoons/images/default_avatar.png' %}";
@@ -240,7 +406,7 @@
     // иначе зелёные бейджи "новых ответов" обнулятся ещё до того, как
     // автор мульта успеет их увидеть). sendBeacon надёжно срабатывает
     // даже при закрытии вкладки, в отличие от обычного fetch.
-    if (IS_OWN_CARTOON && navigator.sendBeacon) {
+    if ({% if feed_mode or cartoon.is_draft %}false{% else %}IS_OWN_CARTOON{% endif %} && navigator.sendBeacon) {
         window.addEventListener('pagehide', function() {
             const formData = new FormData();
             formData.append('csrfmiddlewaretoken', getCsrf());
@@ -270,7 +436,7 @@
     const likeBtn    = document.getElementById('cartoon-like-btn');
     const likesCount = document.getElementById('cartoon-likes-count');
     let liking = false;
-    likeBtn.addEventListener('click', async () => {
+    likeBtn?.addEventListener('click', async () => {
         if (liking) return; liking = true;
         try {
             const resp = await postJson(LIKE_URL, {});
@@ -285,6 +451,12 @@
     });
 
     // ── Удаление мульта (администратором или автором) ───────────────────────────
+    document.getElementById("remove-from-album")?.addEventListener("submit", event => {
+        if (!confirm("{% include 'cartoons/_album_confirm.html' %}")) {
+            event.preventDefault();
+        }
+    });
+
     const deleteCartoonBtn = document.getElementById('delete-cartoon-btn');
     if (deleteCartoonBtn) {
         let deletingCartoon = false;
@@ -293,12 +465,14 @@
             if (!confirm('Удалить этот мульт без возможности восстановления?')) return;
             deletingCartoon = true;
             try {
-                const resp = await postJson(deleteCartoonBtn.dataset.url, {});
+                const resp = await window.postDeletion(deleteCartoonBtn.dataset.url, getCsrf());
+                if (!resp) return;
                 if (resp.ok) {
                     const d = await resp.json();
                     window.location.href = d.redirect_url || INDEX_URL;
                 } else {
-                    alert('Не удалось удалить мульт.');
+                    const result = await resp.json().catch(() => ({}));
+                    alert(result.otp ? result.error : "Не удалось удалить мульт.");
                 }
             } finally { deletingCartoon = false; }
         });
@@ -348,6 +522,7 @@
     }
 
     // ── Блок с продолжениями мульта ──────────────────────────────────────────
+    {% if not feed_mode %}
     const continuationsContainer = document.getElementById('continuations-container');
     if (continuationsContainer) {
         const continuationsLoading           = document.getElementById('continuations-loading');
@@ -362,8 +537,17 @@
             continuationsLoading_ = true;
             continuationsLoading.style.display = 'block';
             try {
-                const resp = await fetch(CONTINUATIONS_URL + '?page=' + currentContinuationsPage);
-                const data = await resp.json();
+                let data;
+                try {
+                    const resp = await fetch(CONTINUATIONS_URL + '?page=' + currentContinuationsPage);
+                    if (!resp.ok) throw new Error(String(resp.status));
+                    data = await resp.json();
+                } catch {
+                    continuationsLoadMoreBtn.textContent = "Повторить загрузку продолжений";
+                    continuationsLoadMoreContainer.style.display = "block";
+                    return;
+                }
+                continuationsLoadMoreBtn.textContent = "Загрузить ещё";
                 continuationsContainer.insertAdjacentHTML('beforeend', data.html);
                 continuationsLoadMoreContainer.style.display = data.has_next ? 'block' : 'none';
                 currentContinuationsPage++;
@@ -373,6 +557,8 @@
         loadContinuations();
     }
 
+    {% if not cartoon.is_draft %}
+    const REC_URL = "{% url 'get_recommendations' cartoon.pk %}";
     // ── Рекомендации ─────────────────────────────────────────────────────────
     const recContainer         = document.getElementById('rec-container');
     const recEmpty             = document.getElementById('rec-empty');
@@ -396,9 +582,18 @@
         }
         recLoading.style.display = 'block';
         try {
-            const resp = await fetch(REC_URL + '?filter=' + recFilterSelect.value +
-                '&sort=' + recSortSelect.value + '&page=' + currentRecPage);
-            const data = await resp.json();
+            let data;
+            try {
+                const resp = await fetch(REC_URL + '?filter=' + recFilterSelect.value +
+                    '&sort=' + recSortSelect.value + '&page=' + currentRecPage);
+                if (!resp.ok) throw new Error(String(resp.status));
+                data = await resp.json();
+            } catch {
+                recLoadMoreBtn.textContent = "Повторить загрузку рекомендаций";
+                recLoadMoreContainer.style.display = "block";
+                return;
+            }
+            recLoadMoreBtn.textContent = "Загрузить ещё";
             recContainer.insertAdjacentHTML('beforeend', data.html);
             recLoadMoreContainer.style.display = data.has_next ? 'block' : 'none';
             if (currentRecPage === 1 && data.empty) recEmpty.style.display = 'block';
@@ -409,6 +604,8 @@
     recSortSelect.addEventListener('change', function() { loadRecommendations(true); });
     recLoadMoreBtn.addEventListener('click', function() { loadRecommendations(false); });
     loadRecommendations(true);
+    {% endif %}
+    {% endif %}
 
     // ── Теги / описание ──────────────────────────────────────────────────────
     function initClamp(textEl, toggleBtn) {
@@ -424,8 +621,10 @@
     initClamp(document.getElementById('tags-text'), document.getElementById('tags-toggle'));
     initClamp(document.getElementById('desc-text'), document.getElementById('desc-toggle'));
 
+    {% if not feed_mode and not cartoon.is_draft %}
     // ── Комментарии (общий блок, js/comments.js) ─────────────────────────────
     initComments({
+        focusComment: {{ focus_comment|default:"null" }},
         commentsUrl: "{% url 'get_comments' cartoon.pk %}",
         addCommentUrl: "{% url 'add_comment' cartoon.pk %}",
         setSortUrl: "{% url 'set_comment_sort' %}",
@@ -436,7 +635,9 @@
         initialSort: '{{ comment_sort }}',
         getMyAvatarSrc: () => myCurrentAvatarSrc,
     });
+    {% endif %}
 
 }());
 </script>
+{% endif %}
 {% endblock %}

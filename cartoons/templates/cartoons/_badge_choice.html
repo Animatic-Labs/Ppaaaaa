@@ -1,0 +1,10 @@
+<label class="form-label" for="profile-badge">Значок</label>
+                    <select class="form-select" id="profile-badge" name="badge">
+                        <option value="none" {% if not appearance.has_pumpkin_badge and not appearance.has_fan_badge %}selected{% endif %}>Без значка</option>
+                        {% if appearance.fan_allowed %}
+                        <option value="fan" {% if appearance.has_fan_badge %}selected{% endif %}>Фанат</option>
+                        {% endif %}
+                        {% if appearance.pumpkin_badge_allowed %}
+                        <option value="pumpkin" {% if appearance.has_pumpkin_badge %}selected{% endif %}>Тыква</option>
+                        {% endif %}
+                    </select>

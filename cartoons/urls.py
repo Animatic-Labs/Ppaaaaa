@@ -1,11 +1,64 @@
+from . import subscriptions
+from . import mail, medals, moderation, notifications
+from . import session_views
+from .social import stickers
 from django.urls import path
-from . import views
+from django.views.generic import TemplateView
+from . import views, frame_uploads, daily_views, trump_views
 from django.conf import settings
 from django.conf.urls import include
 
+from . import studios, identity, studio_mail
+
 urlpatterns = [
+    path("studios/<int:pk>/unblock/", identity.unblock,
+         name="studio_unblock"),
+    path("studios/<int:pk>/appearance/", identity.appearance,
+         name="studio_appearance"),
+    path("studios/switch/", identity.switch, name="studio_switch"),
+    path("studio/<slug:handle>/", identity.profile, name="studio_profile"),
+    path("studios/", studios.page, name="studios"),
+    path("studios/<int:pk>/", studios.page, name="studio"),
+    path("mail/studio-image/<int:pk>/", studio_mail.picture,
+         name="studio_picture"),
+    path("mail/", mail.mailbox, name="mail"),
+    path("mail/find/", mail.find, name="mail_find"),
+    path("mail/image/<str:pk>/", mail.picture, name="mail_picture"),
+    path("contact/", mail.contact, name="contact"),
+    path("settings/security/sessions/<uuid:pk>/revoke/",
+         session_views.revoke, name="revoke_session"),
+    path("settings/security/sessions/revoke-others/",
+         session_views.revoke_others, name="revoke_others"),
+    path("subscription/<int:pk>/", subscriptions.change,
+         name="subscription"),
+    path("notifications/", notifications.inbox, name="notifications"),
+    path("moderation/user/<int:user_id>/", moderation.mute, name="mute"),
+    path("moderation/comment/<int:comment_id>/", moderation.mute,
+         name="mute_comment"),
+    path("cartoon/<int:pk>/medals/", medals.give, name="give_medal"),
+    path("cartoon/<int:pk>/medals/<int:medal_id>/", medals.redeem,
+         name="redeem_medal"),
+    path(
+        "terms/",
+        TemplateView.as_view(template_name="cartoons/terms.html"),
+        name="terms",
+    ),
+    path("stickers/", stickers, name="stickers"),
     path('', views.index, name='index'),
+    path("donation/dismiss/", views.dismiss_donation, name="dismiss_donation"),
+    path("feed/", views.feed, name="feed"),
     path('search/', views.search, name='search'),
+    path("trump/", trump_views.place, name="trump_place"),
+    path("trump/<int:pk>/remove/", trump_views.remove, name="trump_remove"),
+    path("daily/", daily_views.archive, name="daily_archive"),
+    path("daily/propose/", daily_views.propose, name="daily_propose"),
+    path("daily/pool/", daily_views.pool, name="daily_pool"),
+    path("daily/<int:pk>/", daily_views.detail, name="daily_detail"),
+    path("daily/<int:pk>/boost/", daily_views.boost, name="daily_boost"),
+    path("daily/<int:pk>/review/", daily_views.review, name="daily_review"),
+    path("daily/entry/<int:pk>/exclude/", daily_views.exclude,
+         name="daily_exclude"),
+    path("cartoon/<int:pk>/daily/", daily_views.submit, name="daily_submit"),
     path('contest/<slug:slug>/', views.contest, name='contest'),
     path('contest/<slug:slug>/theme/', views.update_contest_theme,
          name='update_contest_theme'),
@@ -15,9 +68,14 @@ urlpatterns = [
          name='add_page_comment'),
     path('search/set-tag-mode/', views.set_search_tag_mode,
          name='set_search_tag_mode'),
+    path("editor/upload/", frame_uploads.stage, name="editor_upload"),
     path('new/', views.editor, name='editor_create'),
     path('edit/<int:pk>/', views.editor, name='editor_edit'),
+    path("cartoon/<int:pk>/frames/", views.cartoon_frame,
+         name="cartoon_frame"),
     path('cartoon/<int:pk>/', views.detail, name='detail'),
+    path('cartoon/<int:pk>/download/', views.download_cartoon,
+         name='download_cartoon'),
     path(
         'cartoon/<int:pk>/delete/',
         views.delete_cartoon,
@@ -78,6 +136,7 @@ urlpatterns = [
         'user/<str:username>/block/',
         views.toggle_block_user,
         name='toggle_block_user'),
+    path("cartoon/<int:pk>/album/", views.set_album, name="set_album"),
     path(
         'cartoon/<int:pk>/pin/',
         views.toggle_cartoon_pin,
@@ -128,14 +187,6 @@ urlpatterns = [
         views.get_avatar_cartoons,
         name='get_avatar_cartoons'),
     path('delete-avatar/', views.delete_avatar, name='delete_avatar'),
-    path(
-        'admin-default-avatar/<int:pk>/crop/',
-        views.admin_default_avatar_crop,
-        name='admin_default_avatar_crop'),
-    path(
-        'admin-default-avatar/<int:pk>/save/',
-        views.set_default_avatar,
-        name='set_default_avatar'),
     path('verify/<uuid:token>/', views.verify_email, name='verify_email'),
     path(
         'verification-sent/',

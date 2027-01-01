@@ -1,0 +1,10 @@
+{% if picker %}
+<a class="super-pill super-{{ key }}" title="{{ hint }}" aria-pressed="{% if feed_tag == key %}true{% else %}false{% endif %}" role="button"
+   href="?sort={{ feed_sort }}{% if feed_tag != key %}&amp;super={{ key }}{% endif %}">{{ name }}</a>
+{% else %}
+<span class="tag-pill super-pill super-{{ key }}" title="{{ hint }}">
+    <a href="{% url 'search' %}?super={{ key }}" class="tag-pill-label" data-super="{{ key }}">{{ name }}</a><a
+       href="{% url 'search' %}?exsuper={{ key }}" class="tag-pill-x" data-super="{{ key }}"
+       title="Исключить супертег “{{ name }}”" aria-label="Исключить супертег “{{ name }}”">×</a>
+</span>
+{% endif %}

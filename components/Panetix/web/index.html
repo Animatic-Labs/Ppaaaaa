@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panetix</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<style>body { margin: 0; padding: 1.5rem 1rem; background: #212529; }</style>
+</head>
+<body>
+<main><panetix-player></panetix-player></main>
+<script src="ppaaaaa.js"></script>
+<script src="template.js"></script>
+<script src="player.js"></script>
+<script src="panetix-player.js"></script>
+<script>
+    const player = document.querySelector("panetix-player");
+    document.title = "Panetix " + player.version;
+    player.autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    player.loop = true;
+</script>
+</body>
+</html>

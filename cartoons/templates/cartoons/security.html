@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{% if challenge %}Подтверждение входа{% else %}Безопасность{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    {% if not challenge %}<a href="{% url 'account_settings' %}">Настройки аккаунта</a> / Безопасность{% endif %}
+    <section class="card shadow-sm mt-3">
+      <h1 class="card-header h5">{% if challenge %}Подтверждение входа{% elif codes %}Резервные коды{% else %}Двухфакторная аутентификация{% endif %}</h1>
+      <div class="card-body">
+        {% for message in messages %}<p role="alert" class="alert {% if message.tags == 'success' %}alert-success{% else %}alert-warning{% endif %}">{{ message }}</p>{% endfor %}
+        {% if codes %}
+          <p>Защита включена. Сохраните коды отдельно от телефона. Каждый заменяет один код приложения. Повторно посмотреть их нельзя.</p>
+          <pre class="border rounded p-3 text-center" id="codes">{% for code in codes %}{{ code }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}</pre>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-success" id="copy">Скопировать</button>
+            <a class="btn btn-outline-success" download="Ppaaaaa-codes.txt" href="data:text/plain;charset=utf-8,{% for code in codes %}{{ code }}%0A{% endfor %}">Скачать .txt</a>
+            <a href="{% url 'security' %}" class="btn btn-success">Готово</a>
+          </div>
+          <script>
+          document.getElementById("copy").onclick = async function () {
+              try {
+                  await navigator.clipboard.writeText(document.getElementById("codes").textContent);
+                  this.textContent = "Скопировано";
+              } catch {
+                  this.textContent = "Выделите коды и скопируйте вручную";
+              }
+          };
+          </script>
+        {% else %}
+        <form method="post">
+          {% csrf_token %}
+          {% if challenge %}
+            {% include "cartoons/otp_field.html" %}
+            {% if not mandatory %}<label class="mb-3"><input type="checkbox" name="trust"> Запомнить это устройство на 30 дней</label>{% endif %}
+            <button class="btn btn-success w-100">Войти</button>
+            <p class="small mt-3">Если вы потеряли телефон и резервные коды, обратитесь к администратору сайта.</p>
+          {% elif qr %}
+            <p>Отсканируйте QR-код в приложении с поддержкой TOTP. На подтверждение есть 5 минут.</p>
+            <img class="img-fluid mx-auto d-block" width="270" src="data:image/png;base64,{{ qr }}" alt="QR-код для настройки TOTP">
+            <details class="mb-3"><summary>Ввести ключ вручную</summary><code class="text-break">{{ manual }}</code></details>
+            <p class="small">Никому не показывайте QR-код и ключ. Проверьте настройки облачной синхронизации приложения.</p>
+            {% include "cartoons/otp_field.html" %}
+            <button class="btn btn-success" name="action" value="confirm">Подтвердить подключение</button>
+          {% elif factor or configured %}
+            {% if factor %}
+            <p>Защита включена. Осталось резервных кодов - {{ factor.recovery|length }}.</p>
+            <p>Перевыпуск отменит старые коды и доверие ко всем устройствам.</p>
+            {% else %}
+            <p>После пароля понадобится код из приложения с поддержкой TOTP. Сайт проверяет коды самостоятельно. Подключение добровольное.</p>
+            {% endif %}
+            <label for="password" class="form-label">Текущий пароль</label>
+            <input id="password" name="password" required type="password" class="form-control mb-3" autocomplete="current-password">
+            {% if factor %}
+              {% include "cartoons/otp_field.html" %}
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-success" name="action" value="renew">Перевыпустить резервные коды</button>
+                {% if mandatory %}
+                <button class="btn btn-outline-primary" name="action" value="replace">Заменить приложение</button>
+                {% else %}
+                <button class="btn btn-outline-danger" name="action" value="disable">Отключить защиту</button>
+                {% endif %}
+              </div>
+            {% else %}
+              <button class="btn btn-success" name="action" value="start">Получить QR-код</button>
+            {% endif %}
+          {% else %}
+            <p>Подключение временно недоступно. Обратитесь к администратору.</p>
+          {% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </section>
+    {% if devices %}{% include "cartoons/staff_sessions.html" %}{% endif %}
+  </div>
+</div>
+{% endblock %}

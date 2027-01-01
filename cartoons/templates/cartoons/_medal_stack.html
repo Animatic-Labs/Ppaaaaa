@@ -1,0 +1,7 @@
+{% load static medal_tags %}
+{% medal_stack cartoon as stack %}
+{% if stack %}
+<span class="medal-stack" aria-label="Медали">
+    {% for medal in stack %}<img width="23" src="{% static 'cartoons/medal.png' %}" alt="Медаль">{% endfor %}
+</span>
+{% endif %}

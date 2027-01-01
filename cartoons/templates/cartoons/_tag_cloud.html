@@ -4,8 +4,9 @@
 передаются с сервера - см. tag_counter.most_common(40) в search()),
 без кнопки "развернуть".
 {% endcomment %}
-{% if tag_cloud %}
+{% if super_tags or tag_cloud %}
 <div id="search-tag-cloud-row" class="mb-3 d-flex flex-nowrap overflow-hidden gap-1">
+    {% for key in super_tags %}{% include "cartoons/_super_tag.html" %}{% endfor %}
     {% for tag in tag_cloud %}{% include 'cartoons/_tag_pill.html' %}{% endfor %}
 </div>
 {% endif %}

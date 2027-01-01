@@ -1,0 +1,16 @@
+{% if mode %}
+<form method="post" class="mt-2" action="{% url 'subscription' person.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <input type="hidden" name="action" value="{{ mode }}">
+    {% if mode == "unsubscribe" %}
+    <details>
+        <summary class="btn btn-sm btn-outline-secondary">Отписаться</summary>
+        <p class="my-1">Подтвердить отписку?</p>
+        <button class="btn btn-sm btn-danger" name="confirm" value="yes">Да, отписаться</button>
+    </details>
+    {% else %}
+    <button class="btn btn-sm btn-primary">Подписаться</button>
+    {% endif %}
+</form>
+{% endif %}

@@ -1,13 +1,117 @@
-// comments.js - блок комментариев: страница мульта и страницы конкурсов.
+// Общие комментарии к мультам, конкурсам и статьям Вики.
 // Разметка - cartoons/_comments_block.html; страница подключает этот файл и
 // вызывает initComments(config) со своими адресами (см. detail.html,
-// contest.html). Код перенесён из detail.html без изменений логики.
+// contest.html и wiki/article.html).
 window.initComments = function (config) {
+    // Resolve public handles in batches, preserving sticker nodes.
+    const pendingMentions = new Set();
+    let mentionTimer;
+    function mentions(el) {
+        if (!el || !el.textContent.includes("@")) return;
+        pendingMentions.add(el);
+        clearTimeout(mentionTimer);
+        mentionTimer = setTimeout(async () => {
+            const nodes = [];
+            const names = new Set();
+            const pattern = /(?<![\p{L}\d_@])@([\p{L}\d_-]{1,150})/gu;
+            for (const root of pendingMentions) {
+                const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                while (walk.nextNode()) {
+                    const n = walk.currentNode;
+                    if (n.parentElement.closest("a")) continue;
+                    for (const match of n.data.matchAll(pattern)) names.add(match[1]);
+                    nodes.push(n);
+                }
+            }
+            pendingMentions.clear();
+            if (!names.size) return;
+            const query = new URLSearchParams();
+            for (const name of Array.from(names).slice(0, 60)) query.append("id", name);
+            try {
+                const response = await fetch("/wiki/special/users?studios=1&" + query);
+                const {users} = await response.json();
+                for (const n of nodes) {
+                    if (!n.isConnected) continue;
+                    const parts = [];
+                    let start = 0;
+                    for (const match of n.data.matchAll(pattern)) {
+                        const user = users.find(u => u.id === match[1]);
+                        if (!user) continue;
+                        const a = document.createElement("a");
+                        a.className = "username-link";
+                        a.href = user.url;
+                        const label = document.createElement("span");
+                        if (user.badge) label.className = user.badge === "fan" ? "fan-user" : "pumpkin-user";
+                        label.textContent = user.name;
+                        a.append(label);
+                        parts.push(n.data.slice(start, match.index), a);
+                        start = match.index + match[0].length;
+                    }
+                    if (start) n.replaceWith(...parts, n.data.slice(start));
+                }
+            } catch {
+                // Keep the original text when offline.
+            }
+        }, 80);
+    }
     const COMMENTS_URL       = config.commentsUrl;
     const ADD_COMMENT_URL    = config.addCommentUrl;
     const SET_SORT_URL       = config.setSortUrl;
     const DEFAULT_AVATAR_URL = config.defaultAvatarUrl;
     const IS_AUTH            = config.isAuth;
+    if (IS_AUTH) {
+        const options = document.createElement("div");
+        options.className = "list-group comment-mentions";
+        let lookup;
+        function closeOptions() {
+            clearTimeout(lookup);
+            options.remove();
+        }
+        document.addEventListener("input", event => {
+            const field = event.target.field || event.target;
+            if (!field.matches("#comment-text, .reply-textarea, .edit-textarea")) return;
+            closeOptions();
+            const end = field.selectionStart;
+            const match = field.value.slice(0, end).match(/(?:^|[^\p{L}\d_@])@([\p{L}\d_-]{1,40})$/u);
+            if (!match) return;
+            const value = field.value;
+            lookup = setTimeout(async () => {
+                try {
+                    const response = await fetch("/wiki/special/users?studios=1&q=" + encodeURIComponent(match[1]));
+                    const {users} = await response.json();
+                    if ((field.draft || field) !== document.activeElement || field.value !== value ||
+                        field.selectionStart !== end || !users.length) return;
+                    options.replaceChildren();
+                    for (const user of users) {
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "list-group-item list-group-item-action";
+                        const nick = document.createElement("span");
+                        if (user.badge) nick.className = user.badge === "fan" ? "fan-user" : "pumpkin-user";
+                        nick.textContent = user.name;
+                        button.append(nick, " @" + user.id);
+                        button.onclick = () => {
+                            if (field.value !== value) return closeOptions();
+                            field.setRangeText(user.id + " ", end - match[1].length, end, "end");
+                            closeOptions();
+                            (field.draft || field).focus();
+                            field.dispatchEvent(new Event("input", {bubbles: true}));
+                        };
+                        options.append(button);
+                    }
+                    field.after(options);
+                } catch {
+                    closeOptions();
+                }
+            }, 240);
+        });
+        document.addEventListener("pointerdown", event => {
+            if (!options.contains(event.target)) closeOptions();
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape") closeOptions();
+        });
+    }
     const MY_PROFILE_URL     = config.myProfileUrl || '';
     const LIKE_ICON       = config.likeIcon;
     // Текущий аватар пользователя: страница мульта может сменить его на лету
@@ -109,7 +213,7 @@ window.initComments = function (config) {
         const relLevel       = Math.max(0, c.level - baseLevel);
         const likeColorClass = c.user_liked ? 'text-danger' : 'text-secondary';
         const authorHTML     = c.is_deleted ? '' : (c.author_url
-            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="pumpkin-user">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
+            ? '<a href="' + escapeHtml(c.author_url) + '" class="username-link">' + (c.author_badge ? '<span class="' + (c.author_badge === "fan" ? "fan-user" : "pumpkin-user") + '">' + escapeHtml(c.author) + '</span>' : escapeHtml(c.author)) + '</a>'
             : escapeHtml(c.author));
         const avatarImgHTML  = '<img src="' + escapeHtml(c.avatar_url) + '" class="user-avatar-sm" alt="" data-author-url="' + escapeHtml(c.author_url || '') + '">';
         const avatarLink     = c.avatar_link_url ? '<a href="' + escapeHtml(c.avatar_link_url) + '">' + avatarImgHTML + '</a>' : avatarImgHTML;
@@ -126,6 +230,7 @@ window.initComments = function (config) {
               (c.is_own ? '<li><button class="dropdown-item edit-btn py-1" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Редактировать</button></li>' : '') +
               (c.can_pin ? '<li><button class="dropdown-item pin-btn py-1" data-comment-id="' + c.id + '" style="font-size:0.88rem;">' + (c.is_pinned ? 'Открепить' : 'Закрепить') + '</button></li>' : '') +
               (c.can_delete_own ? '<li><button class="dropdown-item delete-own-comment-btn py-1 text-danger" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Удалить</button></li>' : '') +
+              (c.mute_url ? '<li><a class="dropdown-item py-1 text-danger" href="' + escapeHtml(c.mute_url) + '">Выдать мут</a></li>' : '') +
               (c.can_delete ? '<li><button class="dropdown-item delete-comment-btn py-1 text-danger" data-comment-id="' + c.id + '" style="font-size:0.88rem;">Удалить (админ)</button></li>' : '') +
               '</ul></div>'
             : '';
@@ -178,6 +283,7 @@ window.initComments = function (config) {
             '<div class="flex-grow-1 min-w-0 c-body">' +
             '<div class="d-flex justify-content-between align-items-start">' +
             '<div><span class="fw-bold" style="font-size:0.9rem;">' + authorHTML + '</span>' +
+            (c.staff_actor ? ' <small>(' + escapeHtml(c.staff_actor) + ')</small>' : '') +
             '<small class="text-muted ms-2 comment-date">' + escapeHtml(c.created_at) + '</small>' + editedMark + pinnedBadge + '</div>' +
             '<div class="d-flex align-items-center gap-2 flex-shrink-0">' + blockLabelHTML + dropdownHTML + '</div></div>' +
             '<div class="comment-text-wrap">' +
@@ -189,12 +295,15 @@ window.initComments = function (config) {
             '<button class="comment-expand-btn btn btn-link btn-sm p-0 d-none" style="font-size:0.72rem;">развернуть</button>' +
             '</div>' + editFormHTML +
             '<div class="d-flex align-items-center gap-2 comment-meta-row">' +
-            '<button class="btn btn-link btn-sm p-0 ' + likeColorClass + ' comment-like-btn" data-comment-id="' + c.id + '" style="font-size:0.72rem;">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>' +
+            (document.querySelector("[data-studio-comments]") ? "" :
+            '<button class="btn btn-link btn-sm p-0 ' + likeColorClass + ' comment-like-btn" data-comment-id="' + c.id + '" style="font-size:0.72rem;">' + LIKE_ICON + ' <span class="comment-likes-count">' + c.likes_count + '</span></button>') +
             replyBtnHTML + '</div>' + replyFormHTML +
             '</div></div></div>' +
             '<div class="replies-container mt-1" data-parent-id="' + c.id + '"></div>' +
             (showRepliesHTML ? '<div class="mt-1 bottom-btns" data-for-id="' + c.id + '">' + showRepliesHTML + '</div>' : '');
 
+        window.cartoonStickers?.init(commentDiv);
+        mentions(commentDiv.querySelector(".comment-text-clamp"));
         initCommentClamp(commentDiv);
         if (getMyAvatarSrc() && MY_PROFILE_URL)
             commentDiv.querySelectorAll('[data-author-url="' + MY_PROFILE_URL + '"]').forEach(function(img) { img.src = getMyAvatarSrc(); });
@@ -227,8 +336,17 @@ window.initComments = function (config) {
         }
         loadingSpinner.style.display = 'block';
         try {
-            const resp = await fetch(COMMENTS_URL + '?page=' + currentPage + '&sort=' + currentSort);
-            const data = await resp.json();
+            let data;
+            try {
+                const resp = await fetch(COMMENTS_URL + '?page=' + currentPage + '&sort=' + currentSort);
+                if (!resp.ok) throw new Error(String(resp.status));
+                data = await resp.json();
+            } catch {
+                loadMoreBtn.textContent = "Повторить загрузку комментариев";
+                loadMoreContainer.style.display = "block";
+                return;
+            }
+            loadMoreBtn.textContent = "Загрузить ещё";
             data.comments.forEach(function(c) { commentsList.appendChild(buildCommentEl(c)); });
             loadMoreContainer.style.display = data.has_next ? 'block' : 'none';
             if (currentPage === 1 && data.total === 0) noCommentsMsg.style.display = 'block';
@@ -315,7 +433,7 @@ window.initComments = function (config) {
             if (form) {
                 const visible = form.style.display !== 'none';
                 form.style.display = visible ? 'none' : 'block';
-                if (!visible) form.querySelector('textarea').focus();
+                if (!visible) form.querySelector('.inline-draft, textarea').focus();
             }
             return;
         }
@@ -324,7 +442,7 @@ window.initComments = function (config) {
         const cancelBtn = e.target.closest('.cancel-reply-btn');
         if (cancelBtn) {
             const form = root.querySelector('.reply-form[data-form-id="' + cancelBtn.dataset.formId + '"]');
-            if (form) { form.style.display = 'none'; form.querySelector('textarea').value = ''; form.querySelector('.reply-error').style.display = 'none'; }
+            if (form) { form.style.display = 'none'; form.querySelector('textarea').value = ''; form.querySelector('textarea').dispatchEvent(new Event("input")); form.querySelector('.reply-error').style.display = 'none'; }
             return;
         }
 
@@ -358,7 +476,11 @@ window.initComments = function (config) {
                     commentEl.querySelector('.comment-expand-row').style.display = opening ? 'none' : '';
                     commentEl.querySelector('.comment-meta-row').style.display  = opening ? 'none' : '';
                 }
-                if (opening) editForm.querySelector('.edit-textarea').focus();
+                if (opening) {
+                    const input = editForm.querySelector(".edit-textarea");
+                    (input.draft || input).focus();
+                    input.dispatchEvent(new Event("input"));
+                }
             }
             return;
         }
@@ -374,7 +496,7 @@ window.initComments = function (config) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + id + '"]');
                 if (commentEl) {
                     const textEl = commentEl.querySelector('.comment-text-clamp');
-                    editForm.querySelector('.edit-textarea').value = textEl ? textEl.textContent : '';
+                    editForm.querySelector('.edit-textarea').value = textEl ? (textEl.dataset.raw ?? textEl.textContent) : '';
                     commentEl.querySelector('.comment-text-wrap').style.display = '';
                     commentEl.querySelector('.comment-expand-row').style.display = '';
                     commentEl.querySelector('.comment-meta-row').style.display  = '';
@@ -455,11 +577,11 @@ window.initComments = function (config) {
         errorEl.style.display = 'none';
         submitBtn.disabled = true;
         try {
-            const resp = await postJson(ADD_COMMENT_URL, {text: text, parent_id: parseInt(commentId)});
+            const resp = await postJson(ADD_COMMENT_URL, {expected_account: document.getElementById("comment-text")?.dataset.account, text: text, parent_id: parseInt(commentId)});
             const d    = await resp.json();
             if (!resp.ok) { errorEl.textContent = d.error || 'Ошибка'; errorEl.style.display = 'block'; }
             else {
-                form.style.display = 'none'; textarea.value = '';
+                form.style.display = 'none'; textarea.value = ''; textarea.dispatchEvent(new Event("input"));
                 const newRelLevel = Math.max(0, d.level - baseLevel);
                 if (newRelLevel > maxRelLevel) {
                     // Ответ глубже maxRelLevel - не показывать инлайн, обновить кнопку счётчика
@@ -562,12 +684,14 @@ window.initComments = function (config) {
 
             if (!confirm(confirmMessage)) return;
 
-            const resp = await postJson('/comment/' + commentId + '/delete/', {});
+            const resp = await window.postDeletion('/comment/' + commentId + '/delete/', getCsrf());
+            if (!resp) return;
             if (resp.ok) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + commentId + '"]');
                 if (commentEl) commentEl.remove();
             } else {
-                alert('Не удалось удалить комментарий.');
+                const result = await resp.json().catch(() => ({}));
+                alert(result.otp ? result.error : "Не удалось удалить комментарий.");
             }
         } finally { delete deleteBtn.dataset.loading; }
     }
@@ -581,7 +705,8 @@ window.initComments = function (config) {
         deleteBtn.dataset.loading = '1';
         try {
             const commentId = deleteBtn.dataset.commentId;
-            const resp = await postJson('/comment/' + commentId + '/delete-own/', {});
+            const resp = await window.postDeletion('/comment/' + commentId + '/delete-own/', getCsrf());
+            if (!resp) return;
             if (resp.ok) {
                 const commentEl = root.querySelector('.comment-item[data-comment-id="' + commentId + '"]');
                 if (commentEl) applyDeletedCommentUI(commentEl);
@@ -646,8 +771,9 @@ window.initComments = function (config) {
                 if (commentEl) {
                     const cBody  = commentEl.querySelector('.c-body');
                     const textEl = cBody.querySelector('.comment-text-clamp');
-                    if (textEl) { textEl.textContent = d.text; textEl.classList.remove('expanded'); }
+                    if (textEl) { textEl.textContent = d.text; window.cartoonStickers?.render(textEl, d.text); textEl.classList.remove('expanded'); }
                     textarea.value = d.text;
+                    mentions(textEl);
                     cBody.querySelector('.comment-text-wrap').style.display = '';
                     cBody.querySelector('.comment-expand-row').style.display = '';
                     cBody.querySelector('.comment-meta-row').style.display  = '';
@@ -689,28 +815,35 @@ window.initComments = function (config) {
             commentError.style.display = 'none';
             submitCommentBtn.disabled = true;
             try {
-                const resp = await postJson(ADD_COMMENT_URL, {text: text});
+                const resp = await postJson(ADD_COMMENT_URL, {expected_account: document.getElementById("comment-text")?.dataset.account, text: text});
                 const d    = await resp.json();
                 if (!resp.ok) { commentError.textContent = d.error || 'Ошибка'; commentError.style.display = 'block'; }
                 else {
-                    commentText.value = '';
+                    commentText.value = ''; commentText.dispatchEvent(new Event("input"));
                     noCommentsMsg.style.display = 'none';
                     if (currentSort === 'newest') commentsList.insertBefore(buildCommentEl(d), commentsList.firstChild);
                     else loadComments(true);
                 }
             } finally { submitCommentBtn.disabled = false; }
         });
-        commentText.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitCommentBtn.click(); }
+        (commentText.draft || commentText).addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitCommentBtn.click(); }
         });
     }
 
-    loadComments(true);
+    loadComments(true).then(() => {
+        if (!config.focusComment) return;
+        const el = commentsList.querySelector(
+            '[data-comment-id="' + config.focusComment + '"].comment-item'
+        );
+        if (el && el.getClientRects().length) el.scrollIntoView({block: "center"});
+        else openThreadModal(config.focusComment, false);
+    });
 
     // ── Enter в textarea ответов/редактирования ───────────────────────────
     document.addEventListener('keydown', function(e) {
-        if (e.key !== 'Enter' || e.shiftKey) return;
-        const ta = e.target;
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        const ta = e.target.field || e.target;
         if (ta.classList.contains('reply-textarea')) {
             e.preventDefault();
             ta.closest('.reply-form').querySelector('.submit-reply-btn').click();
